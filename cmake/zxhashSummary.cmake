@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# ZXH - Fast non-cryptographic checksum
+# zxhash - Fast non-cryptographic checksum
 #
 # Copyright (c) Bertrand Lebonnois and contributors.
 #
 # Configuration summary.
 
 message(STATUS "")
-message(STATUS "ZXH Configuration Summary:")
+message(STATUS "zxhash Configuration Summary:")
 message(STATUS "  Version:        ${PROJECT_VERSION}")
 if(PROJECT_IS_TOP_LEVEL)
     message(STATUS "  Build Mode:     Standalone")

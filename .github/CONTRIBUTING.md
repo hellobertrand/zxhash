@@ -1,10 +1,10 @@
-# Contributing to ZXH
+# Contributing to zxhash
 
-Thank you for your interest in contributing to ZXH! This guide will help you get started.
+Thank you for your interest in contributing to zxhash! This guide will help you get started.
 
 ## Developer Certificate of Origin (DCO)
 
-ZXH uses the [Developer Certificate of Origin 1.1](https://developercertificate.org/).
+zxhash uses the [Developer Certificate of Origin 1.1](https://developercertificate.org/).
 The full text is reproduced in the [appendix](#appendix-developer-certificate-of-origin-11)
 at the end of this document.
 
@@ -51,8 +51,8 @@ The `SPDX Header Check` step of the quality workflow enforces the SPDX line.
 ## Quick Start
 
 ```bash
-git clone https://github.com/hellobertrand/zxh.git
-cd zxh
+git clone https://github.com/hellobertrand/zxhash.git
+cd zxhash
 make test      # every backend this machine can run
 make format    # clang-format
 make lint      # ASCII-only sources, integer suffixes
@@ -100,7 +100,7 @@ Unreviewed, low-effort AI-generated PRs or issues may be closed without detailed
 
 ## Reporting Issues
 
-Include the ZXH version, the output of `zxh_backend()`, the compiler and its flags, the OS and
+Include the zxhash version, the output of `zxh_backend()`, the compiler and its flags, the OS and
 the CPU.
 
 ## Appendix: Developer Certificate of Origin 1.1

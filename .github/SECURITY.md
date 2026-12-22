@@ -2,7 +2,7 @@
 
 ## Scope
 
-ZXH detects accidental corruption. It is not a cryptographic hash: building collisions, for
+zxhash detects accidental corruption. It is not a cryptographic hash: building collisions, for
 any of its output sizes, is easy and is **not** a vulnerability. Reading or writing out of
 bounds, or undefined behaviour on valid arguments, is.
 
@@ -14,4 +14,4 @@ Only the latest release is maintained.
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-If you have discovered a security issue in ZXH, please email us privately at **zxc.codec@gmail.com**.
+If you have discovered a security issue in zxhash, please email us privately at **zxc.codec@gmail.com**.

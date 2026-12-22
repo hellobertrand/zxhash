@@ -1,9 +1,9 @@
 # API
 
-Everything is in `zxh.h`: C99 or C++11, no allocation, no global state, nothing to link.
+Everything is in `zxhash.h`: C99 or C++11, no allocation, no global state, nothing to link.
 
 ```c
-#include <zxh.h>
+#include <zxhash.h>
 
 uint64_t h  = zxh64(data, size, seed);
 uint32_t h4 = zxh32(data, size, seed);
@@ -37,7 +37,7 @@ a result.
 
 The backend follows the compiler flags: `-mavx2`, `-mavx512f`, `-march=native`, `/arch:AVX2`.
 Without any, x86-64 gets SSE2 and AArch64 gets NEON. There is no choice at run time: to ship one
-binary for several CPUs, compile the file that calls ZXH once per CPU level and dispatch above it.
+binary for several CPUs, compile the file that calls zxhash once per CPU level and dispatch above it.
 
 `ZXH_VERSION_MAJOR`, `ZXH_VERSION_MINOR`, `ZXH_VERSION_PATCH` and `ZXH_VERSION_NUMBER`
 (for example 100 for 0.1.0) give the version.
@@ -45,6 +45,6 @@ binary for several CPUs, compile the file that calls ZXH once per CPU level and 
 ## What it is not for
 
 Collisions are easy to build on purpose, for every output size, `zxh128` included: with a known
-seed, any first block can be replaced as long as the second one is adjusted. Do not use ZXH to
+seed, any first block can be replaced as long as the second one is adjusted. Do not use zxhash to
 identify data an attacker may choose, to authenticate anything, or in a hash table exposed to
 untrusted keys.

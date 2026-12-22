@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# ZXH - Fast non-cryptographic checksum
+# zxhash - Fast non-cryptographic checksum
 #
 # Copyright (c) Bertrand Lebonnois and contributors.
 #
@@ -20,9 +20,9 @@ if(ZXH_BUILD_TESTS)
     # zxh_add_test(<backend> [FULL] [OPTIONS <flags>...] [DEFINITIONS <macros>...])
     function(zxh_add_test backend)
         cmake_parse_arguments(ARG "FULL" "" "OPTIONS;DEFINITIONS" ${ARGN})
-        set(target zxh_test_${backend})
+        set(target zxhash_test_${backend})
         add_executable(${target} tests/unit/test.c)
-        target_link_libraries(${target} PRIVATE zxh::zxh)
+        target_link_libraries(${target} PRIVATE zxhash::zxhash)
         zxh_apply_warnings(${target})
         target_compile_options(${target} PRIVATE ${ARG_OPTIONS})
         target_link_options(${target} PRIVATE ${ARG_OPTIONS})
@@ -79,20 +79,20 @@ if(ZXH_BUILD_TESTS)
     endif()
 
     # The header alone, under the strictest warnings, as C and as C++.
-    add_library(zxh_header_c OBJECT tests/packaging/consumer.c)
-    target_link_libraries(zxh_header_c PRIVATE zxh::zxh)
+    add_library(zxhash_header_c OBJECT tests/packaging/consumer.c)
+    target_link_libraries(zxhash_header_c PRIVATE zxhash::zxhash)
     if(NOT MSVC)
-        target_compile_options(zxh_header_c PRIVATE ${ZXH_HEADER_WARNING_FLAGS})
+        target_compile_options(zxhash_header_c PRIVATE ${ZXH_HEADER_WARNING_FLAGS})
     endif()
     include(CheckLanguage)
     check_language(CXX)
     if(CMAKE_CXX_COMPILER)
         enable_language(CXX)
-        add_library(zxh_header_cxx OBJECT tests/packaging/consumer.cc)
-        target_link_libraries(zxh_header_cxx PRIVATE zxh::zxh)
-        target_compile_features(zxh_header_cxx PRIVATE cxx_std_11)
+        add_library(zxhash_header_cxx OBJECT tests/packaging/consumer.cc)
+        target_link_libraries(zxhash_header_cxx PRIVATE zxhash::zxhash)
+        target_compile_features(zxhash_header_cxx PRIVATE cxx_std_11)
         if(NOT MSVC)
-            target_compile_options(zxh_header_cxx PRIVATE ${ZXH_HEADER_WARNING_FLAGS})
+            target_compile_options(zxhash_header_cxx PRIVATE ${ZXH_HEADER_WARNING_FLAGS})
         endif()
     endif()
 endif()

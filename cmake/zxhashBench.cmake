@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# ZXH - Fast non-cryptographic checksum
+# zxhash - Fast non-cryptographic checksum
 #
 # Copyright (c) Bertrand Lebonnois and contributors.
 #
@@ -19,14 +19,14 @@ if(ZXH_BUILD_BENCH)
         list(GET _need 0 _var)
         list(GET _need 1 _file)
         if(NOT EXISTS "${${_var}}/${_file}")
-            message(FATAL_ERROR "zxh: the benchmark needs ${_file}: set -D${_var}=<its directory>")
+            message(FATAL_ERROR "zxhash: the benchmark needs ${_file}: set -D${_var}=<its directory>")
         endif()
     endforeach()
 
-    add_executable(zxh_bench tests/bench/bench.c "${ZXH_LANEHASH_DIR}/lanehash.c")
-    target_link_libraries(zxh_bench PRIVATE zxh::zxh)
-    target_include_directories(zxh_bench SYSTEM PRIVATE
+    add_executable(zxhash_bench tests/bench/bench.c "${ZXH_LANEHASH_DIR}/lanehash.c")
+    target_link_libraries(zxhash_bench PRIVATE zxhash::zxhash)
+    target_include_directories(zxhash_bench SYSTEM PRIVATE
         "${ZXH_RAPIDHASH_DIR}" "${ZXH_LANEHASH_DIR}" "${ZXH_XXHASH_DIR}")
-    target_compile_options(zxh_bench PRIVATE ${ZXH_NATIVE_FLAGS})
-    set_target_properties(zxh_bench PROPERTIES COMPILE_WARNING_AS_ERROR OFF)
+    target_compile_options(zxhash_bench PRIVATE ${ZXH_NATIVE_FLAGS})
+    set_target_properties(zxhash_bench PROPERTIES COMPILE_WARNING_AS_ERROR OFF)
 endif()

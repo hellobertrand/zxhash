@@ -1,11 +1,11 @@
-# ZXH Specification
+# zxhash Specification
 
 All words are 64-bit and little-endian; arithmetic is modulo 2^64. `^` is XOR.
 
 ## Constants
 
 - `K[0..51]`: the first 52 outputs of splitmix64 from state 0, listed as `zxh_k` in
-  [`zxh.h`](../src/lib/zxh.h).
+  [`zxhash.h`](../src/lib/zxhash.h).
 - `G = 0x9E3779B97F4A7C15`, that is 2^64 / golden ratio.
 
 ## Building blocks

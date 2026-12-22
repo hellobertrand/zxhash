@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * ZXH - Fast non-cryptographic checksum
+ * zxhash - Fast non-cryptographic checksum
  *
  * Copyright (c) Bertrand Lebonnois and contributors.
  */
 
 /**
- * @file zxh.h
+ * @file zxhash.h
  * @brief Fast 128/64/32-bit integrity checksum. Single header, C99.
  */
 
@@ -58,8 +58,8 @@
  * Built on ideas from lanehash (parallel 32x32->64 lanes, overlapping last block) and
  * rapidhash (64x64->128 multiply-fold).
  */
-#ifndef ZXH_H
-#define ZXH_H
+#ifndef ZXHASH_H
+#define ZXHASH_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -116,6 +116,11 @@
 #define ZXH_INLINE static inline
 #define ZXH_NOINLINE static
 #endif
+
+/* Bytes per step of the main loop, and the longest input that does not use it. Part of the
+ * definition: another value gives other results. */
+#define ZXH_STRIDE 384
+#define ZXH_LANES (ZXH_STRIDE / 8) /* 64-bit words in the state */
 
 /* The first 52 outputs of splitmix64 from state 0. */
 static const uint64_t zxh_k[52] = {
@@ -227,7 +232,7 @@ ZXH_INLINE zxh128_t zxh_end128(const uint64_t s[2], const uint64_t* k, size_t le
     return h;
 }
 
-/* len <= 384. Keeps both halves of the products up to the last fold, which then needs no
+/* len <= ZXH_STRIDE. Keeps both halves of the products up to the last fold, which then needs no
  * further mixing. */
 ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, size_t len,
                           uint64_t seed) {
@@ -384,10 +389,10 @@ typedef v128_t zxh_v;
 /* clang-format on */
 #else
 ZXH_INLINE void zxh_step(uint64_t* a, const uint8_t* p) {
-    uint64_t x[48];
+    uint64_t x[ZXH_LANES];
     int i, k;
-    for (i = 0; i < 48; i++) x[i] = a[i] ^ zxh_le64(p + 8 * i);
-    for (i = 0; i < 48; i += 16) { /* pair (X, Y) = x[i..], n = the next pair */
+    for (i = 0; i < ZXH_LANES; i++) x[i] = a[i] ^ zxh_le64(p + 8 * i);
+    for (i = 0; i < ZXH_LANES; i += 16) { /* pair (X, Y) = x[i..], n = the next pair */
         const uint64_t* const c = x + i;
         const uint64_t* const n = x + (i == 32 ? 0 : i + 16);
         for (k = 0; k < 8; k += 2) {
@@ -404,7 +409,7 @@ ZXH_INLINE void zxh_join(uint64_t* j, const uint64_t* a) {
         j[k] = a[8 + k] + a[24 + k] + a[40 + k];
         j[8 + k] = a[k] + a[16 + k] + a[32 + k];
     }
-    for (i = 0; i < 48; i += 16) {
+    for (i = 0; i < ZXH_LANES; i += 16) {
         const uint64_t* const x = a + i;
         const uint64_t* const y = a + 8 + (i == 32 ? 0 : i + 16);
         for (k = 0; k < 8; k += 2) {
@@ -441,15 +446,15 @@ ZXH_INLINE void zxh_join(uint64_t* j, const uint64_t* a) {
 ZXH_INLINE void zxh_prefetch(const uint8_t* p) {
     const uintptr_t q = (uintptr_t)p + ZXH_PREFETCH;
     int i;
-    for (i = 0; i < 384; i += 64) ZXH_FETCH(q + (uintptr_t)i);
+    for (i = 0; i < ZXH_STRIDE; i += 64) ZXH_FETCH(q + (uintptr_t)i);
 }
 #else
 #define zxh_prefetch(p) ((void)0)
 #endif
 
-/* len > 384. */
+/* len > ZXH_STRIDE. */
 ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t seed) {
-    const uint8_t* const last = p + len - 384;
+    const uint8_t* const last = p + len - ZXH_STRIDE;
     const uint64_t* k = zxh_k;
     uint64_t j[16];
     int i;
@@ -460,18 +465,18 @@ ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t s
         do {
             zxh_prefetch(p);
             ZXH_COLS(ZXH_STEP)
-            p += 384;
+            p += ZXH_STRIDE;
         } while (p < last);
         p = last;
         ZXH_COLS(ZXH_STEP)
         ZXH_COLS(ZXH_JOIN)
     }
 #else
-    uint64_t a[48];
-    for (i = 0; i < 48; i++) a[i] = zxh_k[i] + seed;
+    uint64_t a[ZXH_LANES];
+    for (i = 0; i < ZXH_LANES; i++) a[i] = zxh_k[i] + seed;
     do {
         zxh_step(a, p);
-        p += 384;
+        p += ZXH_STRIDE;
     } while (p < last);
     zxh_step(a, last);
     zxh_join(j, a);
@@ -513,10 +518,12 @@ ZXH_NOSCHED ZXH_NOINLINE zxh128_t zxh_long128(const uint8_t* p, size_t len, uint
 static inline uint64_t zxh64(const void* p, size_t len, uint64_t seed) {
     const uint64_t* k = zxh_k;
     uint64_t s[2] = {0, 0};
-    if (len > 384) return zxh_long64((const uint8_t*)p, len, seed);
-    ZXH_HIDE(k);
-    zxh_short(s, k, (const uint8_t*)p, len, seed);
-    return zxh_end64(s, k, len, seed);
+    if (len <= ZXH_STRIDE) { /* first: short keys then fall through */
+        ZXH_HIDE(k);
+        zxh_short(s, k, (const uint8_t*)p, len, seed);
+        return zxh_end64(s, k, len, seed);
+    }
+    return zxh_long64((const uint8_t*)p, len, seed);
 }
 
 /**
@@ -531,10 +538,12 @@ static inline uint64_t zxh64(const void* p, size_t len, uint64_t seed) {
 static inline zxh128_t zxh128(const void* p, size_t len, uint64_t seed) {
     const uint64_t* k = zxh_k;
     uint64_t s[2] = {0, 0};
-    if (len > 384) return zxh_long128((const uint8_t*)p, len, seed);
-    ZXH_HIDE(k);
-    zxh_short(s, k, (const uint8_t*)p, len, seed);
-    return zxh_end128(s, k, len, seed);
+    if (len <= ZXH_STRIDE) { /* first: short keys then fall through */
+        ZXH_HIDE(k);
+        zxh_short(s, k, (const uint8_t*)p, len, seed);
+        return zxh_end128(s, k, len, seed);
+    }
+    return zxh_long128((const uint8_t*)p, len, seed);
 }
 
 /**
@@ -566,6 +575,8 @@ static inline const char* zxh_backend(void) {
 #endif
 }
 
+#undef ZXH_STRIDE
+#undef ZXH_LANES
 #undef ZXH_LOAD
 #undef ZXH_STORE
 #undef ZXH_SET1
@@ -586,4 +597,4 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_STEP
 #undef ZXH_W
 
-#endif /* ZXH_H */
+#endif /* ZXHASH_H */

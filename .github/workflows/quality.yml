@@ -84,7 +84,7 @@ jobs:
           cmake --build build_valgrind --parallel
           for t in native scalar; do
             valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes \
-                     --error-exitcode=1 ./build_valgrind/zxh_test_$t known_answers reference
+                     --error-exitcode=1 ./build_valgrind/zxhash_test_$t known_answers reference
           done
 
       - name: Frozen results
