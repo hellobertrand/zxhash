@@ -19,11 +19,31 @@
 
 #if defined(__has_include)
 #if !__has_include(<xxhash.h>)
-#error "xxhash.h not found: install libxxhash-dev or set ZXH_XXHASH_DIR"
+#error "xxhash.h not found: build with CMake or set the include path"
 #endif
 #endif
 #define XXH_INLINE_ALL /* same compiler flags, hence same SIMD level, as the others */
 #include <xxhash.h>
+
+/* SIMD code used by XXH3 */
+static const char* xxh_backend(void) {
+    switch ((int)XXH_VECTOR) {
+        case XXH_SCALAR:
+            return "scalar";
+        case XXH_SSE2:
+            return "sse2";
+        case XXH_AVX2:
+            return "avx2";
+        case XXH_AVX512:
+            return "avx512";
+        case XXH_NEON:
+            return "neon";
+        case XXH_SVE:
+            return "sve";
+        default:
+            return "other";
+    }
+}
 
 /* stream.c: a separate file, because clang makes XXH3_64bits() about twice slower when the
  * streaming functions of XXH3 are used in the same one. */
@@ -162,9 +182,9 @@ int main(void) {
     memset(sinkbuf, 1, 2U << 20);
     for (i = 0; i < dram; i++) buf[i] = (uint8_t)((i * 2654435761U) >> 13);
     printf("zxhash benchmark, backend %s\n", zxh_backend());
-    printf("against rapidhash %s, lanehash %s, xxHash %d.%d.%d (XXH_VECTOR %d)\n\n",
-           BENCH_RAPIDHASH_REV, BENCH_LANEHASH_REV, XXH_VERSION_MAJOR, XXH_VERSION_MINOR,
-           XXH_VERSION_RELEASE, (int)XXH_VECTOR);
+    printf("against rapidhash %s, lanehash %s, xxHash %d.%d.%d (XXH3 %s)\n\n", BENCH_RAPIDHASH_REV,
+           BENCH_LANEHASH_REV, XXH_VERSION_MAJOR, XXH_VERSION_MINOR, XXH_VERSION_RELEASE,
+           xxh_backend());
     printf("GB/s, higher is better. * = fastest of its group.\n");
     printf("vs best = zxhash against the fastest of the others: 64-bit hashes, then 128-bit.\n");
     title("Data in L1 cache (32 KiB in total)");

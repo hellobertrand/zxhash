@@ -4,14 +4,15 @@
 # Copyright (c) Bertrand Lebonnois.
 #
 # Benchmark against memcpy, rapidhash, lanehash and xxHash, none of which is in this
-# repository. rapidhash and lanehash are downloaded from their official repositories, at the
-# HEAD of the default branch, updated each time CMake runs; the benchmark prints the commits
-# used. xxhash.h comes from the system (Debian: libxxhash-dev). Setting one of the ZXH_*_DIR variables uses that directory instead.
+# repository: they are downloaded from their official repositories. rapidhash and lanehash are
+# taken at the HEAD of the default branch, updated each time CMake runs, xxHash at release
+# 0.8.4; the benchmark prints the versions used. Setting one of the ZXH_*_DIR variables uses
+# that directory instead.
 
 if(ZXH_BUILD_BENCH)
     set(ZXH_RAPIDHASH_DIR "" CACHE PATH "Directory of rapidhash.h (default: download)")
     set(ZXH_LANEHASH_DIR "" CACHE PATH "Directory of lanehash.h and lanehash.c (default: download)")
-    find_path(ZXH_XXHASH_DIR xxhash.h DOC "Directory of xxhash.h")
+    set(ZXH_XXHASH_DIR "" CACHE PATH "Directory of xxhash.h (default: download)")
 
     include(FetchContent)
     find_package(Git QUIET)
@@ -32,6 +33,11 @@ if(ZXH_BUILD_BENCH)
         GIT_REPOSITORY https://github.com/ccipherx/lanehash.git
         GIT_TAG origin/HEAD
         SOURCE_SUBDIR none)
+    FetchContent_Declare(xxhash
+        GIT_REPOSITORY https://github.com/Cyan4973/xxHash.git
+        GIT_TAG v0.8.4
+        GIT_SHALLOW TRUE
+        SOURCE_SUBDIR none)
     set(_zxh_rapidhash_dir "${ZXH_RAPIDHASH_DIR}")
     set(_zxh_rapidhash_rev "local")
     if(NOT _zxh_rapidhash_dir)
@@ -47,8 +53,14 @@ if(ZXH_BUILD_BENCH)
         zxh_revision("${lanehash_SOURCE_DIR}" _zxh_lanehash_rev)
     endif()
 
+    set(_zxh_xxhash_dir "${ZXH_XXHASH_DIR}")
+    if(NOT _zxh_xxhash_dir)
+        FetchContent_MakeAvailable(xxhash)
+        set(_zxh_xxhash_dir "${xxhash_SOURCE_DIR}")
+    endif()
+
     foreach(_file "${_zxh_rapidhash_dir}/rapidhash.h" "${_zxh_lanehash_dir}/lanehash.c"
-                  "${ZXH_XXHASH_DIR}/xxhash.h")
+                  "${_zxh_xxhash_dir}/xxhash.h")
         if(NOT EXISTS "${_file}")
             message(FATAL_ERROR "zxhash: the benchmark needs ${_file}: set ZXH_RAPIDHASH_DIR, "
                                 "ZXH_LANEHASH_DIR or ZXH_XXHASH_DIR")
@@ -58,7 +70,7 @@ if(ZXH_BUILD_BENCH)
     add_executable(zxhash_bench tests/bench/bench.c tests/bench/stream.c "${_zxh_lanehash_dir}/lanehash.c")
     target_link_libraries(zxhash_bench PRIVATE zxhash::zxhash)
     target_include_directories(zxhash_bench SYSTEM PRIVATE
-        "${_zxh_rapidhash_dir}" "${_zxh_lanehash_dir}" "${ZXH_XXHASH_DIR}")
+        "${_zxh_rapidhash_dir}" "${_zxh_lanehash_dir}" "${_zxh_xxhash_dir}")
     target_compile_options(zxhash_bench PRIVATE ${ZXH_NATIVE_FLAGS})
     target_compile_definitions(zxhash_bench PRIVATE
         BENCH_RAPIDHASH_REV="${_zxh_rapidhash_rev}" BENCH_LANEHASH_REV="${_zxh_lanehash_rev}")

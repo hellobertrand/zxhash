@@ -29,16 +29,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install xxHash
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update
-            sudo apt-get install -y libxxhash-dev
-          else
-            brew install xxhash
-          fi
-
-      # rapidhash and lanehash: HEAD of their official repositories, see cmake/zxhashBench.cmake.
+      # Downloads the other hashes from their official repositories, see cmake/zxhashBench.cmake.
       # Shared runners are noisy: these figures show trends, not records.
       - name: Run
         run: |

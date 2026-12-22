@@ -64,7 +64,7 @@ fuzz:
 	@cd $(BUILD)-fuzz && ./zxhash_fuzzer -max_total_time=$(FUZZ_SECONDS) corpus
 
 # ── Benchmark ────────────────────────────────────────────────
-# Run it alone on an idle machine. Needs xxhash.h; downloads the others, see cmake/zxhashBench.cmake.
+# Run it alone on an idle machine. Downloads the other hashes, see cmake/zxhashBench.cmake.
 bench:
 	@$(CMAKE) -S . -B $(BUILD) -DCMAKE_BUILD_TYPE=Release -DZXH_BUILD_BENCH=ON $(CMAKE_EXTRA)
 	@$(CMAKE) --build $(BUILD) -j$(JOBS) --target zxhash_bench
