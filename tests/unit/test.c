@@ -1,0 +1,533 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * ZXH - Fast non-cryptographic checksum
+ *
+ * Copyright (c) Bertrand Lebonnois and contributors.
+ */
+
+/* Backend against an independent reference, known answers, corruption patterns.
+ *   zxh_test              every case
+ *   zxh_test <case>...    the cases named
+ * Exit code 77: this CPU lacks the instructions of the backend compiled in. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "zxh.h"
+
+#if defined(_WIN32) && (defined(ZXH_AVX2) || defined(ZXH_AVX512))
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
+static void* xmalloc(size_t n) {
+    void* p = malloc(n);
+    if (!p) {
+        printf("out of memory\n");
+        exit(1);
+    }
+    return p;
+}
+
+static uint64_t rs = 88172645463325252ULL;
+static uint64_t rnd(void) {
+    rs ^= rs << 13;
+    rs ^= rs >> 7;
+    rs ^= rs << 17;
+    return rs * 0x9E3779B97F4A7C15ULL;
+}
+static void fill(uint8_t* p, size_t n) {
+    size_t i;
+    for (i = 0; i < n; i++) p[i] = (uint8_t)(rnd() >> 56);
+}
+static long checks, fails;
+static void check(int ok, const char* what, size_t a, size_t b) {
+    checks++;
+    if (!ok && fails++ < 20) printf("FAIL %s (%zu, %zu)\n", what, a, b);
+}
+
+/* ---- reference, written from the definition, one byte and one word at a time ---- */
+static uint64_t r_rd(const uint8_t* p, int n) {
+    uint64_t v = 0;
+    while (n--) v = v * 256 + p[n];
+    return v;
+}
+static void r_mul(uint64_t a, uint64_t b, uint64_t* l, uint64_t* h) { /* shift and add */
+    uint64_t lo = 0, hi = 0;
+    int i;
+    for (i = 63; i >= 0; i--) {
+        hi = (hi << 1) | (lo >> 63);
+        lo <<= 1;
+        if ((b >> i) & 1) {
+            lo += a;
+            hi += lo < a;
+        }
+    }
+    *l = lo;
+    *h = hi;
+}
+static uint64_t r_fold(uint64_t a, uint64_t b) {
+    uint64_t lo, hi;
+    r_mul(a, b, &lo, &hi);
+    return lo ^ hi;
+}
+static zxh128_t r_end(uint64_t s0, uint64_t s1, size_t n, uint64_t seed) {
+    const uint64_t t = s0 + n * 0x9E3779B97F4A7C15ULL;
+    zxh128_t h;
+    h.lo = r_fold(t ^ zxh_k[50], s1 ^ (zxh_k[51] + seed));
+    h.hi = r_fold(t ^ zxh_k[48], s1 ^ (zxh_k[49] + seed));
+    return h;
+}
+static zxh128_t r_short(const uint8_t* p, size_t n, uint64_t seed) {
+    const uint64_t* K = zxh_k;
+    uint64_t s0 = 0, s1 = 0, u[24], v[24];
+    int used[24] = {0};
+    size_t i, m;
+    if (n <= 16) {
+        used[0] = 1;
+        u[0] = n >= 8   ? r_rd(p, 8)
+               : n >= 4 ? r_rd(p, 4)
+               : n      ? p[0] + 256U * p[n / 2] + 65536U * p[n - 1]
+                        : 0;
+        v[0] = n >= 8 ? r_rd(p + n - 8, 8) : n >= 4 ? r_rd(p + n - 4, 4) : 0;
+    } else {
+        for (i = 0; i < 24; i++) { /* where does piece i come from? */
+            size_t at = 0;
+            if (n <= 128) {
+                m = (n + 31) / 32;
+                if (i % 2 == 0 && i / 2 < m) at = 8 * i, used[i] = 1;
+                if (i % 2 == 1 && i > 1 && i / 2 < m) at = n - 8 * (i + 1), used[i] = 1;
+            } else if (16 * i + 16 < n)
+                at = 16 * i, used[i] = 1;
+            if (i == 23) at = n - 16, used[i] = 1;
+            if (!used[i]) continue;
+            u[i] = r_rd(p + at, 8);
+            v[i] = r_rd(p + at + 8, 8);
+        }
+    }
+    for (i = 0; i < 24; i++)
+        if (used[i]) {
+            const uint64_t a = u[i] ^ (K[2 * i] + seed), b = v[i] ^ (K[2 * i + 1] + seed);
+            uint64_t lo, hi;
+            r_mul(a, b, &lo, &hi);
+            s0 ^= lo ^ a;
+            s1 += hi ^ b;
+        }
+    return r_end(s0, s1, n, seed);
+}
+static void r_block(uint64_t a[48], const uint8_t* p) {
+    const uint64_t m = 0xFFFFFFFFU;
+    uint64_t x[6][8];
+    int row, k;
+    for (k = 0; k < 48; k++) x[k / 8][k % 8] = a[k] ^ r_rd(p + 8 * k, 8);
+    for (row = 0; row < 6; row++) /* an even row takes the odd lanes and the next odd row */
+        for (k = 0; k < 8; k++) {
+            const int odd = row % 2, c = row - odd, sh = 32 * (k % 2), e = k - k % 2 + !odd;
+            a[8 * row + k] =
+                x[(c + 2 + !odd) % 6][k] + ((x[c][e] >> sh) & m) * ((x[c + 1][e] >> sh) & m);
+        }
+}
+static zxh128_t ref128(const uint8_t* p, size_t n, uint64_t seed) {
+    const uint64_t* K = zxh_k;
+    const uint64_t m = 0xFFFFFFFFU;
+    uint64_t a[48], j[16], s0 = 0, s1 = 0;
+    size_t i, q;
+    if (n <= 384) return r_short(p, n, seed);
+    for (i = 0; i < 48; i++) a[i] = K[i] + seed;
+    for (i = 0; i < (n - 1) / 384; i++) r_block(a, p + 384 * i);
+    r_block(a, p + n - 384);
+    for (i = 0; i < 16; i++) { /* lanes 0 to 7 come from the Y rows and the odd lanes */
+        const size_t c = i % 8, e = c - c % 2 + (i < 8), sh = 32 * (c % 2);
+        j[i] = 0;
+        for (q = 0; q < 3; q++) {
+            const uint64_t *X = a + 16 * q, *Y = a + 8 + 16 * ((q + 1) % 3);
+            j[i] += (i < 8 ? Y[c] : X[c]) + ((X[e] >> sh) & m) * ((Y[e] >> sh) & m);
+        }
+    }
+    for (i = 0; i < 16; i += 2) {
+        const uint64_t x = j[i] ^ K[i + 1], y = j[i + 1] ^ K[i];
+        uint64_t lo, hi;
+        r_mul(x, y, &lo, &hi);
+        s0 ^= lo ^ x;
+        s1 += hi ^ y;
+    }
+    return r_end(s0, s1, n, seed);
+}
+
+static void one(const uint8_t* src, size_t n, size_t align, uint64_t seed) {
+    /* the input ends exactly at the end of its allocation */
+    uint8_t* m = xmalloc(n + align + 1);
+    uint8_t* p = m + align + 1;
+    if (n) memcpy(p, src, n);
+    {
+        const zxh128_t r = ref128(p, n, seed), h = zxh128(p, n, seed);
+        const uint64_t w = r.lo;
+        check(h.lo == r.lo && h.hi == r.hi, "zxh128", n, align);
+        check(zxh64(p, n, seed) == w, "backend != reference", n, align);
+        check(zxh32(p, n, seed) == (uint32_t)(w ^ (w >> 32)), "zxh32", n, align);
+    }
+    free(m);
+}
+static void t_reference(void) {
+    static const size_t big[] = {4096, 65536, 524288, 2097152};
+    uint8_t* s = xmalloc(2097152 + 300);
+    size_t n, i;
+    int d;
+    fill(s, 2097152 + 300);
+    for (n = 0; n <= 2048; n++) {
+        one(s, n, 15, 0);
+        one(s + n, n, n % 64, rnd());
+        one(s + n, n, (n * 7) % 64, n);
+    }
+    for (i = 0; i < 4; i++)
+        for (d = -257; d <= 257; d += (d < -2 || d >= 2) ? 51 : 1)
+            one(s, big[i] + (size_t)(long)d, i, rnd());
+    memset(s, 0xFF, 4096);
+    for (n = 0; n <= 4096; n += 61) one(s, n, 0, ~0ULL);
+    free(s);
+}
+
+/* ---- known answers ---- */
+static uint64_t kat(void) {
+    uint8_t b[1100];
+    uint64_t acc = 0;
+    size_t i;
+    for (i = 0; i < sizeof b; i++) b[i] = (uint8_t)(i * 167 + 13);
+    for (i = 0; i <= sizeof b; i++) acc = zxh64(b, i, acc);
+    return acc;
+}
+#define KAT \
+    0x07EE267E9E95BBE5ULL /* zxh64 chained over lengths 0 to 1100; frozen, never update it */
+
+static uint64_t kat128(void) {
+    uint8_t b[1100];
+    zxh128_t h = {0, 0};
+    size_t i;
+    for (i = 0; i < sizeof b; i++) b[i] = (uint8_t)(i * 167 + 13);
+    for (i = 0; i <= sizeof b; i++) h = zxh128(b, i, h.lo ^ h.hi);
+    return h.lo ^ h.hi;
+}
+#define KAT128 0xE9AA2758AA051A7FULL /* zxh128 chained the same way through lo ^ hi */
+
+/* ---- corruption: each half of the 128-bit value must change (lo is zxh64) ---- */
+static int differ(zxh128_t x, zxh128_t y) { return x.lo != y.lo && x.hi != y.hi; }
+static void t_corruption(void) {
+    static const size_t lens[] = {1,   3,   4,   7,   8,   9,   16,  17,   31,   48,   100,
+                                  255, 256, 257, 384, 385, 768, 769, 1024, 1500, 4096, 5000};
+    static uint8_t a[8192], b[8192];
+    size_t l, i, j, r;
+    int kind;
+    for (l = 0; l < sizeof lens / sizeof *lens; l++) {
+        const size_t n = lens[l];
+        for (kind = 0; kind < 4; kind++) {
+            const uint64_t seed = kind & 1 ? rnd() : 0;
+            zxh128_t h;
+            if (kind < 2)
+                fill(a, n);
+            else
+                memset(a, kind == 2 ? 0 : 0xFF, n);
+            h = zxh128(a, n, seed);
+            memcpy(b, a, n);
+#define CHANGED(what, x, y)                                                    \
+    do {                                                                       \
+        if (memcmp(a, b, n)) check(differ(zxh128(b, n, seed), h), what, x, y); \
+        memcpy(b, a, n);                                                       \
+    } while (0)
+            for (i = 0; i < 8 * n; i++) {
+                b[i / 8] ^= (uint8_t)(1U << (i % 8));
+                CHANGED("bit flip", n, i);
+            }
+            /* same bit at every word distance: catches differences that cancel */
+            for (i = 0; i < 8 * n; i += n > 1024 ? 7 : 1)
+                for (j = 8; i / 8 + j < n; j += (j < 800 ? 8 : 128)) {
+                    b[i / 8] ^= (uint8_t)(1U << (i % 8));
+                    b[i / 8 + j] ^= (uint8_t)(1U << (i % 8));
+                    CHANGED("bit pair", i, j);
+                }
+            for (r = 0; r < 20000; r++) { /* random pairs, bursts, runs, swaps, shifts */
+                const size_t x = rnd() % n, y = rnd() % n, w = 1 + rnd() % (n < 600 ? n : 600);
+                const size_t m = x + w <= n ? w : n - x;
+                switch (r % 5) {
+                    case 0:
+                        b[x] ^= (uint8_t)(1U << (rnd() % 8));
+                        b[y] ^= (uint8_t)(1U << (rnd() % 8));
+                        break;
+                    case 1:
+                        fill(b + x, m < 16 ? m : 16);
+                        break;
+                    case 2:
+                        memset(b + x, r % 2 ? 0 : 0xFF, m);
+                        break;
+                    case 3:
+                        if (y + m <= n) {
+                            memcpy(b + x, a + y, m);
+                            memcpy(b + y, a + x, m);
+                        }
+                        break;
+                    default:
+                        memmove(b + x, a + x + 1, n - x - 1);
+                        break;
+                }
+                CHANGED("random corruption", n, r % 5);
+            }
+            for (i = 16; i <= 1024; i = i == 256   ? 384
+                                        : i == 384 ? 512
+                                                   : i * 2) /* swap aligned pieces */
+                for (j = 0; j + 2 * i <= n; j += i)
+                    for (r = j + i; r + i <= n; r += i) {
+                        memcpy(b + j, a + r, i);
+                        memcpy(b + r, a + j, i);
+                        CHANGED("swap", i, j);
+                    }
+            for (i = 0; i < n; i++) check(differ(zxh128(a, i, seed), h), "truncation", n, i);
+            check(differ(zxh128(a, n, seed ^ 1), h) && differ(zxh128(a, n, seed + 1), h), "seed", n,
+                  0);
+        }
+    }
+}
+
+/* ---- a public constant planted in any word must not hide a change elsewhere ---- */
+static void t_planted(void) {
+    static const size_t lens[] = {16, 24, 32, 64, 384, 385, 768, 1024};
+    uint8_t a[1024], b[1024];
+    size_t l, at, c, v;
+    int t;
+    for (l = 0; l < sizeof lens / sizeof *lens; l++)
+        for (at = 0; at + 8 <= lens[l]; at += 8)
+            for (c = 0; c < 55; c++)
+                for (v = 0; v < 2; v++) {
+                    const uint64_t w = (c < 52    ? zxh_k[c]
+                                        : c == 52 ? 0
+                                        : c == 53 ? 1
+                                                  : 0xFFFFFFFFU) ^
+                                       (0 - (uint64_t)v);
+                    for (t = 0; t < 24; t++) {
+                        const uint64_t seed = t & 1 ? rnd() : 0;
+                        size_t x = rnd() % lens[l];
+                        if (x >= at && x < at + 8) continue;
+                        fill(a, lens[l]);
+                        memcpy(a + at, &w, 8);
+                        memcpy(b, a, lens[l]);
+                        b[x] ^= (uint8_t)(1 + rnd() % 255);
+                        check(differ(zxh128(a, lens[l], seed), zxh128(b, lens[l], seed)), "planted",
+                              at, x);
+                    }
+                }
+}
+
+/* ---- zxh32: as many collisions as chance among near-identical inputs ---- */
+static int cmp32(const void* x, const void* y) {
+    const uint32_t a = *(const uint32_t*)x, b = *(const uint32_t*)y;
+    return (a > b) - (a < b);
+}
+/* Two flips a multiple of the block size apart, deep inside constant data: finds a state
+ * that decays on runs of zeros. */
+static void t_long_runs(void) {
+    static const uint8_t v[] = {0, 0xFF, 0x20, 0x80};
+    enum { L = 65536 };
+    static uint8_t b[L];
+    size_t i, d;
+    int k, s;
+    for (k = 0; k < 4; k++)
+        for (s = 0; s < 3; s++) {
+            const uint64_t seed = s ? rnd() : 0;
+            zxh128_t h;
+            memset(b, v[k], L);
+            h = zxh128(b, L, seed);
+            for (i = 0; i < 2048; i++)
+                for (d = 128; d <= 1536; d += 128) {
+                    const size_t at = L - 4096 + i / 8;
+                    const uint8_t m = (uint8_t)(1U << (i % 8));
+                    b[at] ^= m;
+                    b[at + d] ^= m;
+                    check(differ(zxh128(b, L, seed), h), "pair in a long run", i, d);
+                    b[at] ^= m;
+                    b[at + d] ^= m;
+                }
+        }
+}
+/* Constant data of every length: the length alone must separate the results, and the
+ * differences between consecutive lengths must look random too. */
+static void t_lengths(void) {
+    enum { N = 100000 };
+    uint64_t* h = xmalloc(N * sizeof *h);
+    uint32_t* g = xmalloc(N * sizeof *g);
+    uint8_t* b = xmalloc(N);
+    size_t i;
+    int k, part;
+    for (k = 0; k < 12; k++) { /* 0 to 3: lo, 4 to 7: hi, then 32 bits of each */
+        const uint64_t seed = k & 1 ? rnd() : 0;
+        memset(b, k & 2 ? 0xFF : 0, N);
+        for (i = 0; i < N; i++) {
+            const zxh128_t v = zxh128(b, i, seed);
+            h[i] = k < 4 ? v.lo : k < 8 ? v.hi : (v.lo >> 32) | (v.hi << 32);
+        }
+        for (part = 0; part < 6;
+             part++) { /* low half, high half, zxh32; then the same on differences */
+            if (part == 3)
+                for (i = 0; i + 1 < N; i++) h[i] ^= h[i + 1];
+            long c = 0;
+            for (i = 0; i < N; i++)
+                g[i] = (uint32_t)(part % 3 == 0   ? h[i]
+                                  : part % 3 == 1 ? h[i] >> 32
+                                                  : h[i] ^ (h[i] >> 32));
+            qsort(g, N, sizeof *g, cmp32);
+            for (i = 1; i < N; i++) c += g[i] == g[i - 1];
+            check(c <= 9, "constant data, collisions between lengths", (size_t)(10 * k + part),
+                  (size_t)c); /* 1.2 expected */
+        }
+    }
+    free(h);
+    free(g);
+    free(b);
+}
+static void birthday(size_t n) {
+    enum { N = 4000000 };
+    uint32_t* h = xmalloc(N * sizeof *h);
+    uint8_t b[4096];
+    size_t i;
+    int mode;
+    for (mode = 0; mode < 6; mode++) { /* 3 to 5: 0 to 2 again on 16 bits of each half of zxh128 */
+        const int m = mode % 3;
+        const double want = (double)N * (N - 1) / 2 / 4294967296.0;
+        long c = 0;
+        memset(b, 0, n);
+        if (m == 1) fill(b, n);
+        for (i = 0; i < N; i++) {
+            /* a counter in the first or last word, or (mode 2) the seed alone */
+            const uint32_t v = (uint32_t)i;
+            if (m < 2) memcpy(b + (m ? n - 4 : 0), &v, 4);
+            if (mode < 3)
+                h[i] = zxh32(b, n, m == 2 ? i : 0);
+            else {
+                const zxh128_t w = zxh128(b, n, m == 2 ? i : 0);
+                h[i] = (uint32_t)(w.lo >> 48) << 16 | (uint32_t)(w.hi >> 48);
+            }
+        }
+        qsort(h, N, sizeof *h, cmp32);
+        for (i = 1; i < N; i++) c += h[i] == h[i - 1];
+        printf("  32 bits, len %4zu mode %d: %ld collisions, %.0f expected\n", n, mode, c, want);
+        check(c < want * 1.15 && c > want * 0.85, "birthday", n, (size_t)mode); /* 6.5 sigma */
+    }
+    free(h);
+}
+static void t_birthday_16(void) { birthday(16); }
+static void t_birthday_64(void) { birthday(64); }
+static void t_birthday_256(void) { birthday(256); }
+static void t_birthday_1024(void) { birthday(1024); }
+static void t_birthday_4096(void) { birthday(4096); }
+
+static void t_avalanche(void) {
+    static const size_t lens[] = {8, 16, 40, 384, 385, 1024};
+    enum { T = 3000 };
+    static int cnt[1024 * 8][128];
+    size_t l, i;
+    for (l = 0; l < 6; l++) {
+        const size_t n = lens[l];
+        double worst = 0;
+        uint8_t b[1024];
+        int t, o;
+        memset(cnt, 0, sizeof cnt);
+        for (t = 0; t < T; t++) {
+            zxh128_t h;
+            fill(b, n);
+            h = zxh128(b, n, 0);
+            for (i = 0; i < 8 * n; i++) {
+                zxh128_t d;
+                b[i / 8] ^= (uint8_t)(1U << (i % 8));
+                d = zxh128(b, n, 0);
+                d.lo ^= h.lo;
+                d.hi ^= h.hi;
+                b[i / 8] ^= (uint8_t)(1U << (i % 8));
+                for (o = 0; o < 128; o++)
+                    cnt[i][o] += (int)(((o < 64 ? d.lo : d.hi) >> (o % 64)) & 1);
+            }
+        }
+        for (i = 0; i < 8 * n; i++)
+            for (o = 0; o < 128; o++) {
+                const double e = cnt[i][o] / (double)T - 0.5, m = e < 0 ? -e : e;
+                if (m > worst) worst = m;
+            }
+        printf("  avalanche len %4zu: worst bias %.2f%%\n", n, 100 * worst);
+        check(worst < 0.065, "avalanche", n, 0); /* 7 sigma */
+    }
+}
+
+/* ---- the values published in docs/SPECIFICATION.md ---- */
+static void t_known_answers(void) {
+    static const struct {
+        size_t n;
+        uint64_t lo, hi;
+    } v[] = {
+        {0, 0xDB58C89DA514B48DULL, 0x8D2C5EC385471948ULL},
+        {3, 0x8AEC2D1CD868E86AULL, 0x5D1E4C45CDAF0CC9ULL},
+        {16, 0x8EB2C37FDE5FDA93ULL, 0x79D0AAE8F4D444DBULL},
+        {384, 0x34D74BC970C14CA5ULL, 0x354215DC6B2E5BF9ULL},
+        {385, 0x34C596F27FD4E3D3ULL, 0xEFDC3994F34492BEULL},
+        {4096, 0x437ED128A55760B2ULL, 0x86190A3B90172965ULL},
+    };
+    uint8_t b[4096];
+    const uint64_t k = kat(), k2 = kat128();
+    size_t i;
+    printf("  known answers 0x%016llX, 0x%016llX\n", (unsigned long long)k, (unsigned long long)k2);
+    check(k == KAT, "known answer", 0, 0);
+    check(k2 == KAT128, "known answer, zxh128", 0, 0);
+    for (i = 0; i < sizeof b; i++) b[i] = (uint8_t)i;
+    for (i = 0; i < sizeof v / sizeof *v; i++) {
+        const zxh128_t h = zxh128(b, v[i].n, 0);
+        if (h.lo != v[i].lo || h.hi != v[i].hi)
+            printf("  {%zu, 0x%016llXULL, 0x%016llXULL},\n", v[i].n, (unsigned long long)h.lo,
+                   (unsigned long long)h.hi);
+        check(h.lo == v[i].lo && h.hi == v[i].hi, "published value", v[i].n, 0);
+    }
+}
+
+static int cpu_ok(void) {
+#if defined(_WIN32) && defined(ZXH_AVX512)
+    return IsProcessorFeaturePresent(41); /* PF_AVX512F_INSTRUCTIONS_AVAILABLE */
+#elif defined(_WIN32) && defined(ZXH_AVX2)
+    return IsProcessorFeaturePresent(40); /* PF_AVX2_INSTRUCTIONS_AVAILABLE */
+#elif defined(ZXH_AVX512) && defined(__GNUC__)
+    return __builtin_cpu_supports("avx512f") != 0;
+#elif defined(ZXH_AVX2) && defined(__GNUC__)
+    return __builtin_cpu_supports("avx2") != 0;
+#else
+    return 1;
+#endif
+}
+
+int main(int argc, char** argv) {
+    static const struct {
+        const char* name;
+        void (*run)(void);
+    } cases[] = {
+        {"known_answers", t_known_answers}, {"reference", t_reference},
+        {"corruption", t_corruption},       {"planted", t_planted},
+        {"long_runs", t_long_runs},         {"lengths", t_lengths},
+        {"birthday_16", t_birthday_16},     {"birthday_64", t_birthday_64},
+        {"birthday_256", t_birthday_256},   {"birthday_1024", t_birthday_1024},
+        {"birthday_4096", t_birthday_4096}, {"avalanche", t_avalanche},
+    };
+    const size_t nc = sizeof cases / sizeof *cases;
+    size_t i;
+    int a, ran = 0;
+    printf("backend %s\n", zxh_backend());
+    if (!cpu_ok()) {
+        printf("skipped: not supported by this CPU\n");
+        return 77;
+    }
+    for (i = 0; i < nc; i++) {
+        int wanted = argc < 2;
+        for (a = 1; a < argc; a++) wanted |= !strcmp(argv[a], cases[i].name);
+        if (!wanted) continue;
+        rs = 88172645463325252ULL; /* a case gives the same result alone or with the others */
+        cases[i].run();
+        ran++;
+    }
+    if (ran < (argc < 2 ? (int)nc : argc - 1)) {
+        printf("unknown case\n");
+        return 2;
+    }
+    printf("%ld checks, %ld failures\n", checks, fails);
+    return fails != 0;
+}
