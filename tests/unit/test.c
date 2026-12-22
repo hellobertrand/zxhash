@@ -196,8 +196,8 @@ static uint64_t kat(void) {
     for (i = 0; i <= sizeof b; i++) acc = zxh64(b, i, acc);
     return acc;
 }
-#define KAT \
-    0x07EE267E9E95BBE5ULL /* zxh64 chained over lengths 0 to 1100; frozen, never update it */
+/* zxh64 chained over lengths 0 to 1100; frozen, never update it */
+#define KAT 0x07EE267E9E95BBE5ULL
 
 static uint64_t kat128(void) {
     uint8_t b[1100];

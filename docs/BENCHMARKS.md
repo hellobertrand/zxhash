@@ -35,10 +35,9 @@ published lanehash has not been measured there:
 | 512 KiB | 31.2 | 31.3 | 15.1 | 49.4 |
 | 2 MiB, data in DRAM | 22.4 | 22.3 | 13.3 | 24.4 |
 
-Built with `-mcpu=native`, zxhash also prefetches in software there: in a separate test that took
-2 MiB chunks in DRAM from about 21 to 25 GB/s (rapidhash 20), and 512 KiB chunks
-in cache from about 48 to 51. Default builds do not, because the same prefetch makes Apple
-CPUs up to three times slower on data in DRAM; `-DZXH_PREFETCH=6144` forces it.
+No software prefetch on Arm by default. On this CPU, `-DZXH_PREFETCH=6144` took 2 MiB chunks in
+DRAM from about 21 to 25 GB/s (rapidhash 20) and 512 KiB chunks in cache from about 48 to 51, but
+the same prefetch makes Apple CPUs up to three times slower on data in DRAM.
 
 AMD EPYC 9B45 (Zen 5) cloud VM, this version, AVX-512, median GB/s:
 

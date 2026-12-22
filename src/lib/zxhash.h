@@ -423,16 +423,10 @@ ZXH_INLINE void zxh_join(uint64_t* j, const uint64_t* a) {
 #endif
 
 /* Software prefetch distance in bytes, 0 for none. Speed only, the hash does not depend on it;
- * define it before including this file to override. Measured on data in DRAM:
- *   Zen 5, AVX-512: 33 to 49 GB/s with 3072;   Neoverse V2: 21 to 25 GB/s with 6144;
- *   Apple M3: up to three times SLOWER. Hence the SVE test, which no Apple CPU passes: a
- *   plain AArch64 Linux build may well run on one, in a virtual machine.
  * A prefetch past the end of the input is harmless, it never faults. */
 #if !defined(ZXH_PREFETCH)
 #if defined(__AVX512F__)
 #define ZXH_PREFETCH 3072
-#elif defined(__aarch64__) && defined(__ARM_FEATURE_SVE)
-#define ZXH_PREFETCH 6144
 #else
 #define ZXH_PREFETCH 0
 #endif

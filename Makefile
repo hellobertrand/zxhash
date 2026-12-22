@@ -45,9 +45,10 @@ test-rosetta:
 	@$(CMAKE) --build $(BUILD)-rosetta -j$(JOBS)
 	@cd $(BUILD)-rosetta && ROSETTA_ADVERTISE_AVX=1 ctest --output-on-failure -L quick -j$(JOBS)
 
+# "cd &&" before cmake: the PATH of emsdk has a directory of that name, which make would run.
 test-wasm:
 	@emcmake $(CMAKE) -S . -B $(BUILD)-wasm -DCMAKE_BUILD_TYPE=Release $(CMAKE_EXTRA)
-	@$(CMAKE) --build $(BUILD)-wasm -j$(JOBS)
+	@cd $(BUILD)-wasm && $(CMAKE) --build . -j$(JOBS)
 	@cd $(BUILD)-wasm && ctest --output-on-failure -L quick -j$(JOBS)
 
 # ── Benchmark ────────────────────────────────────────────────
