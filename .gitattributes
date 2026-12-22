@@ -1,0 +1,2 @@
+# Sources: LF everywhere, clang-format and the SPDX check rely on it.
+* text=auto eol=lf
