@@ -1,0 +1,69 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, 'release/**' ]
+  pull_request:
+    branches: [ main, 'release/**' ]
+
+permissions:
+  contents: read
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+
+jobs:
+  build-test:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Linux x86_64", os: ubuntu-24.04 }
+          - { name: "Linux arm64", os: ubuntu-24.04-arm }
+          - { name: "macOS arm64", os: macos-26 }
+          - { name: "macOS x86_64", os: macos-26-intel }
+          - { name: "Windows x86_64", os: windows-2025 }
+          - { name: "Windows arm64", os: windows-11-arm }
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --parallel 4
+
+      # find_package(zxh) against an installed copy
+      - name: Test the installed package
+        shell: bash
+        run: |
+          cmake --install build --config Release --prefix "$PWD/prefix"
+          cmake -S tests/packaging -B build-consumer -DCMAKE_PREFIX_PATH="$PWD/prefix"
+          cmake --build build-consumer --config Release
+          if [ "$RUNNER_OS" = Windows ]; then
+            ./build-consumer/Release/consumer.exe
+          else
+            ./build-consumer/consumer
+          fi
+
+  wasm:
+    name: Build WebAssembly
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container: emscripten/emsdk:4.0.10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build & Test
+        run: make test-wasm

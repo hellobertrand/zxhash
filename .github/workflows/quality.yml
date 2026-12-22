@@ -1,0 +1,147 @@
+name: Code Quality
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, 'release/**' ]
+  pull_request:
+    branches: [ main, 'release/**' ]
+
+permissions:
+  contents: read
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+
+jobs:
+  c-format:
+    name: Code Quality - Clang-Format
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install clang-format 22
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc
+          echo "deb http://apt.llvm.org/$(lsb_release -cs)/ llvm-toolchain-$(lsb_release -cs)-22 main" | sudo tee /etc/apt/sources.list.d/llvm-22.list
+          sudo apt-get update
+          sudo apt-get install -y clang-format-22
+
+      - name: Check Formatting
+        run: make format-check
+        env:
+          CLANG_FORMAT: clang-format-22
+
+  cppcheck:
+    name: Code Quality - Cppcheck
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Cppcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cppcheck
+
+      - name: Run Cppcheck
+        run: |
+          cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cppcheck --project=build/compile_commands.json \
+            --enable=warning,performance,portability \
+            --suppress=missingIncludeSystem \
+            --suppressions-list=.github/cppcheck-tests.supp \
+            --inline-suppr \
+            --error-exitcode=1 \
+            -j4
+
+  quality-checks:
+    name: Code Quality - Advanced Checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Analysis Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-tools valgrind
+
+      - name: Clang Static Analyzer (Scan-Build)
+        run: |
+          scan-build cmake -S . -B build_clang -DCMAKE_BUILD_TYPE=Debug -DZXH_NATIVE_ARCH=OFF
+          scan-build --status-bugs cmake --build build_clang
+
+      - name: Valgrind Memory Check
+        run: |
+          cmake -S . -B build_valgrind -DCMAKE_BUILD_TYPE=RelWithDebInfo -DZXH_NATIVE_ARCH=OFF \
+                -DZXH_TEST_SANITIZERS=OFF
+          cmake --build build_valgrind --parallel
+          for t in native scalar; do
+            valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes \
+                     --error-exitcode=1 ./build_valgrind/zxh_test_$t known_answers reference
+          done
+
+      - name: Frozen results
+        run: |
+          # Published in docs/SPECIFICATION.md: these values never change.
+          grep -q '#define KAT 0x07EE267E9E95BBE5ULL' tests/unit/test.c
+
+      - name: Unicode Linting
+        shell: bash
+        run: |
+          echo "Scanning for non-ASCII characters in source files..."
+          if grep -rP --include="*.c" --include="*.h" "[^\x00-\x7F]" .; then
+            echo "::error::Non-ASCII characters found in source files."
+            exit 1
+          else
+            echo "No non-ASCII characters found."
+          fi
+
+      - name: Integer Suffix Check
+        shell: bash
+        run: |
+          # U or ULL only: unsigned long (UL/LU) is 32 bits on Windows; LLU is ULL reordered.
+          # Same pattern as `make lint`.
+          rc=0
+          git grep -nE '(^|[^%.0-9A-Za-z_])(0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)(u|[uU][lL]|[lL]{1,2}[uU]|u[lL]{2}|U(l[lL]|Ll))([^0-9A-Za-z_]|$)' \
+            -- '*.c' '*.cc' '*.h' || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::Unsigned suffix other than U or ULL found."
+            exit 1
+          elif [ "$rc" -ne 1 ]; then
+            echo "::error::git grep failed (exit $rc)."
+            exit 1
+          fi
+          echo "All unsigned suffixes are U or ULL."
+
+      - name: SPDX Header Check
+        shell: bash
+        run: |
+          # bash -e: a failing git ls-files fails the step.
+          files=$(git ls-files -- \
+            '*.c' '*.cc' '*.h' '*.sh' '*.cmake' '*.cmake.in' '*CMakeLists.txt' '*Makefile')
+          [ -n "$files" ] || { echo "::error::No source file to check."; exit 1; }
+          # A comment marker, the tag, an SPDX expression, and the */ closing a block comment.
+          id='[A-Za-z0-9.+()-]+'
+          re="^(//|/\*|#) SPDX-License-Identifier: ${id}( (AND|OR|WITH) ${id})*( \*/)?$"
+          missing=0
+          while IFS= read -r f; do
+            # The tag sits on line 1, or line 2 after a shebang.
+            line=
+            { IFS= read -r line; [[ $line == '#!'* ]] && IFS= read -r line; } < "$f" || true
+            if ! [[ ${line%$'\r'} =~ $re ]]; then
+              echo "::error file=$f::Missing or malformed SPDX-License-Identifier"
+              missing=$((missing + 1))
+            fi
+          done <<< "$files"
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::$missing file(s) without a valid SPDX header."
+            exit 1
+          fi
+          echo "All $(grep -c "" <<< "$files") source files carry an SPDX header."

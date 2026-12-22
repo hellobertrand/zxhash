@@ -1,0 +1,170 @@
+name: Compiler Compatibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, 'release/**' ]
+  pull_request:
+    branches: [ main, 'release/**' ]
+
+permissions:
+  contents: read
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+
+jobs:
+  # ===========================================================================
+  # Clang 12–23 on Ubuntu
+  # ===========================================================================
+  clang:
+    name: "Clang ${{ matrix.version }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 ships Clang 13, 14, 15 - Clang 12 is in standard repos
+          - { os: ubuntu-22.04, version: 12, needs_install: true,  needs_llvm_apt: false, llvm_distro: "" }
+          - { os: ubuntu-22.04, version: 13, needs_llvm_apt: false, llvm_distro: "" }
+          - { os: ubuntu-22.04, version: 14, needs_llvm_apt: false, llvm_distro: "" }
+          - { os: ubuntu-22.04, version: 15, needs_llvm_apt: false, llvm_distro: "" }
+          # Ubuntu 24.04 ships Clang 16, 17, 18 - 19/20 need LLVM APT
+          - { os: ubuntu-24.04, version: 16, needs_llvm_apt: false, llvm_distro: "" }
+          - { os: ubuntu-24.04, version: 17, needs_llvm_apt: false, llvm_distro: "" }
+          - { os: ubuntu-24.04, version: 18, needs_llvm_apt: false, llvm_distro: "" }
+          - { os: ubuntu-24.04, version: 19, needs_llvm_apt: true,  llvm_distro: noble }
+          - { os: ubuntu-24.04, version: 20, needs_llvm_apt: true,  llvm_distro: noble }
+          # Ubuntu 26.04 ships Clang 20, 21, 22 - 23 needs LLVM APT
+          - { os: ubuntu-26.04, version: 21, needs_llvm_apt: false, llvm_distro: "" }
+          - { os: ubuntu-26.04, version: 22, needs_llvm_apt: false, llvm_distro: "" }
+          - { os: ubuntu-26.04, version: 23, needs_llvm_apt: true,  llvm_distro: resolute }
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Clang ${{ matrix.version }} (standard repos)
+        if: matrix.needs_install && !matrix.needs_llvm_apt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-${{ matrix.version }}
+
+      - name: Install Clang ${{ matrix.version }} (LLVM APT)
+        if: matrix.needs_llvm_apt
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc
+          echo "deb http://apt.llvm.org/${{ matrix.llvm_distro }}/ llvm-toolchain-${{ matrix.llvm_distro }}-${{ matrix.version }} main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y clang-${{ matrix.version }}
+
+      - name: Configure, Build & Test
+        shell: bash
+        run: |
+          cmake -S . -B build \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+              -DCMAKE_C_COMPILER=clang-${{ matrix.version }}
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure -j4
+
+  # ===========================================================================
+  # GCC 9–16 on Ubuntu
+  # ===========================================================================
+  gcc:
+    name: "GCC ${{ matrix.version }}${{ matrix.label }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 preinstalls GCC 10, 11, 12; GCC 9 lives in universe.
+          - { os: ubuntu-22.04, version: 9, needs_install: true }
+          - { os: ubuntu-22.04, version: 10 }
+          - { os: ubuntu-22.04, version: 11 }
+          - { os: ubuntu-22.04, version: 12 }
+          # Ubuntu 24.04 preinstalls GCC 12, 13, 14.
+          - { os: ubuntu-24.04, version: 13 }
+          - { os: ubuntu-24.04, version: 14 }
+          # Ubuntu 26.04 preinstalls GCC 13, 14, 15; GCC 16 lives in universe.
+          - { os: ubuntu-26.04, version: 15 }
+          - { os: ubuntu-26.04, version: 16, needs_install: true }
+          # GCC 15+ defaults to C23.
+          - { os: ubuntu-26.04, version: 16, needs_install: true, c_std: 23, label: " (c23)" }
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install GCC ${{ matrix.version }}
+        if: matrix.needs_install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-${{ matrix.version }} g++-${{ matrix.version }}
+
+      - name: Configure, Build & Test
+        shell: bash
+        run: |
+          cmake -S . -B build \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+              -DCMAKE_C_COMPILER=gcc-${{ matrix.version }} \
+              -DCMAKE_C_STANDARD=${{ matrix.c_std || 99 }}
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure -j4
+
+  # ===========================================================================
+  # MinGW on Windows
+  # ===========================================================================
+  mingw:
+    name: "MinGW ${{ matrix.name }}"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: "i386"
+            runner: windows-latest
+            msystem: MINGW32
+            pkg_prefix: mingw-w64-i686
+            cc: gcc
+          - name: "x86_64"
+            runner: windows-latest
+            msystem: MINGW64
+            pkg_prefix: mingw-w64-x86_64
+            cc: gcc
+          # No GCC for Windows ARM64: Clang on the same MinGW-w64 runtime.
+          - name: "arm64"
+            runner: windows-11-arm
+            msystem: CLANGARM64
+            pkg_prefix: mingw-w64-clang-aarch64
+            cc: clang
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: true
+          path-type: inherit
+          install: ${{ matrix.pkg_prefix }}-${{ matrix.cc }}
+
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configure, Build & Test
+        run: |
+          cmake -S . -B build -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+              -DCMAKE_C_COMPILER=${{ matrix.cc }}
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure -j4

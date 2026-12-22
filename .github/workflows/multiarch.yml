@@ -1,0 +1,264 @@
+name: Multi-Architecture Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, 'release/**' ]
+  pull_request:
+    branches: [ main, 'release/**' ]
+
+permissions:
+  contents: read
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+
+jobs:
+  # ===========================================================================
+  # Tier 1: native runners
+  # ===========================================================================
+  build-tier1:
+    name: "Tier 1: ${{ matrix.name }}"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "i386 (ubuntu 24.04)", runner: ubuntu-24.04, install_32bit_x86: true }
+          - { name: "i386 (windows 2025)", runner: windows-2025, cmake_args: "-A Win32" }
+          - { name: "riscv64 (ubuntu 24.04, RISE)", runner: ubuntu-24.04-riscv }
+    continue-on-error: ${{ matrix.runner == 'ubuntu-24.04-riscv' }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install x86 32-bit libs
+        if: matrix.install_32bit_x86
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib g++-multilib
+          echo "CFLAGS=-m32" >> "$GITHUB_ENV"
+          echo "CXXFLAGS=-m32" >> "$GITHUB_ENV"
+
+      - name: Configure, Build & Test
+        shell: bash
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZXH_NATIVE_ARCH=OFF ${{ matrix.cmake_args }}
+          cmake --build build --config Release --parallel
+          ctest --test-dir build -C Release --output-on-failure --parallel 4
+
+  # ===========================================================================
+  # Tiers 2 & 3: Linux, cross-compiled in debian:trixie and tested via QEMU.
+  # Most run the scalar backend, armhf NEON; ppc64, s390x, sparc64, hppa, m68k
+  # and powerpc are big-endian. "quick" compares with the reference
+  # implementation, which is what an architecture can break.
+  # ===========================================================================
+  build-cross:
+    name: "Tier ${{ matrix.tier }}: ${{ matrix.name }} (qemu${{ matrix.qemu_cpu && format(' {0}', matrix.qemu_cpu) || '' }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: debian:trixie
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: armhf
+            tier: 2
+            cross_pkg: gcc-arm-linux-gnueabihf
+            cross_prefix: arm-linux-gnueabihf
+            cmake_c_flags: "-mfpu=neon"
+            cmake_processor: arm
+            qemu_binary: qemu-arm
+            qemu_cpu: cortex-a15
+          - name: ppc64le
+            tier: 2
+            cross_pkg: gcc-powerpc64le-linux-gnu
+            cross_prefix: powerpc64le-linux-gnu
+            cmake_processor: ppc64le
+            qemu_binary: qemu-ppc64le
+          - name: s390x
+            tier: 2
+            cross_pkg: gcc-s390x-linux-gnu
+            cross_prefix: s390x-linux-gnu
+            cmake_processor: s390x
+            qemu_binary: qemu-s390x
+          - name: riscv64
+            tier: 2
+            cross_pkg: gcc-riscv64-linux-gnu
+            cross_prefix: riscv64-linux-gnu
+            cmake_processor: riscv64
+            qemu_binary: qemu-riscv64
+          - name: loong64
+            tier: 2
+            cross_pkg: gcc-loongarch64-linux-gnu
+            cross_prefix: loongarch64-linux-gnu
+            cmake_processor: loongarch64
+            qemu_binary: qemu-loongarch64
+          # Tier 3
+          - name: armv6
+            tier: 3
+            cross_pkg: gcc-arm-linux-gnueabi
+            cross_prefix: arm-linux-gnueabi
+            cmake_processor: armv6l
+            cmake_c_flags: "-march=armv6"
+            qemu_binary: qemu-arm
+            qemu_cpu: arm1176
+          - name: mipsel
+            tier: 3
+            cross_pkg: gcc-mipsel-linux-gnu
+            cross_prefix: mipsel-linux-gnu
+            cmake_processor: mipsel
+            qemu_binary: qemu-mipsel
+          - name: powerpc
+            tier: 3
+            cross_pkg: gcc-powerpc-linux-gnu
+            cross_prefix: powerpc-linux-gnu
+            cmake_processor: powerpc
+            qemu_binary: qemu-ppc
+          - name: ppc64
+            tier: 3
+            cross_pkg: gcc-powerpc64-linux-gnu
+            cross_prefix: powerpc64-linux-gnu
+            cmake_processor: ppc64
+            qemu_binary: qemu-ppc64
+          - name: sparc64
+            tier: 3
+            cross_pkg: gcc-sparc64-linux-gnu
+            cross_prefix: sparc64-linux-gnu
+            cmake_processor: sparc64
+            qemu_binary: qemu-sparc64
+          - name: alpha
+            tier: 3
+            cross_pkg: gcc-alpha-linux-gnu
+            cross_prefix: alpha-linux-gnu
+            cmake_processor: alpha
+            qemu_binary: qemu-alpha
+          - name: hppa
+            tier: 3
+            cross_pkg: gcc-hppa-linux-gnu
+            cross_prefix: hppa-linux-gnu
+            cmake_processor: hppa
+            qemu_binary: qemu-hppa
+          - name: m68k
+            tier: 3
+            cross_pkg: gcc-m68k-linux-gnu
+            cross_prefix: m68k-linux-gnu
+            cmake_processor: m68k
+            qemu_binary: qemu-m68k
+          - name: sh4
+            tier: 3
+            cross_pkg: gcc-sh4-linux-gnu
+            cross_prefix: sh4-linux-gnu
+            cmake_processor: sh4
+            qemu_binary: qemu-sh4
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Compute apt cache key
+        id: apt-key
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore apt cache
+        id: apt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /var/cache/apt/archives/*.deb
+            /var/lib/apt/lists
+          key: apt-trixie-${{ matrix.cross_pkg }}-${{ steps.apt-key.outputs.week }}
+
+      - name: Install cross-compiler
+        run: |
+          rm -f /etc/apt/apt.conf.d/docker-clean # it deletes the .deb files
+          if [ "${{ steps.apt-cache.outputs.cache-hit }}" != "true" ]; then
+              apt-get update
+          fi
+          apt-get install -y cmake build-essential ${{ matrix.cross_pkg }} qemu-user
+
+      - name: Save apt cache
+        if: github.ref == 'refs/heads/main' && steps.apt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /var/cache/apt/archives/*.deb
+            /var/lib/apt/lists
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
+
+      - name: Configure, Build & Test
+        shell: bash
+        run: |
+          # CTest prefixes every test with this list (one QEMU process per test).
+          EMULATOR="${{ matrix.qemu_binary }};-L;/usr/${{ matrix.cross_prefix }}"
+          if [ -n "${{ matrix.qemu_cpu }}" ]; then
+              EMULATOR+=";-cpu;${{ matrix.qemu_cpu }}"
+          fi
+
+          cmake -S . -B build \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+              -DCMAKE_C_FLAGS="${{ matrix.cmake_c_flags }}" \
+              -DCMAKE_C_COMPILER=${{ matrix.cross_prefix }}-gcc \
+              -DCMAKE_CXX_COMPILER=${{ matrix.cross_prefix }}-g++ \
+              -DCMAKE_SYSTEM_NAME=Linux \
+              -DCMAKE_SYSTEM_PROCESSOR=${{ matrix.cmake_processor }} \
+              -DCMAKE_CROSSCOMPILING_EMULATOR="$EMULATOR"
+
+          # Without the emulator, every test would fail with "Exec format error".
+          if ! grep -q '"${{ matrix.qemu_binary }}"' build/CTestTestfile.cmake; then
+              echo "::error::CTest does not run the tests under QEMU"
+              exit 1
+          fi
+
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure -L quick -j"$(nproc)"
+
+  # ===========================================================================
+  # Tier 2: the AVX-512 backend under Intel SDE. Hosted runners do not all have
+  # AVX-512, and the tests skip a backend the CPU lacks.
+  # ===========================================================================
+  build-amd64-sde:
+    name: "Tier 2: x86_64 (sde avx-512)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Pinned + checksum-verified (Intel requires a license acceptance to
+      # download; the tarball itself is served from downloadmirror.intel.com).
+      SDE_URL: "https://downloadmirror.intel.com/915934/sde-external-10.8.0-2026-03-15-lin.tar.xz"
+      SDE_SHA256: "50b320cd226acef7a491f5b321fc1be3c3c7984f9e27a456e64894b5b0979dd3"
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore SDE cache
+        id: sde-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: sde.tar.xz
+          key: sde-lin-${{ env.SDE_SHA256 }}
+
+      - name: Install Intel SDE (pinned + checksum-verified)
+        run: |
+          # The checksum below also covers a tarball restored from the cache.
+          [ -f sde.tar.xz ] || curl -fsSL -o sde.tar.xz "$SDE_URL"
+          echo "${SDE_SHA256}  sde.tar.xz" | sha256sum -c -
+          mkdir -p "$HOME/sde"
+          tar -xf sde.tar.xz -C "$HOME/sde" --strip-components=1
+          echo "$HOME/sde" >> "$GITHUB_PATH"
+
+      - name: Save SDE cache
+        if: github.ref == 'refs/heads/main' && steps.sde-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: sde.tar.xz
+          key: ${{ steps.sde-cache.outputs.cache-primary-key }}
+
+      - name: Build & Test under SDE
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZXH_NATIVE_ARCH=OFF
+          cmake --build build --parallel --target zxh_test_avx512
+          sde64 -icx -- ./build/zxh_test_avx512 known_answers reference
