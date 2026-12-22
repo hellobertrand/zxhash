@@ -11,7 +11,7 @@
  */
 
 /*
- * Tuned for blocks of 4 KiB and more. Same result on every backend, picked at compile
+ * Tuned for data chunks of 4 KiB and more. Same result on every backend, picked at compile
  * time: AVX-512F, AVX2, SSE2, NEON, wasm SIMD128, scalar (ZXH_SCALAR forces scalar,
  * ZXH_NO_INT128 avoids unsigned __int128).
  *
@@ -31,14 +31,14 @@
  *                end going back, one of each per 32 bytes or part of it;
  *                else pieces 0, 1, 2... before the last 16 bytes, which are piece 23.
  *                result = fold((s0 + len * G) ^ K[50], s1 ^ (K[51] + seed))
- *   len >  384 : 48 lanes a[i] = K[i] + seed; every 384-byte block before the last one, then
+ *   len >  384 : 48 lanes a[i] = K[i] + seed; every 384-byte stride before the last one, then
  *                the last 384 bytes (they may overlap), go through the step below; the six
  *                rows are joined into 16 lanes j[i]; s = (0, 0) absorbs, as above,
  *                a = j[2i] ^ K[2i+1], b = j[2i+1] ^ K[2i] for i = 0 to 7; same result
  * zxh128: lo = the result above, that is zxh64; hi = the same with K[48], K[49] instead of
  *         K[50], K[51]. Not covered by the freeze yet.
  *
- * Step: x = a ^ block, cut in six rows of eight lanes (64 bytes), taken as three pairs
+ * Step: x = a ^ stride, cut in six rows of eight lanes (64 bytes), taken as three pairs
  * (X, Y); (X', Y') is the next pair, the first one following the last. For k = 0, 2, 4, 6,
  * with lo/hi the 32-bit halves of a lane:
  *   aX[k] = Y'[k] + lo(X[k+1]) * lo(Y[k+1])   aX[k+1] = Y'[k+1] + hi(X[k+1]) * hi(Y[k+1])
@@ -55,7 +55,7 @@
  * Why 384 bytes of state: 256 leave a wide AVX-512 core waiting on latency, 512 no longer
  * fit in the registers of NEON and AVX2.
  *
- * Built on ideas from lanehash (parallel 32x32->64 lanes, overlapping last block) and
+ * Built on ideas from lanehash (parallel 32x32->64 lanes, overlapping last read) and
  * rapidhash (64x64->128 multiply-fold).
  */
 #ifndef ZXHASH_H
@@ -487,7 +487,7 @@ ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t s
 
 /* Out of line, so that short calls do not save registers for the main loop.
  * gcc's first scheduling pass mixes the columns, runs out of registers and spills. With the
- * order above, turning it off takes Neoverse V2 from 44 to 54 GB/s on 512 KiB blocks. */
+ * order above, turning it off takes Neoverse V2 from 44 to 54 GB/s on 512 KiB of data. */
 #if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__)
 #define ZXH_NOSCHED __attribute__((optimize("no-schedule-insns")))
 #else
@@ -547,7 +547,7 @@ static inline zxh128_t zxh128(const void* p, size_t len, uint64_t seed) {
 }
 
 /**
- * @brief 32-bit checksum: the two halves of zxh64() XORed, as ZXC folds its block checksum.
+ * @brief 32-bit checksum: the two halves of zxh64() XORed.
  * @param p    Data; may be NULL when @p len is 0.
  * @param len  Size in bytes.
  * @param seed Any value.

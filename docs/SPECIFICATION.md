@@ -8,7 +8,7 @@ All words are 64-bit and little-endian; arithmetic is modulo 2^64. `^` is XOR.
   [`zxhash.h`](../src/lib/zxhash.h).
 - `G = 0x9E3779B97F4A7C15`, that is 2^64 / golden ratio.
 
-## Building blocks
+## Notation
 
 ```text
 mul(a, b)      = (lo, hi), the halves of the 128-bit product a * b
@@ -41,11 +41,12 @@ A piece at an offset takes the two words found there. The order of the pieces do
 
 ## len > 384
 
-The state is 48 lanes, `a[i] = K[i] + seed`. Every 384-byte block before the last one, then the
-last 384 bytes of the input, which may overlap the previous block, go through `step`:
+The state is 48 lanes, `a[i] = K[i] + seed`. The input is read in strides of 384 bytes: every
+full stride that ends before the end of the input, then its last 384 bytes, which may overlap the
+previous stride, go through `step`:
 
 ```text
-x[i] = a[i] ^ word i of the block            for i = 0..47
+x[i] = a[i] ^ word i of the stride           for i = 0..47
 X(q) = x[16q .. 16q + 7],  Y(q) = x[16q + 8 .. 16q + 15],  n = (q + 1) mod 3
 
 for q = 0..2, k = 0, 2, 4, 6:                lo32, hi32: halves of a lane

@@ -107,10 +107,10 @@ int main(void) {
     memset(sinkbuf, 1, 2U << 20);
     for (i = 0; i < dram; i++) buf[i] = (uint8_t)((i * 2654435761U) >> 13);
     printf(
-        "backend %s, xxHash %d.%d.%d with XXH_VECTOR %d; median GB/s, then zxhash / each other "
-        "hash, "
-        "zxh128 / XXH3-128\n",
-        zxh_backend(), XXH_VERSION_MAJOR, XXH_VERSION_MINOR, XXH_VERSION_RELEASE, (int)XXH_VECTOR);
+        "backend %s, rapidhash %s, lanehash %s, xxHash %d.%d.%d with XXH_VECTOR %d; median GB/s, "
+        "then zxhash / each other hash, zxh128 / XXH3-128\n",
+        zxh_backend(), BENCH_RAPIDHASH_REV, BENCH_LANEHASH_REV, XXH_VERSION_MAJOR,
+        XXH_VERSION_MINOR, XXH_VERSION_RELEASE, (int)XXH_VECTOR);
     printf("%-5s %8s %9s %9s %9s %9s %9s %9s %9s %9s   %7s %7s %7s %7s %8s\n", "set", "size",
            "memcpy", "rapidhash", "lanehash", "XXH3-64", "XXH64", "zxhash", "XXH3-128", "zxh128",
            "/rapid", "/lane", "/XXH3", "/XXH64", "128/128");

@@ -45,6 +45,6 @@ binary for several CPUs, compile the file that calls zxhash once per CPU level a
 ## What it is not for
 
 Collisions are easy to build on purpose, for every output size, `zxh128` included: with a known
-seed, any first block can be replaced as long as the second one is adjusted. Do not use zxhash to
+seed, any first 384 bytes can be replaced as long as the next 384 are adjusted. Do not use zxhash to
 identify data an attacker may choose, to authenticate anything, or in a hash table exposed to
 untrusted keys.

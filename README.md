@@ -1,10 +1,10 @@
-# zxhash - Fast Checksum in a Single C Header
+# zxhash - Very Very Fast Checksum
 
 [![Build](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml/badge.svg)](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
-zxhash is a non-cryptographic checksum that detects accidental corruption, tuned for blocks of
-4 KiB and more. It was written for the [ZXC](https://github.com/hellobertrand/zxc) compressor.
+zxhash is a non-cryptographic checksum that detects accidental corruption, tuned for data chunks
+of 4 KiB and more.
 
 ```c
 #include "zxhash.h"
@@ -22,14 +22,16 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 
 ## Benchmarks
 
-512 KiB blocks in cache, one core, median GB/s:
+512 KiB chunks of data in cache, one core, median GB/s:
 
 | Machine | rapidhash | lanehash | XXH3-64 | XXH64 | **zxh64** |
 |---|---:|---:|---:|---:|---:|
-| Apple M3 (NEON) | 57.7 | 71.4 | 44.9 | 16.7 | **106.5** |
-| Neoverse V2 (NEON) | 31.2 | 40.0 | 31.3 | 15.1 | **49.4** |
+| Apple M3 (NEON) | 57.9 | 29.8 | 45.0 | 16.8 | **108.6** |
+| Neoverse V2 (NEON) | 31.2 | - | 31.3 | 15.1 | **49.4** |
 | EPYC 9B45, Zen 5 (AVX-512) | 40.6 | **125.3** | 96.2 | 22.9 | 123.8 |
 | EPYC 7B13, Zen 3 (AVX2) | 24.1 | **69.4** | 54.5 | 10.1 | 67.4 |
+
+lanehash is its published C version, v0.5.1, which has no NEON code; "-" means not measured.
 
 It is not the fastest everywhere: XXH3 is ahead between about 200 bytes and 1 KiB, lanehash on
 AMD when the data fits in L1, and rapidhash in builds without SIMD. All sizes, short keys and
@@ -65,5 +67,5 @@ exposed to untrusted keys.
 Copyright (c) Bertrand Lebonnois and contributors, [BSD 3-Clause](LICENSE).
 
 Built on ideas from [lanehash](https://github.com/ccipherx/lanehash) (parallel 32x32->64 lanes,
-overlapping last block) and [rapidhash](https://github.com/Nicoshev/rapidhash) (64x64->128
+overlapping last read) and [rapidhash](https://github.com/Nicoshev/rapidhash) (64x64->128
 multiply-fold).

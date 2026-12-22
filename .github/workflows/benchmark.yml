@@ -29,21 +29,6 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Checkout rapidhash
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Nicoshev/rapidhash
-          ref: 1ae7842f59f25929a338e5a76e3fa350673e48e1 # master, 2026-08-19
-          path: deps/rapidhash
-
-      # The C version has no NEON backend: on arm64 it runs its scalar code.
-      - name: Checkout lanehash
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ccipherx/lanehash
-          ref: d5a8fa7f0c733adf0fc45afd89a26ecbd02597c5 # v0.5.1
-          path: deps/lanehash
-
       - name: Install xxHash
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
@@ -53,11 +38,11 @@ jobs:
             brew install xxhash
           fi
 
+      # rapidhash and lanehash: HEAD of their official repositories, see cmake/zxhashBench.cmake.
       # Shared runners are noisy: these figures show trends, not records.
       - name: Run
         run: |
-          make bench CMAKE_EXTRA="-DZXH_RAPIDHASH_DIR=$PWD/deps/rapidhash -DZXH_LANEHASH_DIR=$PWD/deps/lanehash/lanehash-c" \
-            | tee benchmark.txt
+          make bench | tee benchmark.txt
           {
             echo "### Benchmark (${{ matrix.os }})"
             echo '```'

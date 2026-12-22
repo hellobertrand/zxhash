@@ -38,7 +38,7 @@ They only concern the tests and the benchmark.
 |---|---|---|
 | `ZXH_NATIVE_ARCH` | ON | `-march=native` for the `native` test and the benchmark |
 | `ZXH_BUILD_TESTS` | ON | Unit tests |
-| `ZXH_BUILD_BENCH` | OFF | Benchmark; needs `ZXH_RAPIDHASH_DIR`, `ZXH_LANEHASH_DIR`, `ZXH_XXHASH_DIR` |
+| `ZXH_BUILD_BENCH` | OFF | Benchmark; downloads rapidhash and lanehash, needs `xxhash.h` |
 | `ZXH_TEST_SANITIZERS` | ON | Quick tests under ASan and UBSan as well |
 | `ZXH_ENABLE_COVERAGE` | OFF | Coverage instrumentation |
 | `ZXH_INSTALL` | ON | Install rules |
