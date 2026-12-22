@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# ZXH - Fast non-cryptographic checksum
+# zxhash - Fast non-cryptographic checksum
 #
 # Copyright (c) Bertrand Lebonnois and contributors.
 #
-# Installation: header, pkg-config and the CMake package for find_package(zxh).
+# Installation: header, pkg-config and the CMake package for find_package(zxhash).
 
 if(ZXH_INSTALL)
     # Nothing here depends on the architecture: share/, not lib/.
     set(ZXH_PKGCONFIG_DIR "${CMAKE_INSTALL_DATADIR}/pkgconfig")
-    set(ZXH_CMAKE_DIR "${CMAKE_INSTALL_DATADIR}/cmake/zxh")
+    set(ZXH_CMAKE_DIR "${CMAKE_INSTALL_DATADIR}/cmake/zxhash")
     if(IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
         set(ZXH_PKGCONFIG_INCLUDEDIR "${CMAKE_INSTALL_INCLUDEDIR}")
     else()
@@ -23,37 +23,37 @@ if(ZXH_INSTALL)
         set(ZXH_PKGCONFIG_PREFIX "\${pcfiledir}/${ZXH_PKGCONFIG_PREFIX}")
     endif()
 
-    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/libzxh.pc.in ${CMAKE_CURRENT_BINARY_DIR}/libzxh.pc @ONLY)
+    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/libzxhash.pc.in ${CMAKE_CURRENT_BINARY_DIR}/libzxhash.pc @ONLY)
 
-    install(TARGETS zxh EXPORT zxh-targets)
-    install(FILES src/lib/zxh.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/libzxh.pc DESTINATION ${ZXH_PKGCONFIG_DIR})
+    install(TARGETS zxhash EXPORT zxhash-targets)
+    install(FILES src/lib/zxhash.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/libzxhash.pc DESTINATION ${ZXH_PKGCONFIG_DIR})
 
-    # CMake package config files for find_package(zxh)
+    # CMake package config files for find_package(zxhash)
     include(CMakePackageConfigHelpers)
 
-    install(EXPORT zxh-targets
-        FILE zxh-targets.cmake
-        NAMESPACE zxh::
+    install(EXPORT zxhash-targets
+        FILE zxhash-targets.cmake
+        NAMESPACE zxhash::
         DESTINATION ${ZXH_CMAKE_DIR}
     )
 
     configure_package_config_file(
-        ${CMAKE_CURRENT_SOURCE_DIR}/cmake/zxhConfig.cmake.in
-        ${CMAKE_CURRENT_BINARY_DIR}/zxhConfig.cmake
+        ${CMAKE_CURRENT_SOURCE_DIR}/cmake/zxhashConfig.cmake.in
+        ${CMAKE_CURRENT_BINARY_DIR}/zxhashConfig.cmake
         INSTALL_DESTINATION ${ZXH_CMAKE_DIR}
     )
 
     write_basic_package_version_file(
-        ${CMAKE_CURRENT_BINARY_DIR}/zxhConfigVersion.cmake
+        ${CMAKE_CURRENT_BINARY_DIR}/zxhashConfigVersion.cmake
         VERSION ${PROJECT_VERSION}
         COMPATIBILITY SameMajorVersion
         ARCH_INDEPENDENT
     )
 
     install(FILES
-        ${CMAKE_CURRENT_BINARY_DIR}/zxhConfig.cmake
-        ${CMAKE_CURRENT_BINARY_DIR}/zxhConfigVersion.cmake
+        ${CMAKE_CURRENT_BINARY_DIR}/zxhashConfig.cmake
+        ${CMAKE_CURRENT_BINARY_DIR}/zxhashConfigVersion.cmake
         DESTINATION ${ZXH_CMAKE_DIR}
     )
 endif()

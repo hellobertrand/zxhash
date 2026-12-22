@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# ZXH - Fast non-cryptographic checksum
+# zxhash - Fast non-cryptographic checksum
 #
 # Copyright (c) Bertrand Lebonnois and contributors.
 
@@ -51,11 +51,11 @@ test-wasm:
 	@cd $(BUILD)-wasm && ctest --output-on-failure -L quick -j$(JOBS)
 
 # ── Benchmark ────────────────────────────────────────────────
-# Run it alone on an idle machine. Paths of the other hashes: cmake/zxhBench.cmake.
+# Run it alone on an idle machine. Paths of the other hashes: cmake/zxhashBench.cmake.
 bench:
 	@$(CMAKE) -S . -B $(BUILD) -DCMAKE_BUILD_TYPE=Release -DZXH_BUILD_BENCH=ON $(CMAKE_EXTRA)
-	@$(CMAKE) --build $(BUILD) -j$(JOBS) --target zxh_bench
-	@./$(BUILD)/zxh_bench
+	@$(CMAKE) --build $(BUILD) -j$(JOBS) --target zxhash_bench
+	@$(abspath $(BUILD))/zxhash_bench
 
 # ── Formatting ───────────────────────────────────────────────
 format:

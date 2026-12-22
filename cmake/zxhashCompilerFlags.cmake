@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# ZXH - Fast non-cryptographic checksum
+# zxhash - Fast non-cryptographic checksum
 #
 # Copyright (c) Bertrand Lebonnois and contributors.
 #
@@ -24,7 +24,7 @@ if(CMAKE_COMPILE_WARNING_AS_ERROR AND CMAKE_VERSION VERSION_LESS 3.24)
     message(WARNING "CMAKE_COMPILE_WARNING_AS_ERROR needs CMake 3.24+: ignored")
 endif()
 
-# The header lands in other people's builds: the "header" targets of zxhTests.cmake
+# The header lands in other people's builds: the "header" targets of zxhashTests.cmake
 # compile it with the strictest of these.
 set(ZXH_WARNING_FLAGS
     -Wall -Wextra -pedantic -Wshadow -Wformat=2 -Wundef -Wpointer-arith -Wvla -Wcast-qual)

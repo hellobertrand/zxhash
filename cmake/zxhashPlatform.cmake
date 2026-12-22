@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# ZXH - Fast non-cryptographic checksum
+# zxhash - Fast non-cryptographic checksum
 #
 # Copyright (c) Bertrand Lebonnois and contributors.
 #
@@ -24,7 +24,7 @@ endif()
 if(ZXH_NATIVE_ARCH)
     if(CMAKE_CROSSCOMPILING OR (APPLE AND CMAKE_OSX_ARCHITECTURES AND
                                 NOT CMAKE_OSX_ARCHITECTURES STREQUAL CMAKE_HOST_SYSTEM_PROCESSOR))
-        message(STATUS "zxh: the target is not the build host - ignoring ZXH_NATIVE_ARCH.")
+        message(STATUS "zxhash: the target is not the build host - ignoring ZXH_NATIVE_ARCH.")
         set(ZXH_NATIVE_ARCH OFF)
     endif()
 endif()
@@ -37,7 +37,7 @@ if(ZXH_NATIVE_ARCH AND NOT MSVC)
     if(ZXH_HAS_MARCH_NATIVE)
         set(ZXH_NATIVE_FLAGS -march=native)
     else()
-        message(STATUS "zxh: compiler rejects -march=native - ignoring ZXH_NATIVE_ARCH.")
+        message(STATUS "zxhash: compiler rejects -march=native - ignoring ZXH_NATIVE_ARCH.")
         set(ZXH_NATIVE_ARCH OFF)
     endif()
 endif()

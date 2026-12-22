@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# ZXH - Fast non-cryptographic checksum
+# zxhash - Fast non-cryptographic checksum
 #
 # Copyright (c) Bertrand Lebonnois and contributors.
 
 prefix=@ZXH_PKGCONFIG_PREFIX@
 includedir=@ZXH_PKGCONFIG_INCLUDEDIR@
 
-Name: libzxh
+Name: libzxhash
 Description: @PROJECT_DESCRIPTION@
-URL: https://github.com/hellobertrand/zxh
+URL: https://github.com/hellobertrand/zxhash
 License: BSD-3-Clause
 Version: @PROJECT_VERSION@
 Cflags: -I${includedir}

@@ -260,5 +260,5 @@ jobs:
       - name: Build & Test under SDE
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZXH_NATIVE_ARCH=OFF
-          cmake --build build --parallel --target zxh_test_avx512
-          sde64 -icx -- ./build/zxh_test_avx512 known_answers reference
+          cmake --build build --parallel --target zxhash_test_avx512
+          sde64 -icx -- ./build/zxhash_test_avx512 known_answers reference

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * ZXH - Fast non-cryptographic checksum
+ * zxhash - Fast non-cryptographic checksum
  *
  * Copyright (c) Bertrand Lebonnois and contributors.
  */
 
-/* zxh against rapidhash, lanehash, XXH3-64, XXH3-128, XXH64 and memcpy. Median GB/s of the runs. */
+/* zxhash against rapidhash, lanehash, XXH3-64, XXH3-128, XXH64 and memcpy. Median GB/s of the runs.
+ */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,7 +15,7 @@
 
 #include "lanehash.h"
 #include "rapidhash.h"
-#include "zxh.h"
+#include "zxhash.h"
 
 #if defined(__has_include)
 #if !__has_include(<xxhash.h>)
@@ -106,11 +107,12 @@ int main(void) {
     memset(sinkbuf, 1, 2U << 20);
     for (i = 0; i < dram; i++) buf[i] = (uint8_t)((i * 2654435761U) >> 13);
     printf(
-        "backend %s, xxHash %d.%d.%d with XXH_VECTOR %d; median GB/s, then zxh / each other hash, "
+        "backend %s, xxHash %d.%d.%d with XXH_VECTOR %d; median GB/s, then zxhash / each other "
+        "hash, "
         "zxh128 / XXH3-128\n",
         zxh_backend(), XXH_VERSION_MAJOR, XXH_VERSION_MINOR, XXH_VERSION_RELEASE, (int)XXH_VECTOR);
     printf("%-5s %8s %9s %9s %9s %9s %9s %9s %9s %9s   %7s %7s %7s %7s %8s\n", "set", "size",
-           "memcpy", "rapidhash", "lanehash", "XXH3-64", "XXH64", "zxh", "XXH3-128", "zxh128",
+           "memcpy", "rapidhash", "lanehash", "XXH3-64", "XXH64", "zxhash", "XXH3-128", "zxh128",
            "/rapid", "/lane", "/XXH3", "/XXH64", "128/128");
     for (s = 64; s <= 32768; s *= 2) row("L1", buf, 32768, s);
     for (s = 4096; s <= (2U << 20); s *= 2) row("L2", buf, 2U << 20, s);

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# zxhash - Fast non-cryptographic checksum
+#
+# Copyright (c) Bertrand Lebonnois and contributors.
+
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/zxhash-targets.cmake")
+
+check_required_components(zxhash)

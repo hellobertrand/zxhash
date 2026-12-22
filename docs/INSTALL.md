@@ -1,14 +1,14 @@
-# Installing and Integrating ZXH
+# Installing and Integrating zxhash
 
-ZXH is one file. Copying `src/lib/zxh.h` into your project is a supported way to use it.
+zxhash is one file. Copying `src/lib/zxhash.h` into your project is a supported way to use it.
 
 ## CMake
 
 As a subdirectory or with FetchContent (tests and install rules are then off by default):
 
 ```cmake
-add_subdirectory(third_party/zxh)
-target_link_libraries(app PRIVATE zxh::zxh)
+add_subdirectory(third_party/zxhash)
+target_link_libraries(app PRIVATE zxhash::zxhash)
 ```
 
 As an installed package:
@@ -20,14 +20,14 @@ sudo cmake --install build        # or --prefix <dir>
 ```
 
 ```cmake
-find_package(zxh REQUIRED)
-target_link_libraries(app PRIVATE zxh::zxh)
+find_package(zxhash REQUIRED)
+target_link_libraries(app PRIVATE zxhash::zxhash)
 ```
 
 ## pkg-config
 
 ```bash
-cc app.c $(pkg-config --cflags libzxh)
+cc app.c $(pkg-config --cflags libzxhash)
 ```
 
 ## Build options
@@ -43,9 +43,9 @@ They only concern the tests and the benchmark.
 | `ZXH_ENABLE_COVERAGE` | OFF | Coverage instrumentation |
 | `ZXH_INSTALL` | ON | Install rules |
 
-`ON` defaults, `ZXH_TEST_SANITIZERS` aside, become `OFF` when ZXH is a subproject.
+`ON` defaults, `ZXH_TEST_SANITIZERS` aside, become `OFF` when zxhash is a subproject.
 
 ## Tests
 
 `make test` builds one executable per backend and lets CTest run the cases in parallel.
-Backends the CPU lacks are reported as skipped. To test by hand: `build/zxh_test_native [case...]`.
+Backends the CPU lacks are reported as skipped. To test by hand: `build/zxhash_test_native [case...]`.

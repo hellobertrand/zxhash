@@ -1,6 +1,6 @@
-# ZXH API Reference
+# zxhash API Reference
 
-ZXH is a fast, non-cryptographic checksum in one C99 header, `zxh.h`. It returns the same
+zxhash is a fast, non-cryptographic checksum in one C99 header, `zxhash.h`. It returns the same
 value on every platform and SIMD backend.
 
 - zxh64() - 64-bit checksum.
@@ -10,5 +10,5 @@ value on every platform and SIMD backend.
 - \ref version - version macros.
 
 For benchmarks and installation see the
-[README](https://github.com/hellobertrand/zxh#readme); for the algorithm see the
-[specification](https://github.com/hellobertrand/zxh/blob/main/docs/SPECIFICATION.md).
+[README](https://github.com/hellobertrand/zxhash#readme); for the algorithm see the
+[specification](https://github.com/hellobertrand/zxhash/blob/main/docs/SPECIFICATION.md).

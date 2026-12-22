@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * ZXH - Fast non-cryptographic checksum
+ * zxhash - Fast non-cryptographic checksum
  *
  * Copyright (c) Bertrand Lebonnois and contributors.
  */
 
 /* Backend against an independent reference, known answers, corruption patterns.
- *   zxh_test              every case
- *   zxh_test <case>...    the cases named
+ *   zxhash_test              every case
+ *   zxhash_test <case>...    the cases named
  * Exit code 77: this CPU lacks the instructions of the backend compiled in. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "zxh.h"
+#include "zxhash.h"
 
 #if defined(_WIN32) && (defined(ZXH_AVX2) || defined(ZXH_AVX512))
 #define WIN32_LEAN_AND_MEAN
@@ -21,7 +21,7 @@
 #endif
 
 static void* xmalloc(size_t n) {
-    void* p = malloc(n);
+    void* p = calloc(n, 1);
     if (!p) {
         printf("out of memory\n");
         exit(1);
