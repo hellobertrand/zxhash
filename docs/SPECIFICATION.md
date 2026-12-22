@@ -74,12 +74,10 @@ for i = 0, 2, .. 14:  absorb(j[i] ^ K[i + 1], j[i + 1] ^ K[i])
 
 ## Stability
 
-`zxh64` and `zxh32` are frozen as of 2026-12-22: they return the same values in every later
-version, whatever changes in speed or API. `make test` enforces it with the check value
-`0x07EE267E9E95BBE5`, which chains `zxh64` over lengths 0 to 1100. Another function would get
-another name.
-
-**The high half of `zxh128` is not frozen yet**: do not store it.
+`zxh64`, `zxh32` and `zxh128` are frozen as of 2026-12-22: they return the same values in every
+later version, whatever changes in speed or API. `make test` enforces it with two check values,
+which chain a function over lengths 0 to 1100: `0x07EE267E9E95BBE5` for `zxh64` and
+`0xE9AA2758AA051A7F` for `zxh128`. Another function would get another name.
 
 ## Reference values
 

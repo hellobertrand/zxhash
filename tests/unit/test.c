@@ -261,7 +261,8 @@ static uint64_t kat128(void) {
     for (i = 0; i <= sizeof b; i++) h = zxh128(b, i, h.lo ^ h.hi);
     return h.lo ^ h.hi;
 }
-#define KAT128 0xE9AA2758AA051A7FULL /* zxh128 chained the same way through lo ^ hi */
+/* zxh128 chained the same way through lo ^ hi; frozen, never update it */
+#define KAT128 0xE9AA2758AA051A7FULL
 
 /* ---- corruption: each half of the 128-bit value must change (lo is zxh64) ---- */
 static int differ(zxh128_t x, zxh128_t y) { return x.lo != y.lo && x.hi != y.hi; }

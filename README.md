@@ -19,7 +19,7 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
   ([docs/API.md](docs/API.md#streaming)).
 - **Same result everywhere**: AVX-512, AVX2, SSE2, NEON, WebAssembly SIMD128 and scalar
   backends, chosen at compile time.
-- **Frozen**: `zxh64` and `zxh32` never change; the high half of `zxh128` is still provisional.
+- **Frozen**: the results of `zxh64`, `zxh32` and `zxh128` never change.
 - **Specified**: [docs/SPECIFICATION.md](docs/SPECIFICATION.md), with reference values.
 
 ## Benchmarks
