@@ -222,13 +222,14 @@ typedef struct {
 } zxh128_t;
 
 /* From the pair s to the result. k is zxh_k. */
-ZXH_INLINE uint64_t zxh_end64(const uint64_t s[2], const uint64_t* k, size_t len, uint64_t seed) {
-    return zxh_fold((s[0] + (uint64_t)len * 0x9E3779B97F4A7C15ULL) ^ k[50], s[1] ^ (k[51] + seed));
+ZXH_INLINE uint64_t zxh_end64(const uint64_t s[2], const uint64_t* k, uint64_t len, uint64_t seed) {
+    return zxh_fold((s[0] + len * 0x9E3779B97F4A7C15ULL) ^ k[50], s[1] ^ (k[51] + seed));
 }
-ZXH_INLINE zxh128_t zxh_end128(const uint64_t s[2], const uint64_t* k, size_t len, uint64_t seed) {
+ZXH_INLINE zxh128_t zxh_end128(const uint64_t s[2], const uint64_t* k, uint64_t len,
+                               uint64_t seed) {
     zxh128_t h;
     h.lo = zxh_end64(s, k, len, seed);
-    h.hi = zxh_fold((s[0] + (uint64_t)len * 0x9E3779B97F4A7C15ULL) ^ k[48], s[1] ^ (k[49] + seed));
+    h.hi = zxh_fold((s[0] + len * 0x9E3779B97F4A7C15ULL) ^ k[48], s[1] ^ (k[49] + seed));
     return h;
 }
 
@@ -361,6 +362,8 @@ typedef v128_t zxh_v;
                         F(2, 6, 10, 14, 18, 22) F(3, 7, 11, 15, 19, 23)
 #  endif
 #  define ZXH_INIT(i) zxh_v v##i = ZXH_ADD(ZXH_LOAD((const uint8_t*)zxh_k + ZXH_W * i), vs);
+#  define ZXH_GET(i) zxh_v v##i = ZXH_LOAD((const uint8_t*)a + ZXH_W * i);
+#  define ZXH_PUT(i) ZXH_STORE((uint8_t*)a + ZXH_W * i, v##i);
 #  define ZXH_IN(i) ZXH_XOR(v##i, ZXH_LOAD(p + ZXH_W * i))
 /* The three pairs do not depend on each other. On Arm, gcc needs fewer spills when they are
  * written last to first; on x86 that order gains nothing. */
@@ -422,7 +425,7 @@ ZXH_INLINE void zxh_join(uint64_t* j, const uint64_t* a) {
 }
 #endif
 
-/* Software prefetch distance in bytes, 0 for none. Speed only, the hash does not depend on it;
+/* Software prefetch distance in bytes, 0 for none. Speed only, the hash does not depend on it.
  * A prefetch past the end of the input is harmless, it never faults. */
 #if !defined(ZXH_PREFETCH)
 #if defined(__AVX512F__)
@@ -446,12 +449,18 @@ ZXH_INLINE void zxh_prefetch(const uint8_t* p) {
 #define zxh_prefetch(p) ((void)0)
 #endif
 
+/* From the joined lanes to the pair s. */
+ZXH_INLINE void zxh_reduce(uint64_t s[2], const uint64_t j[16]) {
+    const uint64_t* k = zxh_k;
+    int i;
+    ZXH_HIDE(k);
+    for (i = 0; i < 16; i += 2) zxh_absorb(s, j[i] ^ k[i + 1], j[i + 1] ^ k[i]);
+}
+
 /* len > ZXH_STRIDE. */
 ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t seed) {
     const uint8_t* const last = p + len - ZXH_STRIDE;
-    const uint64_t* k = zxh_k;
     uint64_t j[16];
-    int i;
 #if defined(ZXH_W)
     {
         const zxh_v vs = ZXH_SET1(seed);
@@ -467,6 +476,7 @@ ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t s
     }
 #else
     uint64_t a[ZXH_LANES];
+    int i;
     for (i = 0; i < ZXH_LANES; i++) a[i] = zxh_k[i] + seed;
     do {
         zxh_step(a, p);
@@ -475,8 +485,7 @@ ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t s
     zxh_step(a, last);
     zxh_join(j, a);
 #endif
-    ZXH_HIDE(k);
-    for (i = 0; i < 16; i += 2) zxh_absorb(s, j[i] ^ k[i + 1], j[i + 1] ^ k[i]);
+    zxh_reduce(s, j);
 }
 
 /* Out of line, so that short calls do not save registers for the main loop.
@@ -552,6 +561,137 @@ static inline uint32_t zxh32(const void* p, size_t len, uint64_t seed) {
     return (uint32_t)(h ^ (h >> 32));
 }
 
+/**
+ * @defgroup streaming Streaming
+ * @brief The same checksums for data that arrives in pieces.
+ *
+ * zxh_init(), any number of zxh_update(), then a digest. The result is that of the one-shot
+ * function on the whole data, however it was cut. When the data is already in memory, the
+ * one-shot function is faster.
+ * @{
+ */
+/**
+ * @brief Streaming state, about 1.2 KB. The caller owns it: no allocation, nothing to free.
+ *
+ * It holds no pointer, so a plain copy continues independently. The fields are private.
+ */
+typedef struct {
+    uint64_t a[ZXH_LANES];       /**< Lanes, every stride but the pending one absorbed. */
+    uint8_t buf[2 * ZXH_STRIDE]; /**< The last stride absorbed, then the pending bytes. */
+    uint64_t len;                /**< Bytes received. */
+    uint64_t seed;               /**< Seed given to zxh_init(). */
+} zxh_state_t;
+
+/* Pending bytes, 1 to ZXH_STRIDE once there is data: a full stride waits for the byte that
+ * follows it, because the last one is not absorbed the same way. */
+ZXH_INLINE size_t zxh_pending(const zxh_state_t* st) {
+    return st->len ? (size_t)((st->len - 1) % ZXH_STRIDE) + 1 : 0;
+}
+
+/* Absorbs n > 0 strides. */
+ZXH_NOSCHED ZXH_NOINLINE void zxh_strides(uint64_t* a, const uint8_t* p, size_t n) {
+#if defined(ZXH_W)
+    ZXH_REGS(ZXH_GET)
+    do {
+        zxh_prefetch(p);
+        ZXH_COLS(ZXH_STEP)
+        p += ZXH_STRIDE;
+    } while (--n);
+    ZXH_REGS(ZXH_PUT)
+#else
+    for (; n; n--, p += ZXH_STRIDE) zxh_step(a, p);
+#endif
+}
+
+/* The pair s for everything received so far. */
+ZXH_NOINLINE void zxh_finish(uint64_t s[2], const zxh_state_t* st) {
+    const size_t n = zxh_pending(st);
+    if (st->len <= ZXH_STRIDE) {
+        zxh_short(s, zxh_k, st->buf + ZXH_STRIDE, n, st->seed);
+    } else {
+        const uint8_t* const p = st->buf + n; /* the last ZXH_STRIDE bytes received */
+        uint64_t j[16];
+#if defined(ZXH_W)
+        const uint64_t* const a = st->a;
+        ZXH_REGS(ZXH_GET)
+        ZXH_COLS(ZXH_STEP)
+        ZXH_COLS(ZXH_JOIN)
+#else
+        uint64_t a[ZXH_LANES];
+        memcpy(a, st->a, sizeof a);
+        zxh_step(a, p);
+        zxh_join(j, a);
+#endif
+        zxh_reduce(s, j);
+    }
+}
+
+/**
+ * @brief Starts a checksum, or starts over with a state already used.
+ * @param st   State to set up; its previous contents do not matter.
+ * @param seed Same meaning as for zxh64().
+ */
+static inline void zxh_init(zxh_state_t* st, uint64_t seed) {
+    int i;
+    for (i = 0; i < ZXH_LANES; i++) st->a[i] = zxh_k[i] + seed;
+    st->len = 0;
+    st->seed = seed;
+}
+
+/**
+ * @brief Adds the next bytes. Pieces of 4 KiB and more run at close to full speed.
+ * @param st  State set up by zxh_init().
+ * @param ptr Data, not needed after the call; may be NULL when @p len is 0.
+ * @param len Size in bytes.
+ */
+static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
+    const uint8_t* p = (const uint8_t*)ptr;
+    const size_t n = zxh_pending(st), room = ZXH_STRIDE - n;
+    uint8_t* const next = st->buf + ZXH_STRIDE;
+    if (len == 0) return;
+    st->len += len;
+    if (len <= room) {
+        memcpy(next + n, p, len);
+        return;
+    }
+    if (n) { /* completes the pending stride, which at least one byte now follows */
+        memcpy(next + n, p, room);
+        p += room;
+        len -= room;
+        zxh_strides(st->a, next, 1);
+        memcpy(st->buf, next, ZXH_STRIDE);
+    }
+    if (len > ZXH_STRIDE) { /* straight from the input */
+        const size_t strides = (len - 1) / ZXH_STRIDE;
+        zxh_strides(st->a, p, strides);
+        p += strides * ZXH_STRIDE;
+        len -= strides * ZXH_STRIDE;
+        memcpy(st->buf, p - ZXH_STRIDE, ZXH_STRIDE);
+    }
+    memcpy(next, p, len);
+}
+
+/** @brief zxh64() of the bytes received so far. More can be added afterwards. */
+static inline uint64_t zxh_digest64(const zxh_state_t* st) {
+    uint64_t s[2] = {0, 0};
+    zxh_finish(s, st);
+    return zxh_end64(s, zxh_k, st->len, st->seed);
+}
+
+/** @brief zxh128() of the bytes received so far. More can be added afterwards. */
+static inline zxh128_t zxh_digest128(const zxh_state_t* st) {
+    uint64_t s[2] = {0, 0};
+    zxh_finish(s, st);
+    return zxh_end128(s, zxh_k, st->len, st->seed);
+}
+
+/** @brief zxh32() of the bytes received so far. More can be added afterwards. */
+static inline uint32_t zxh_digest32(const zxh_state_t* st) {
+    const uint64_t h = zxh_digest64(st);
+    return (uint32_t)(h ^ (h >> 32));
+}
+/** @} */
+
 /** @brief Name of the backend compiled in, for example "neon". */
 static inline const char* zxh_backend(void) {
 #if defined(ZXH_AVX512)
@@ -582,6 +722,8 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_REGS
 #undef ZXH_COLS
 #undef ZXH_IN
+#undef ZXH_GET
+#undef ZXH_PUT
 #undef ZXH_INIT
 #undef ZXH_ORDER
 #undef ZXH_JOIN

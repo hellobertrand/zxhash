@@ -10,6 +10,7 @@
 #   make test         Build and run every test (parallel)
 #   make test-rosetta SSE2 and AVX2 backends on Apple silicon (results, not speed)
 #   make test-wasm    WebAssembly SIMD128 backend (Emscripten and Node.js)
+#   make fuzz         Run the fuzzer for FUZZ_SECONDS (clang with libFuzzer, not Apple's)
 #   make bench        Speed against memcpy, rapidhash, lanehash and xxHash
 #   make format       Format source code with clang-format
 #   make format-check Check formatting (CI mode)
@@ -25,7 +26,7 @@ CMAKE       ?= cmake
 CMAKE_EXTRA ?=
 JOBS        ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
-.PHONY: all test test-rosetta test-wasm bench format format-check lint doc clean
+.PHONY: all test test-rosetta test-wasm fuzz bench format format-check lint doc clean
 
 # ── Build ────────────────────────────────────────────────────
 all:
@@ -50,6 +51,17 @@ test-wasm:
 	@emcmake $(CMAKE) -S . -B $(BUILD)-wasm -DCMAKE_BUILD_TYPE=Release $(CMAKE_EXTRA)
 	@cd $(BUILD)-wasm && $(CMAKE) --build . -j$(JOBS)
 	@cd $(BUILD)-wasm && ctest --output-on-failure -L quick -j$(JOBS)
+
+# ── Fuzzing ──────────────────────────────────────────────────
+# As .clusterfuzzlite/build.sh, for this machine. The corpus is kept in $(BUILD)-fuzz/corpus.
+FUZZ_CC      ?= $(firstword $(wildcard /opt/homebrew/opt/llvm/bin/clang /usr/local/opt/llvm/bin/clang) clang)
+FUZZ_FLAGS   ?= -march=native
+FUZZ_SECONDS ?= 60
+fuzz:
+	@mkdir -p $(BUILD)-fuzz/corpus
+	@$(FUZZ_CC) -g -O1 $(FUZZ_FLAGS) -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all \
+	    -Isrc/lib tests/fuzz/fuzz_zxhash.c tests/fuzz/scalar.c -o $(BUILD)-fuzz/zxhash_fuzzer
+	@cd $(BUILD)-fuzz && ./zxhash_fuzzer -max_total_time=$(FUZZ_SECONDS) corpus
 
 # ── Benchmark ────────────────────────────────────────────────
 # Run it alone on an idle machine. Needs xxhash.h; downloads the others, see cmake/zxhashBench.cmake.

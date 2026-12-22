@@ -24,6 +24,33 @@ zxh128_t hh = zxh128(data, size, seed);   /* hh.lo, hh.hi */
 - To store a result, write it in a fixed byte order: the returned integers are the same on
   every machine, their bytes in memory are not.
 
+## Streaming
+
+For data that arrives in pieces: a file read in chunks, a network stream.
+
+```c
+zxh_state_t st;                    /* about 1.2 KB, on the stack if you like */
+zxh_init(&st, seed);
+while ((n = fread(buf, 1, sizeof buf, f)) > 0) zxh_update(&st, buf, n);
+uint64_t h = zxh_digest64(&st);    /* equal to zxh64() of the whole file */
+```
+
+| Function | Effect |
+|---|---|
+| `void zxh_init(zxh_state_t* st, uint64_t seed)` | Starts, or starts over |
+| `void zxh_update(zxh_state_t* st, const void* ptr, size_t len)` | Adds the next bytes |
+| `uint64_t zxh_digest64(const zxh_state_t* st)` | `zxh64` of the bytes received so far |
+| `uint32_t zxh_digest32(const zxh_state_t* st)` | `zxh32` of the same |
+| `zxh128_t zxh_digest128(const zxh_state_t* st)` | `zxh128` of the same |
+
+- The result does not depend on how the data was cut, nor on the backend.
+- A digest does not change the state: more data can follow.
+- Nothing to allocate or free. A plain copy of the state continues independently.
+- One state must not be used by two threads at once.
+- The total may exceed 4 GiB, on 32-bit machines too.
+- Prefer pieces of 4 KiB or more, and the one-shot functions when all the data is in memory.
+- Do not store a state or send it to another machine: only the results are portable.
+
 ## Compile-time options
 
 Define them before including the header, the same way in every file of a program. None changes

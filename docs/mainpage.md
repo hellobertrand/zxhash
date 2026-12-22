@@ -6,6 +6,8 @@ value on every platform and SIMD backend.
 - zxh64() - 64-bit checksum.
 - zxh32() - the same, folded to 32 bits.
 - zxh128() - 128-bit checksum, whose low half is zxh64().
+- zxh_init(), zxh_update(), zxh_digest64(), zxh_digest32(), zxh_digest128() - the same for data
+  that arrives in pieces.
 - zxh_backend() - name of the SIMD backend compiled in.
 - \ref version - version macros.
 
