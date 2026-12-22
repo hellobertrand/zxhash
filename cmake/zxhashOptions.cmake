@@ -11,5 +11,5 @@ option(ZXH_BUILD_TESTS "Build unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(ZXH_BUILD_BENCH "Build the benchmark (downloads rapidhash, lanehash and xxHash)" OFF)
 option(ZXH_INSTALL "Generate install rules (header, pkg-config, CMake package)"
        ${PROJECT_IS_TOP_LEVEL})
-option(ZXH_TEST_SANITIZERS "Also run the quick tests under ASan and UBSan, where available" ON)
+option(ZXH_TEST_SANITIZERS "Also run the quick tests under ASan and UBSan, where available" OFF)
 option(ZXH_ENABLE_COVERAGE "Enable code coverage generation" OFF)

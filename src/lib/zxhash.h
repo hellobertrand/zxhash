@@ -18,8 +18,8 @@
  * NOT a cryptographic hash, and not a general-purpose one: it detects accidental
  * corruption, it does not resist somebody who builds collisions.
  *
- * Definition, frozen: a change that alters any result needs another function name. All words
- * are little-endian, K = the 52 words of zxh_k.
+ * Definition; the results may change before version 1.0. All words are little-endian,
+ * K = the 52 words of zxh_k.
  *   fold(a, b) = low ^ high half of the 128-bit product a * b
  *   G = 0x9E3779B97F4A7C15, that is 2^64 / golden ratio: odd, so no two lengths share a
  *       product, and it spreads neighbouring lengths over the whole word
@@ -36,7 +36,7 @@
  *                rows are joined into 16 lanes j[i]; s = (0, 0) absorbs, as above,
  *                a = j[2i] ^ K[2i+1], b = j[2i+1] ^ K[2i] for i = 0 to 7; same result
  * zxh128: lo = the result above, that is zxh64; hi = the same with K[48], K[49] instead of
- *         K[50], K[51]. Not covered by the freeze yet.
+ *         K[50], K[51].
  *
  * Step: x = a ^ stride, cut in six rows of eight lanes (64 bytes), taken as three pairs
  * (X, Y); (X', Y') is the next pair, the first one following the last. For k = 0, 2, 4, 6,

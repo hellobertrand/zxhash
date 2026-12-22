@@ -65,12 +65,13 @@ make lint      # ASCII-only sources, integer suffixes
 - Follow `.clang-format` style (Google)
 - All code must be ASCII-only
 
-## The results are frozen
+## Changing the results
 
-`zxh64`, `zxh32` and `zxh128` return the same values in every version. A change that alters any
-result, on any backend, cannot be merged: it needs another function name. Never update `KAT`
-or `KAT128` in `tests/unit/test.c` to make a test pass. See
-[SPECIFICATION.md](../docs/SPECIFICATION.md#stability).
+The results may change before version 1.0, but never by accident. A change that alters them must
+say so, give the same values on every backend, pass SMHasher3 again, and update `KAT` and `KAT128`
+in `tests/unit/test.c`, the reference implementation there and
+[SPECIFICATION.md](../docs/SPECIFICATION.md#stability). Never update `KAT` or `KAT128` just to make a
+test pass.
 
 A speed change needs measurements before and after, with `make bench` on an idle machine, on
 at least one x86-64 and one AArch64 CPU: what helps one often slows the other.

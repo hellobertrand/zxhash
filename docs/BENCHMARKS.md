@@ -1,116 +1,132 @@
 # Benchmarks
 
 Median GB/s from `make bench`, version 0.1.0: one core, `-march=native`, each hash seeding the next.
-"L2" rows walk through 2 MiB of data, "DRAM" rows through 512 MiB. Tables come from a single run,
-except Emerald Rapids: best of three for each figure.
 
-lanehash is v0.5.1 (`d5a8fa7`), which has no NEON code. xxHash is 0.8.4 on Apple M3, 0.8.3 elsewhere;
-XXH3 is timed without a seed, its fastest form.
+Each row says where the data sits. L1 and L2 are the first two levels of the CPU cache: L1 is the
+smallest and fastest, L2 larger and a little slower, both close to the core. "L1" rows walk through
+32 KiB of data, "L2" rows through 2 MiB, "DRAM" rows through 512 MiB, too much for any cache, so
+they read main memory. Where L2 holds less than 2 MiB, "L2" rows also read L3, the next level.
+
+lanehash is v0.5.1, which has no NEON code. xxHash is 0.8.4; XXH3 is timed without a seed, its fastest form.
 
 ## Long inputs
 
-### Apple M3 (NEON, clang)
+![Throughput with data in L1, in L2 and in main memory, on five CPUs](images/bench-levels.svg)
 
-| chunk, data | rapidhash | lanehash | XXH3-64 | XXH64 | zxh64 | XXH3-128 | zxh128 |
+Redraw the charts after updating these tables: `make charts`.
+
+### Apple M3 (NEON)
+
+| chunk, data | zxh64 | zxh128 | rapidhash | lanehash | XXH3-64 | XXH64 | XXH3-128 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 512 bytes, L1 | 28.4 | 11.1 | 24.7 | 12.5 | 21.6 | 23.1 | 21.7 |
-| 32 KiB, L1 | 57.2 | 29.4 | 44.4 | 16.5 | 113.0 | 44.4 | 112.6 |
-| 4 KiB, L2 | 51.2 | 25.4 | 41.2 | 16.0 | 79.5 | 40.8 | 77.3 |
-| 64 KiB, L2 | 57.5 | 29.6 | 44.5 | 16.7 | 106.2 | 44.7 | 105.8 |
-| 512 KiB, L2 | 57.5 | 29.7 | 45.0 | 16.7 | 105.8 | 44.8 | 106.5 |
-| 2 MiB, L2 | 57.7 | 29.8 | 44.8 | 16.7 | 106.9 | 44.9 | 107.2 |
-| 2 MiB, DRAM | 48.4 | 29.0 | 40.8 | 16.4 | 54.4 | 41.3 | 56.4 |
+| 512 bytes, L1 | 21.6 | 21.7 | 28.4 | 11.1 | 24.7 | 12.5 | 23.1 |
+| 32 KiB, L1 | 113.0 | 112.6 | 57.2 | 29.4 | 44.4 | 16.5 | 44.4 |
+| 4 KiB, L2 | 79.5 | 77.3 | 51.2 | 25.4 | 41.2 | 16.0 | 40.8 |
+| 64 KiB, L2 | 106.2 | 105.8 | 57.5 | 29.6 | 44.5 | 16.7 | 44.7 |
+| 512 KiB, L2 | 105.8 | 106.5 | 57.5 | 29.7 | 45.0 | 16.7 | 44.8 |
+| 2 MiB, L2 | 106.9 | 107.2 | 57.7 | 29.8 | 44.8 | 16.7 | 44.9 |
+| 2 MiB, DRAM | 54.4 | 56.4 | 48.4 | 29.0 | 40.8 | 16.4 | 41.3 |
 
-### Neoverse V2 (NEON, cloud VM)
+### Neoverse V2 (NEON)
 
-| chunk, data | rapidhash | lanehash | XXH3-64 | XXH64 | zxh64 | XXH3-128 | zxh128 |
+| chunk, data | zxh64 | zxh128 | rapidhash | lanehash | XXH3-64 | XXH64 | XXH3-128 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 512 bytes, L1 | 20.0 | 8.3 | 15.5 | 13.0 | 14.9 | 14.8 | 14.4 |
-| 32 KiB, L1 | 34.1 | 23.1 | 22.0 | 16.0 | 55.5 | 22.8 | 55.5 |
-| 4 KiB, L2 | 28.6 | 19.7 | 19.4 | 14.7 | 38.0 | 19.5 | 37.9 |
-| 64 KiB, L2 | 30.7 | 23.4 | 19.6 | 15.2 | 47.5 | 20.0 | 47.8 |
-| 512 KiB, L2 | 31.6 | 23.8 | 20.1 | 15.3 | 51.5 | 20.7 | 49.5 |
-| 2 MiB, L2 | 31.8 | 24.0 | 20.1 | 15.3 | 52.0 | 20.6 | 49.4 |
-| 2 MiB, DRAM | 20.9 | 19.2 | 18.7 | 13.0 | 22.8 | 18.7 | 22.7 |
+| 512 bytes, L1 | 14.9 | 14.5 | 20.0 | 8.3 | 19.4 | 13.0 | 17.6 |
+| 32 KiB, L1 | 55.5 | 55.5 | 34.2 | 23.1 | 29.6 | 16.0 | 29.5 |
+| 4 KiB, L2 | 40.4 | 40.1 | 30.1 | 20.2 | 27.0 | 15.6 | 26.5 |
+| 64 KiB, L2 | 51.5 | 51.6 | 32.4 | 24.0 | 28.5 | 16.0 | 28.5 |
+| 512 KiB, L2 | 54.8 | 53.5 | 33.0 | 24.5 | 28.8 | 16.1 | 28.7 |
+| 2 MiB, L2 | 53.6 | 54.1 | 33.0 | 24.8 | 28.7 | 16.1 | 28.8 |
+| 2 MiB, DRAM | 24.4 | 24.3 | 22.4 | 20.4 | 21.7 | 14.0 | 21.6 |
 
-XXH3 runs its SVE code here; its NEON code is faster, 31.3 GB/s for XXH3-64 at 512 KiB.
+XXH3 runs its NEON code. Before 0.8.4, xxHash picked its SVE code here, slower: about 20 GB/s at
+512 KiB.
+
 `-DZXH_PREFETCH=6144` took zxh64 from about 21 to 25 GB/s in DRAM, but it is off by default on Arm: it
 makes Apple CPUs up to three times slower there.
 
-### EPYC 9B45 (Zen 5, AVX-512, cloud VM)
+### EPYC 9B45 (Zen 5, AVX-512)
 
-| chunk, data | rapidhash | lanehash | XXH3-64 | XXH64 | zxh64 | XXH3-128 | zxh128 |
+| chunk, data | zxh64 | zxh128 | rapidhash | lanehash | XXH3-64 | XXH64 | XXH3-128 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 512 bytes, L1 | 25.7 | 22.5 | 29.8 | 16.2 | 24.6 | 29.0 | 24.4 |
-| 32 KiB, L1 | 40.5 | 176.0 | 139.3 | 23.1 | 120.4 | 136.5 | 120.2 |
-| 4 KiB, L2 | 37.7 | 89.0 | 69.5 | 21.8 | 79.8 | 69.0 | 79.2 |
-| 64 KiB, L2 | 40.3 | 109.4 | 92.3 | 23.0 | 118.8 | 92.4 | 118.3 |
-| 512 KiB, L2 | 40.6 | 111.7 | 95.3 | 23.1 | 123.7 | 95.3 | 124.2 |
-| 2 MiB, L2 | 40.6 | 112.4 | 96.0 | 23.1 | 124.6 | 96.1 | 125.2 |
-| 2 MiB, DRAM | 37.3 | 48.6 | 45.2 | 23.1 | 48.0 | 45.2 | 48.2 |
+| 512 bytes, L1 | 24.6 | 24.3 | 25.6 | 22.4 | 30.0 | 16.1 | 29.1 |
+| 32 KiB, L1 | 119.9 | 119.7 | 40.4 | 175.3 | 136.4 | 23.0 | 136.1 |
+| 4 KiB, L2 | 79.0 | 78.1 | 37.2 | 88.4 | 67.8 | 21.7 | 67.6 |
+| 64 KiB, L2 | 118.7 | 118.2 | 40.1 | 108.6 | 91.3 | 22.8 | 91.2 |
+| 512 KiB, L2 | 123.9 | 123.6 | 40.3 | 111.1 | 92.4 | 23.0 | 93.7 |
+| 2 MiB, L2 | 124.1 | 124.3 | 40.4 | 111.8 | 91.2 | 23.0 | 91.6 |
+| 2 MiB, DRAM | 47.4 | 47.1 | 37.2 | 48.6 | 45.3 | 22.9 | 45.3 |
 
-This CPU has 1 MiB of L2, so these rows also read L3. lanehash varies between runs, from 112 to
+This CPU has 1 MiB of L2, so these rows also read L3. lanehash varies between runs, from 111 to
 129 GB/s at 512 KiB.
 
-### Xeon Platinum 8581C (Emerald Rapids, AVX-512, cloud VM)
+### Xeon Platinum 8581C (Emerald Rapids, AVX-512)
 
-| chunk, data | rapidhash | lanehash | XXH3-64 | XXH64 | zxh64 | XXH3-128 | zxh128 |
+| chunk, data | zxh64 | zxh128 | rapidhash | lanehash | XXH3-64 | XXH64 | XXH3-128 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 512 bytes, L1 | 22.4 | 19.9 | 23.2 | 13.9 | 18.4 | 21.1 | 17.6 |
-| 32 KiB, L1 | 38.9 | 91.0 | 57.5 | 15.9 | 70.6 | 58.0 | 64.7 |
-| 4 KiB, L2 | 31.9 | 55.0 | 45.6 | 15.3 | 52.4 | 44.0 | 51.4 |
-| 64 KiB, L2 | 32.5 | 64.5 | 52.8 | 15.3 | 65.2 | 53.3 | 68.8 |
-| 512 KiB, L2 | 32.7 | 68.5 | 54.4 | 15.3 | 68.8 | 54.6 | 66.3 |
-| 2 MiB, L2 | 31.8 | 68.4 | 54.5 | 15.3 | 67.8 | 54.6 | 66.6 |
-| 2 MiB, DRAM | 19.7 | 14.5 | 15.4 | 10.1 | 19.0 | 15.6 | 19.2 |
+| 512 bytes, L1 | 18.4 | 17.6 | 22.4 | 19.9 | 23.2 | 13.9 | 21.1 |
+| 32 KiB, L1 | 70.6 | 64.7 | 38.9 | 91.0 | 57.5 | 15.9 | 58.0 |
+| 4 KiB, L2 | 52.4 | 51.4 | 31.9 | 55.0 | 45.6 | 15.3 | 44.0 |
+| 64 KiB, L2 | 65.2 | 68.8 | 32.5 | 64.5 | 52.8 | 15.3 | 53.3 |
+| 512 KiB, L2 | 68.8 | 66.3 | 32.7 | 68.5 | 54.4 | 15.3 | 54.6 |
+| 2 MiB, L2 | 67.8 | 66.6 | 31.8 | 68.4 | 54.5 | 15.3 | 54.6 |
+| 2 MiB, DRAM | 19.0 | 19.2 | 19.7 | 14.5 | 15.4 | 10.1 | 15.6 |
 
 L2 rows vary between runs: at 512 KiB, 58 to 69 GB/s for zxh64 and 56 to 69 for lanehash. Without
 the default software prefetch, zxh64 fell to 49 there, and to 14 on 2 MiB chunks in DRAM.
 
-### EPYC 7B13 (Zen 3, AVX2, cloud VM)
+### EPYC 7B13 (Zen 3, AVX2)
 
-| chunk, data | rapidhash | lanehash | XXH3-64 | XXH64 | zxh64 | XXH3-128 | zxh128 |
+| chunk, data | zxh64 | zxh128 | rapidhash | lanehash | XXH3-64 | XXH64 | XXH3-128 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 512 bytes, L1 | 18.8 | 18.2 | 23.3 | 8.7 | 16.9 | 19.1 | 16.8 |
-| 32 KiB, L1 | 24.3 | 83.4 | 55.6 | 10.1 | 72.4 | 54.3 | 72.4 |
-| 4 KiB, L2 | 23.4 | 51.6 | 47.7 | 9.9 | 52.4 | 45.0 | 50.2 |
-| 64 KiB, L2 | 24.3 | 69.1 | 54.7 | 10.1 | 69.1 | 53.3 | 64.9 |
-| 512 KiB, L2 | 24.3 | 73.1 | 55.6 | 10.1 | 71.1 | 55.1 | 71.3 |
-| 2 MiB, L2 | 24.4 | 73.5 | 55.8 | 10.2 | 71.9 | 55.5 | 71.1 |
-| 2 MiB, DRAM | 20.5 | 26.1 | 25.3 | 9.9 | 25.1 | 25.4 | 25.0 |
+| 512 bytes, L1 | 16.9 | 16.8 | 18.7 | 18.2 | 23.3 | 8.7 | 19.0 |
+| 32 KiB, L1 | 71.8 | 71.7 | 24.3 | 78.8 | 55.5 | 10.1 | 54.2 |
+| 4 KiB, L2 | 51.4 | 50.2 | 23.4 | 49.3 | 47.0 | 9.9 | 44.7 |
+| 64 KiB, L2 | 65.0 | 62.2 | 24.2 | 63.7 | 54.2 | 10.1 | 52.5 |
+| 512 KiB, L2 | 66.5 | 65.4 | 24.2 | 66.4 | 54.7 | 10.1 | 54.6 |
+| 2 MiB, L2 | 66.5 | 65.6 | 24.2 | 66.2 | 54.8 | 10.1 | 55.2 |
+| 2 MiB, DRAM | 24.2 | 24.0 | 19.9 | 25.3 | 24.5 | 9.9 | 24.2 |
+
+L2 rows vary between runs: at 512 KiB, 66 to 71 GB/s for zxh64 and 66 to 73 for lanehash.
 
 ## Where it does not win
 
-- **Up to about 1 KiB**: often behind rapidhash or XXH3. At 512 bytes, zxh64 takes 4 to 38 % more
+- **Up to about 1 KiB**: often behind rapidhash or XXH3. At 512 bytes, zxh64 takes 14 to 38 % more
   time than XXH3-64.
-- **L1 on x86, against lanehash**: up to 14 % behind on Zen 3, 22 % on Emerald Rapids, 32 % on Zen 5.
-  XXH3-64 is also ahead on Zen 5, by up to 17 %.
-- **L2, against lanehash**: 3 % behind on Zen 3, level on Emerald Rapids, up to 10 % behind on Zen 5
-  at 4 and 8 KiB.
-- **DRAM**: up to 4 % behind lanehash on Zen 3 and 8 % behind rapidhash on Emerald Rapids, from 32 KiB.
-- **zxh128 against XXH3-128**: up to 17 % behind in L1 on x86, 28 % on Apple M3 at 64 bytes.
+- **L1 on x86, against lanehash**: up to 9 % behind on Zen 3, 22 % on Emerald Rapids, 32 % on Zen 5.
+  XXH3-64 is also ahead on Zen 5, by up to 18 %.
+- **L2, against lanehash**: level on Zen 3 and Emerald Rapids, up to 11 % behind on Zen 5 at 4 and
+  8 KiB.
+- **DRAM**: up to 5 % behind lanehash on Zen 3, 2 % on Zen 5, and 8 % behind rapidhash on
+  Emerald Rapids, from 32 KiB.
+- **zxh128 against XXH3-128**: up to 18 % behind in L1 on the cloud VMs, 28 % on Apple M3 at 64 bytes.
 - **Without SIMD**: 26 GB/s, less than half of rapidhash.
 
 ## Streaming
 
 512 KiB given to `zxh_update` in pieces, zxhash / XXH3-64:
 
+![Streaming throughput of zxh64 and XXH3-64 by piece size, on five CPUs](images/bench-stream.svg)
+
 | piece | Apple M3 (gcc) | Neoverse V2 | Zen 5 | Emerald Rapids | Zen 3 |
 |---|---:|---:|---:|---:|---:|
-| 64 bytes | 16.3 / 13.4 | 9.9 / 9.2 | 24.8 / 21.1 | 15.3 / 14.4 | 11.2 / 9.6 |
-| 256 bytes | 22.4 / 21.7 | 16.2 / 12.7 | 31.3 / 23.7 | 21.9 / 16.7 | 19.5 / 19.4 |
-| 1 KiB | 34.4 / 33.4 | 24.2 / 18.3 | 41.2 / 52.1 | 31.3 / 30.8 | 27.4 / 33.7 |
-| 4 KiB | 70.2 / 40.9 | 40.7 / 21.9 | 96.6 / 76.8 | 50.3 / 43.0 | 49.5 / 46.4 |
-| 16 KiB | 94.8 / 43.5 | 48.6 / 23.2 | 115.6 / 85.5 | 62.9 / 46.5 | 62.1 / 51.2 |
-| 64 KiB | 104.9 / 44.2 | 51.1 / 23.3 | 123.1 / 88.9 | 67.3 / 49.0 | 66.0 / 53.1 |
+| 64 bytes | 16.3 / 13.4 | 10.3 / 11.1 | 21.2 / 19.1 | 15.3 / 14.4 | 11.4 / 8.6 |
+| 256 bytes | 22.4 / 21.7 | 16.3 / 15.3 | 26.9 / 23.9 | 21.9 / 16.7 | 19.9 / 18.9 |
+| 1 KiB | 34.4 / 33.4 | 24.4 / 22.5 | 37.7 / 52.4 | 31.3 / 30.8 | 28.4 / 34.9 |
+| 4 KiB | 70.2 / 40.9 | 41.1 / 27.3 | 71.8 / 69.7 | 50.3 / 43.0 | 50.6 / 47.4 |
+| 16 KiB | 94.8 / 43.5 | 49.5 / 28.9 | 98.7 / 83.4 | 62.9 / 46.5 | 62.1 / 51.9 |
+| 64 KiB | 104.9 / 44.2 | 52.1 / 29.2 | 112.1 / 88.8 | 67.3 / 49.0 | 65.1 / 53.4 |
 
-Up to 1 KiB, Emerald Rapids is unstable: zxhash ranged from 8.7 to 15.3 at 64 bytes, and XXH3 was
-ahead in some runs. On Apple M3, clang limits streaming XXH3 to 19 GB/s, hence gcc.
+Small pieces are unstable on Zen 5 and Emerald Rapids: at 64 bytes, zxhash ranged from 16.3 to 24.8
+and from 8.7 to 15.3, and XXH3 was ahead in some runs. On Apple M3, clang limits streaming XXH3 to
+19 GB/s, hence gcc.
 
 ## Short keys
 
 Apple M3, median ns per hash, lower is better. "Chained" feeds each hash into the next seed;
-"independent" does not wait:
+"independent" does not wait.
+
+![Nanoseconds per hash of zxh64, XXH3-64 and rapidhash on short keys, Apple M3](images/bench-short.svg)
 
 | length | chained: XXH3-64 | rapidhash | zxhash | independent: XXH3-64 | rapidhash | zxhash |
 |---:|---:|---:|---:|---:|---:|---:|

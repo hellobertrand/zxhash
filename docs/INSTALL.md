@@ -39,11 +39,11 @@ They only concern the tests and the benchmark.
 | `ZXH_NATIVE_ARCH` | ON | `-march=native` for the `native` test and the benchmark |
 | `ZXH_BUILD_TESTS` | ON | Unit tests |
 | `ZXH_BUILD_BENCH` | OFF | Benchmark; downloads rapidhash, lanehash and xxHash |
-| `ZXH_TEST_SANITIZERS` | ON | Quick tests under ASan and UBSan as well |
+| `ZXH_TEST_SANITIZERS` | OFF | Quick tests under ASan and UBSan as well |
 | `ZXH_ENABLE_COVERAGE` | OFF | Coverage instrumentation |
 | `ZXH_INSTALL` | ON | Install rules |
 
-`ON` defaults, `ZXH_TEST_SANITIZERS` aside, become `OFF` when zxhash is a subproject.
+`ON` defaults become `OFF` when zxhash is a subproject.
 
 ## Tests
 

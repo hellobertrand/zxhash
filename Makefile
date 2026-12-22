@@ -26,7 +26,7 @@ CMAKE       ?= cmake
 CMAKE_EXTRA ?=
 JOBS        ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
-.PHONY: all test test-rosetta test-wasm fuzz bench format format-check lint doc clean
+.PHONY: all test test-rosetta test-wasm fuzz bench charts format format-check lint doc clean
 
 # ── Build ────────────────────────────────────────────────────
 all:
@@ -69,6 +69,10 @@ bench:
 	@$(CMAKE) -S . -B $(BUILD) -DCMAKE_BUILD_TYPE=Release -DZXH_BUILD_BENCH=ON $(CMAKE_EXTRA)
 	@$(CMAKE) --build $(BUILD) -j$(JOBS) --target zxhash_bench
 	@$(abspath $(BUILD))/zxhash_bench
+
+# Redraws docs/images from the tables of docs/BENCHMARKS.md.
+charts:
+	@python3 tests/bench/charts.py
 
 # ── Formatting ───────────────────────────────────────────────
 format:

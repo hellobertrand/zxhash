@@ -74,20 +74,22 @@ for i = 0, 2, .. 14:  absorb(j[i] ^ K[i + 1], j[i + 1] ^ K[i])
 
 ## Stability
 
-`zxh64`, `zxh32` and `zxh128` are frozen as of 2026-12-22: they return the same values in every
-later version, whatever changes in speed or API. `make test` enforces it with two check values,
-which chain a function over lengths 0 to 1100: `0x07EE267E9E95BBE5` for `zxh64` and
-`0xE9AA2758AA051A7F` for `zxh128`. Another function would get another name.
+The results of `zxh64`, `zxh32` and `zxh128` may change before version 1.0: do not store them long
+term yet. Every such change will be announced in the release notes. Within a version, they are the
+same on every machine and backend.
+
+`make test` checks this version with two values, which chain a function over lengths 0 to 1100:
+`0x07EE267E9E95BBE5` for `zxh64` and `0xE9AA2758AA051A7F` for `zxh128`.
 
 ## Reference values
 
 Input byte `i` is `i mod 256`, seed 0. The low half of `zxh128` is `zxh64`.
 
-| len | zxh64 | zxh32 | zxh128, high half |
+| len | zxh32 | zxh64 | zxh128, high half |
 |---:|---|---|---|
-| 0 | `0xDB58C89DA514B48D` | `0x7E4C7C10` | `0x8D2C5EC385471948` |
-| 3 | `0x8AEC2D1CD868E86A` | `0x5284C576` | `0x5D1E4C45CDAF0CC9` |
-| 16 | `0x8EB2C37FDE5FDA93` | `0x50ED19EC` | `0x79D0AAE8F4D444DB` |
-| 384 | `0x34D74BC970C14CA5` | `0x4416076C` | `0x354215DC6B2E5BF9` |
-| 385 | `0x34C596F27FD4E3D3` | `0x4B117521` | `0xEFDC3994F34492BE` |
-| 4096 | `0x437ED128A55760B2` | `0xE629B19A` | `0x86190A3B90172965` |
+| 0 | `0x7E4C7C10` | `0xDB58C89DA514B48D` | `0x8D2C5EC385471948` |
+| 3 | `0x5284C576` | `0x8AEC2D1CD868E86A` | `0x5D1E4C45CDAF0CC9` |
+| 16 | `0x50ED19EC` | `0x8EB2C37FDE5FDA93` | `0x79D0AAE8F4D444DB` |
+| 384 | `0x4416076C` | `0x34D74BC970C14CA5` | `0x354215DC6B2E5BF9` |
+| 385 | `0x4B117521` | `0x34C596F27FD4E3D3` | `0xEFDC3994F34492BE` |
+| 4096 | `0xE629B19A` | `0x437ED128A55760B2` | `0x86190A3B90172965` |

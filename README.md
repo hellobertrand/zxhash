@@ -3,8 +3,8 @@
 [![Build](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml/badge.svg)](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
-zxhash is a non-cryptographic checksum that detects accidental corruption, tuned for data chunks
-of 4 KiB and more.
+zxhash is a very fast non-cryptographic checksum for bulk data. It detects accidental corruption,
+works on any size, and is at its best from 4 KiB, the size of a memory page.
 
 ```c
 #include "zxhash.h"
@@ -17,7 +17,8 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 - **One C99 header**, no dependency: [`src/lib/zxhash.h`](src/lib/zxhash.h).
 - **One-shot or streaming**, with the same results: [docs/API.md](docs/API.md).
 - **Same result everywhere**: AVX-512, AVX2, SSE2, NEON, WebAssembly SIMD128 and scalar code.
-- **Frozen**: results never change. See the [specification](docs/SPECIFICATION.md).
+- **Specified**: [docs/SPECIFICATION.md](docs/SPECIFICATION.md). Results may change before 1.0: do
+  not store them long term yet.
 
 ## Use Cases
 
@@ -34,21 +35,24 @@ hash tables with short keys, rapidhash or XXH3 (SipHash if the keys are untruste
 
 ## Benchmarks
 
-512 KiB chunks of data in cache, one core, median GB/s:
+<p align="center">
+  <a href="docs/images/bench-l2.svg">
+    <img src="docs/images/bench-l2.svg" alt="Throughput on 512 KiB chunks in L2: zxh64 is fastest on Apple M3, Neoverse V2, AMD Zen 5 and Emerald Rapids, and level with lanehash on AMD Zen 3" width="100%">
+  </a>
+</p>
 
-| Machine | rapidhash | lanehash | XXH3-64 | XXH64 | **zxh64** | XXH3-128 | **zxh128** |
+512 KiB chunks of data in the CPU's L2 cache, one core, median GB/s:
+
+| Machine | **zxh64** | **zxh128** | rapidhash | lanehash | XXH3-64 | XXH64 | XXH3-128 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Apple M3 (NEON) | 57.5 | 29.7 | 45.0 | 16.7 | **105.8** | 44.8 | **106.5** |
-| Neoverse V2 (NEON) | 31.6 | 23.8 | 31.3 | 15.3 | **51.5** | 20.7 | **49.5** |
-| EPYC 9B45, Zen 5 (AVX-512) | 40.6 | 111.7 | 95.3 | 23.1 | **123.7** | 95.3 | **124.2** |
-| Xeon 8581C, Emerald Rapids (AVX-512) | 32.7 | 68.5 | 54.4 | 15.3 | **68.8** | 54.6 | **66.3** |
-| EPYC 7B13, Zen 3 (AVX2) | 24.3 | **73.1** | 55.6 | 10.1 | 71.1 | 55.1 | **71.3** |
+| Apple M3 (NEON) | **105.8** | **106.5** | 57.5 | 29.7 | 45.0 | 16.7 | 44.8 |
+| Neoverse V2 (NEON) | **54.8** | **53.5** | 33.0 | 24.5 | 28.8 | 16.1 | 28.7 |
+| EPYC 9B45, Zen 5 (AVX-512) | **123.9** | **123.6** | 40.3 | 111.1 | 92.4 | 23.0 | 93.7 |
+| Xeon 8581C, Emerald Rapids (AVX-512) | **68.8** | **66.3** | 32.7 | 68.5 | 54.4 | 15.3 | 54.6 |
+| EPYC 7B13, Zen 3 (AVX2) | **66.5** | **65.4** | 24.2 | **66.4** | 54.7 | 10.1 | 54.6 |
 
-The Xeon row is the best of three runs. lanehash has no NEON code, and varies from 112 to 129 GB/s on
-Zen 5. On Neoverse V2, XXH3-64 runs NEON code and XXH3-128 its slower SVE code.
-
-zxhash is often slower than XXH3 or rapidhash up to 1 KiB, than lanehash in L1 on x86, and than
-rapidhash without SIMD. Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+zxhash is often slower than XXH3 or rapidhash up to 1 KiB, than lanehash when data fits in the L1
+cache on x86, and than rapidhash without SIMD. Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Install
 
@@ -56,7 +60,7 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Quality
 
-- **[SMHasher3](https://gitlab.com/fwojcik/smhasher3)** (45f870d): 188 / 188 for `zxh64`, `zxh32`,
+- **[SMHasher3](https://gitlab.com/fwojcik/smhasher3)**: 188 / 188 for `zxh64`, `zxh32`,
   `zxh128`, its high half alone, and `zxh64` and `zxh128` with short keys padded to reach the main
   loop. Speed tests excluded, `--extra` not run. Reproduce with `tests/smhasher3/run.sh`.
 - **`make test`** compares every backend with a reference implementation and checks corruption,
