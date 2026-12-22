@@ -63,7 +63,6 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include <string.h>
 
 /**
  * @defgroup version Library Version
@@ -106,6 +105,17 @@
 #include <intrin.h>
 #endif
 
+/* The builtin stays a plain load under -ffreestanding and -fno-builtin, as in kernels, where
+ * memcpy would become a function call for every word read. */
+#if !defined(ZXH_MEMCPY)
+#if defined(__GNUC__) || defined(__clang__)
+#define ZXH_MEMCPY(dst, src, n) __builtin_memcpy((dst), (src), (n))
+#else
+#include <string.h>
+#define ZXH_MEMCPY(dst, src, n) memcpy((dst), (src), (n))
+#endif
+#endif
+
 #if defined(__GNUC__) || defined(__clang__)
 #define ZXH_INLINE static inline __attribute__((always_inline))
 #define ZXH_NOINLINE static __attribute__((noinline, unused))
@@ -145,7 +155,7 @@ ZXH_INLINE uint64_t zxh_le64(const uint8_t* p) {
     v = 0;
     for (i = 7; i >= 0; i--) v = (v << 8) | p[i];
 #else
-    memcpy(&v, p, 8);
+    ZXH_MEMCPY(&v, p, 8);
 #endif
     return v;
 }
@@ -155,7 +165,7 @@ ZXH_INLINE uint64_t zxh_le32(const uint8_t* p) {
     return (uint64_t)p[0] | ((uint64_t)p[1] << 8) | ((uint64_t)p[2] << 16) | ((uint64_t)p[3] << 24);
 #else
     uint32_t v;
-    memcpy(&v, p, 4);
+    ZXH_MEMCPY(&v, p, 4);
     return v;
 #endif
 }
@@ -618,7 +628,7 @@ ZXH_NOINLINE void zxh_finish(uint64_t s[2], const zxh_state_t* st) {
         ZXH_COLS(ZXH_JOIN)
 #else
         uint64_t a[ZXH_LANES];
-        memcpy(a, st->a, sizeof a);
+        ZXH_MEMCPY(a, st->a, sizeof a);
         zxh_step(a, p);
         zxh_join(j, a);
 #endif
@@ -651,24 +661,24 @@ static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
     if (len == 0) return;
     st->len += len;
     if (len <= room) {
-        memcpy(next + n, p, len);
+        ZXH_MEMCPY(next + n, p, len);
         return;
     }
     if (n) { /* completes the pending stride, which at least one byte now follows */
-        memcpy(next + n, p, room);
+        ZXH_MEMCPY(next + n, p, room);
         p += room;
         len -= room;
         zxh_strides(st->a, next, 1);
-        memcpy(st->buf, next, ZXH_STRIDE);
+        ZXH_MEMCPY(st->buf, next, ZXH_STRIDE);
     }
     if (len > ZXH_STRIDE) { /* straight from the input */
         const size_t strides = (len - 1) / ZXH_STRIDE;
         zxh_strides(st->a, p, strides);
         p += strides * ZXH_STRIDE;
         len -= strides * ZXH_STRIDE;
-        memcpy(st->buf, p - ZXH_STRIDE, ZXH_STRIDE);
+        ZXH_MEMCPY(st->buf, p - ZXH_STRIDE, ZXH_STRIDE);
     }
-    memcpy(next, p, len);
+    ZXH_MEMCPY(next, p, len);
 }
 
 /** @brief zxh64() of the bytes received so far. More can be added afterwards. */
@@ -711,6 +721,7 @@ static inline const char* zxh_backend(void) {
 
 #undef ZXH_STRIDE
 #undef ZXH_LANES
+#undef ZXH_MEMCPY
 #undef ZXH_LOAD
 #undef ZXH_STORE
 #undef ZXH_SET1
