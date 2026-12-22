@@ -28,8 +28,6 @@ jobs:
         include:
           - { name: "i386 (ubuntu 24.04)", runner: ubuntu-24.04, install_32bit_x86: true }
           - { name: "i386 (windows 2025)", runner: windows-2025, cmake_args: "-A Win32" }
-          - { name: "riscv64 (ubuntu 24.04, RISE)", runner: ubuntu-24.04-riscv }
-    continue-on-error: ${{ matrix.runner == 'ubuntu-24.04-riscv' }}
 
     steps:
       - name: Checkout Repository
@@ -67,7 +65,7 @@ jobs:
         include:
           - name: armhf
             tier: 2
-            cross_pkg: gcc-arm-linux-gnueabihf
+            cross_pkg: g++-arm-linux-gnueabihf
             cross_prefix: arm-linux-gnueabihf
             cmake_c_flags: "-mfpu=neon"
             cmake_processor: arm
@@ -75,32 +73,32 @@ jobs:
             qemu_cpu: cortex-a15
           - name: ppc64le
             tier: 2
-            cross_pkg: gcc-powerpc64le-linux-gnu
+            cross_pkg: g++-powerpc64le-linux-gnu
             cross_prefix: powerpc64le-linux-gnu
             cmake_processor: ppc64le
             qemu_binary: qemu-ppc64le
           - name: s390x
             tier: 2
-            cross_pkg: gcc-s390x-linux-gnu
+            cross_pkg: g++-s390x-linux-gnu
             cross_prefix: s390x-linux-gnu
             cmake_processor: s390x
             qemu_binary: qemu-s390x
           - name: riscv64
             tier: 2
-            cross_pkg: gcc-riscv64-linux-gnu
+            cross_pkg: g++-riscv64-linux-gnu
             cross_prefix: riscv64-linux-gnu
             cmake_processor: riscv64
             qemu_binary: qemu-riscv64
           - name: loong64
             tier: 2
-            cross_pkg: gcc-loongarch64-linux-gnu
+            cross_pkg: g++-loongarch64-linux-gnu
             cross_prefix: loongarch64-linux-gnu
             cmake_processor: loongarch64
             qemu_binary: qemu-loongarch64
           # Tier 3
           - name: armv6
             tier: 3
-            cross_pkg: gcc-arm-linux-gnueabi
+            cross_pkg: g++-arm-linux-gnueabi
             cross_prefix: arm-linux-gnueabi
             cmake_processor: armv6l
             cmake_c_flags: "-march=armv6"
@@ -108,49 +106,49 @@ jobs:
             qemu_cpu: arm1176
           - name: mipsel
             tier: 3
-            cross_pkg: gcc-mipsel-linux-gnu
+            cross_pkg: g++-mipsel-linux-gnu
             cross_prefix: mipsel-linux-gnu
             cmake_processor: mipsel
             qemu_binary: qemu-mipsel
           - name: powerpc
             tier: 3
-            cross_pkg: gcc-powerpc-linux-gnu
+            cross_pkg: g++-powerpc-linux-gnu
             cross_prefix: powerpc-linux-gnu
             cmake_processor: powerpc
             qemu_binary: qemu-ppc
           - name: ppc64
             tier: 3
-            cross_pkg: gcc-powerpc64-linux-gnu
+            cross_pkg: g++-powerpc64-linux-gnu
             cross_prefix: powerpc64-linux-gnu
             cmake_processor: ppc64
             qemu_binary: qemu-ppc64
           - name: sparc64
             tier: 3
-            cross_pkg: gcc-sparc64-linux-gnu
+            cross_pkg: g++-sparc64-linux-gnu
             cross_prefix: sparc64-linux-gnu
             cmake_processor: sparc64
             qemu_binary: qemu-sparc64
           - name: alpha
             tier: 3
-            cross_pkg: gcc-alpha-linux-gnu
+            cross_pkg: g++-alpha-linux-gnu
             cross_prefix: alpha-linux-gnu
             cmake_processor: alpha
             qemu_binary: qemu-alpha
           - name: hppa
             tier: 3
-            cross_pkg: gcc-hppa-linux-gnu
+            cross_pkg: g++-hppa-linux-gnu
             cross_prefix: hppa-linux-gnu
             cmake_processor: hppa
             qemu_binary: qemu-hppa
           - name: m68k
             tier: 3
-            cross_pkg: gcc-m68k-linux-gnu
+            cross_pkg: g++-m68k-linux-gnu
             cross_prefix: m68k-linux-gnu
             cmake_processor: m68k
             qemu_binary: qemu-m68k
           - name: sh4
             tier: 3
-            cross_pkg: gcc-sh4-linux-gnu
+            cross_pkg: g++-sh4-linux-gnu
             cross_prefix: sh4-linux-gnu
             cmake_processor: sh4
             qemu_binary: qemu-sh4
