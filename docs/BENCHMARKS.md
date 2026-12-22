@@ -5,77 +5,90 @@ The "L2" rows walk through 2 MiB of data, the "DRAM" rows through 512 MiB. Run i
 machine. It downloads the latest rapidhash and lanehash from their official repositories,
 prints the commits used, and needs `xxhash.h` on the system.
 
-lanehash is its C version, v0.5.1 (`d5a8fa7`), which has SSE2, AVX2 and AVX-512 code but no NEON: on Arm it
-runs its portable code.
-
-The long-input figures for Apple M3 are from version 0.1.0. The others predate it, with the same
-main loop.
+lanehash is its C version, v0.5.1 (`d5a8fa7`), which has SSE2, AVX2 and AVX-512 code but no NEON:
+on Arm it runs its portable code. xxHash is 0.8.4 on Apple M3 and 0.8.3 on the cloud VMs; XXH3 is
+timed without a seed, its fastest form.
 
 ## Long inputs
 
-Apple M3, clang, one core, 2 MiB working set, median GB/s (`make bench`):
+Median GB/s, version 0.1.0, built with `-march=native`.
 
-| chunk | rapidhash | lanehash | XXH3-64 | XXH64 | zxhash |
-|---|---:|---:|---:|---:|---:|
-| 4 KiB | 50.9 | 25.5 | 41.1 | 16.0 | 80.7 |
-| 64 KiB | 57.2 | 29.5 | 44.6 | 16.7 | 106.9 |
-| 512 KiB | 57.9 | 29.8 | 45.0 | 16.8 | 108.6 |
-| 2 MiB | 57.6 | 29.9 | 44.9 | 16.8 | 108.9 |
+Apple M3, clang:
 
-xxHash is 0.8.4 here and 0.8.3 on the cloud VMs. XXH3 is
-timed without a seed, its fastest form.
+| chunk, data | rapidhash | lanehash | XXH3-64 | XXH64 | zxh64 | XXH3-128 | zxh128 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 512 bytes, L1 | 28.4 | 11.1 | 24.7 | 12.5 | 21.6 | 23.1 | 21.7 |
+| 32 KiB, L1 | 57.2 | 29.4 | 44.4 | 16.5 | 113.0 | 44.4 | 112.6 |
+| 4 KiB, L2 | 51.2 | 25.4 | 41.2 | 16.0 | 79.5 | 40.8 | 77.3 |
+| 64 KiB, L2 | 57.5 | 29.6 | 44.5 | 16.7 | 106.2 | 44.7 | 105.8 |
+| 512 KiB, L2 | 57.5 | 29.7 | 45.0 | 16.7 | 105.8 | 44.8 | 106.5 |
+| 2 MiB, L2 | 57.7 | 29.8 | 44.8 | 16.7 | 106.9 | 44.9 | 107.2 |
+| 2 MiB, DRAM | 48.4 | 29.0 | 40.8 | 16.4 | 54.4 | 41.3 | 56.4 |
 
-Arm Neoverse V2 cloud VM, this version, gcc without `-mcpu`, 2 MiB working set, median GB/s. The
-published lanehash has not been measured there:
+Arm Neoverse V2, cloud VM:
 
-| chunk | rapidhash | XXH3-64 | XXH64 | zxhash |
-|---|---:|---:|---:|---:|
-| 4 KiB | 28.4 | 28.6 | 14.8 | 38.9 |
-| 64 KiB | 30.2 | 30.6 | 15.2 | 48.8 |
-| 512 KiB | 31.2 | 31.3 | 15.1 | 49.4 |
-| 2 MiB, data in DRAM | 22.4 | 22.3 | 13.3 | 24.4 |
+| chunk, data | rapidhash | lanehash | XXH3-64 | XXH64 | zxh64 | XXH3-128 | zxh128 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 512 bytes, L1 | 20.0 | 8.3 | 15.5 | 13.0 | 14.9 | 14.8 | 14.4 |
+| 32 KiB, L1 | 34.1 | 23.1 | 22.0 | 16.0 | 55.5 | 22.8 | 55.5 |
+| 4 KiB, L2 | 28.6 | 19.7 | 19.4 | 14.7 | 38.0 | 19.5 | 37.9 |
+| 64 KiB, L2 | 30.7 | 23.4 | 19.6 | 15.2 | 47.5 | 20.0 | 47.8 |
+| 512 KiB, L2 | 31.6 | 23.8 | 20.1 | 15.3 | 51.5 | 20.7 | 49.5 |
+| 2 MiB, L2 | 31.8 | 24.0 | 20.1 | 15.3 | 52.0 | 20.6 | 49.4 |
+| 2 MiB, DRAM | 20.9 | 19.2 | 18.7 | 13.0 | 22.8 | 18.7 | 22.7 |
+
+XXH3 uses its SVE code here, which `-march=native` selects. Its NEON code is faster on this CPU:
+XXH3-64 reached 31.3 GB/s at 512 KiB in an earlier build without that option.
 
 No software prefetch on Arm by default. On this CPU, `-DZXH_PREFETCH=6144` took 2 MiB chunks in
 DRAM from about 21 to 25 GB/s (rapidhash 20) and 512 KiB chunks in cache from about 48 to 51, but
 the same prefetch makes Apple CPUs up to three times slower on data in DRAM.
 
-AMD EPYC 9B45 (Zen 5) cloud VM, this version, AVX-512, median GB/s:
+AMD EPYC 9B45 (Zen 5), cloud VM, AVX-512:
 
-| chunk, data | rapidhash | lanehash | XXH3-64 | XXH64 | zxhash |
-|---|---:|---:|---:|---:|---:|
-| 512 bytes, L1 | 25.5 | 22.3 | 29.8 | 15.9 | 24.5 |
-| 32 KiB, L1 | 40.3 | 174.7 | 134.2 | 22.8 | 119.8 |
-| 4 KiB, L2 | 37.6 | 88.8 | 70.8 | 21.7 | 81.9 |
-| 64 KiB, L2 | 40.3 | 113.5 | 93.1 | 22.8 | 119.2 |
-| 512 KiB, L2 | 40.6 | 125.3 | 96.2 | 22.9 | 123.8 |
-| 2 MiB, DRAM | 36.7 | 46.7 | 43.1 | 22.9 | 46.5 |
+| chunk, data | rapidhash | lanehash | XXH3-64 | XXH64 | zxh64 | XXH3-128 | zxh128 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 512 bytes, L1 | 25.7 | 22.5 | 29.8 | 16.2 | 24.6 | 29.0 | 24.4 |
+| 32 KiB, L1 | 40.5 | 176.0 | 139.3 | 23.1 | 120.4 | 136.5 | 120.2 |
+| 4 KiB, L2 | 37.7 | 89.0 | 69.5 | 21.8 | 79.8 | 69.0 | 79.2 |
+| 64 KiB, L2 | 40.3 | 109.4 | 92.3 | 23.0 | 118.8 | 92.4 | 118.3 |
+| 512 KiB, L2 | 40.6 | 111.7 | 95.3 | 23.1 | 123.7 | 95.3 | 124.2 |
+| 2 MiB, L2 | 40.6 | 112.4 | 96.0 | 23.1 | 124.6 | 96.1 | 125.2 |
+| 2 MiB, DRAM | 37.3 | 48.6 | 45.2 | 23.1 | 48.0 | 45.2 | 48.2 |
 
-The "L2" rows walk through 2 MiB, more than the 1 MiB L2 of this CPU. The software prefetch
-used with AVX-512 matters here: without it, an earlier version reached 102 GB/s at 512 KiB and 33 in DRAM.
-lanehash varied between 119 and 129 GB/s at 512 KiB from run to run.
+The "L2" rows walk through 2 MiB, more than the 1 MiB L2 of this CPU. The software prefetch used
+with AVX-512 matters here: without it, an earlier version reached 102 GB/s at 512 KiB and 33 in
+DRAM. lanehash varies between runs, from 112 to 129 GB/s at 512 KiB: it was slightly ahead of
+zxh64 there in an earlier one.
 
-AMD EPYC 7B13 (Zen 3) cloud VM, this version, AVX2, median GB/s:
+AMD EPYC 7B13 (Zen 3), cloud VM, AVX2:
 
-| chunk, data | rapidhash | lanehash | XXH3-64 | XXH64 | zxhash |
-|---|---:|---:|---:|---:|---:|
-| 512 bytes, L1 | 18.6 | 17.8 | 23.2 | 8.7 | 16.4 |
-| 32 KiB, L1 | 24.1 | 83.1 | 55.1 | 10.1 | 70.3 |
-| 4 KiB, L2 | 23.2 | 50.4 | 47.1 | 9.9 | 51.9 |
-| 64 KiB, L2 | 24.0 | 66.4 | 53.8 | 10.1 | 60.0 |
-| 512 KiB, L2 | 24.1 | 69.4 | 54.5 | 10.1 | 67.4 |
-| 2 MiB, DRAM | 20.3 | 25.8 | 24.9 | 9.9 | 24.8 |
+| chunk, data | rapidhash | lanehash | XXH3-64 | XXH64 | zxh64 | XXH3-128 | zxh128 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 512 bytes, L1 | 18.8 | 18.2 | 23.3 | 8.7 | 16.9 | 19.1 | 16.8 |
+| 32 KiB, L1 | 24.3 | 83.4 | 55.6 | 10.1 | 72.4 | 54.3 | 72.4 |
+| 4 KiB, L2 | 23.4 | 51.6 | 47.7 | 9.9 | 52.4 | 45.0 | 50.2 |
+| 64 KiB, L2 | 24.3 | 69.1 | 54.7 | 10.1 | 69.1 | 53.3 | 64.9 |
+| 512 KiB, L2 | 24.3 | 73.1 | 55.6 | 10.1 | 71.1 | 55.1 | 71.3 |
+| 2 MiB, L2 | 24.4 | 73.5 | 55.8 | 10.2 | 71.9 | 55.5 | 71.1 |
+| 2 MiB, DRAM | 20.5 | 26.1 | 25.3 | 9.9 | 25.1 | 25.4 | 25.0 |
+
+In L2, zxh128 is up to 10 % slower than zxh64 on this CPU between 16 and 256 KiB, although they
+share the main loop; elsewhere they are level.
 
 ## Where it does not win
 
 - **Inputs up to about 1 KiB**: often slower than rapidhash or XXH3. At 512 bytes, one
-  hash after the other, zxhash takes 2 to 41 % more time than XXH3 depending on the CPU.
-- **Independent short keys**: level with XXH3 or slower, see the next table.
-- **AVX2 on Zen 3**: up to 11 % behind lanehash in L2 and 15 % in L1. XXH3 is ahead from 256
-  bytes to 2 KiB, by up to 29 % at 512 bytes, and level in DRAM.
-- **AVX-512 on Zen 5, data in L1**: 15 to 31 % behind lanehash from 1 KiB, and up to 18 % behind
-  XXH3 (512 bytes), about 10 % from 8 KiB. In L2, 7 to 8 % behind lanehash at 4 and 8 KiB.
+  hash after the other, zxh64 takes 4 to 38 % more time than XXH3-64 depending on the CPU.
+- **Independent short keys**: level with XXH3 or slower, see the tables below.
+- **AVX2 on Zen 3**: up to 14 % behind lanehash in L1 from 2 KiB, 3 % in L2 and 4 % in DRAM.
+  XXH3-64 is ahead from 256 bytes to 2 KiB, by up to 28 % at 512 bytes, and level in DRAM.
+- **AVX-512 on Zen 5, data in L1**: 14 to 32 % behind lanehash from 1 KiB, up to 17 % behind
+  XXH3-64 (512 bytes) and 7 to 14 % from 4 KiB. In L2, 7 to 10 % behind lanehash at 4 and 8 KiB.
+- **zxh128 against XXH3-128**: up to 16 % behind on Zen 5 in L1, 12 % on Zen 3 at 512 bytes, 28 %
+  on Apple M3 at 64 bytes.
 - **Scalar builds** (no SIMD, for example kernel code): 26 GB/s, less than half of rapidhash.
-- **Data in DRAM on AMD**: memory is the limit, within 5 % of lanehash from 32 KiB.
+- **Data in DRAM on AMD**: memory is the limit, within 4 % of lanehash from 32 KiB.
 - Not measured: Intel CPUs.
 
 ## Streaming
@@ -91,7 +104,18 @@ Apple M3, gcc 15, 512 KiB given to `zxh_update` in pieces, median GB/s:
 | 16 KiB | 94.8 | 43.5 |
 | 64 KiB | 104.9 | 44.2 |
 
-zxhash gets about the same with clang, but XXH3 stays at 19 GB/s there from 256 bytes: that
+The cloud VMs, zxhash / XXH3-64 (SVE code on Neoverse V2):
+
+| piece | Neoverse V2 | Zen 5 | Zen 3 |
+|---|---:|---:|---:|
+| 64 bytes | 9.9 / 9.2 | 24.8 / 21.1 | 11.2 / 9.6 |
+| 256 bytes | 16.2 / 12.7 | 31.3 / 23.7 | 19.5 / 19.4 |
+| 1 KiB | 24.2 / 18.3 | 41.2 / 52.1 | 27.4 / 33.7 |
+| 4 KiB | 40.7 / 21.9 | 96.6 / 76.8 | 49.5 / 46.4 |
+| 16 KiB | 48.6 / 23.2 | 115.6 / 85.5 | 62.1 / 51.2 |
+| 64 KiB | 51.1 / 23.3 | 123.1 / 88.9 | 66.0 / 53.1 |
+
+On Apple M3, zxhash gets about the same with clang, but XXH3 stays at 19 GB/s there from 256 bytes: that
 is the compiler, not the algorithm, so these are the gcc figures.
 
 ## Short keys
