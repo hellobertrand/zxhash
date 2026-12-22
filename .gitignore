@@ -69,6 +69,7 @@ CMakeUserPresets.json
 #cmake-build-*
 
 build/*
+build-*/
 
 # Doxygen
 docs/html/
