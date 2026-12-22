@@ -3,10 +3,11 @@
 | Workflow | Triggers | What it checks |
 |---|---|---|
 | `build.yml` | push, PR | Linux, macOS and Windows (MSVC), x86_64 and arm64, every test; the installed CMake package; WebAssembly |
-| `multiarch.yml` | push, PR | i386, RISC-V; a dozen architectures under QEMU, big-endian included; AVX-512 under Intel SDE |
+| `multiarch.yml` | push, PR | i386; a dozen architectures under QEMU, big-endian included; AVX-512 under Intel SDE |
 | `multicomp.yml` | push, PR | Clang 12 to 23, GCC 9 to 16, MinGW; warnings are errors |
 | `quality.yml` | push, PR | clang-format, Cppcheck, Clang Static Analyzer, Valgrind, frozen results, ASCII, integer suffixes, SPDX headers |
 | `security.yml` | push, PR | CodeQL |
+| `fuzzing.yml` | PR (sources), weekly | ClusterFuzzLite: SIMD, scalar and streaming results must agree, under ASan and UBSan |
 | `coverage.yml` | push, PR (sources) | lcov report, uploaded to Codecov (needs the `CODECOV_TOKEN` secret) |
 | `benchmark.yml` | push (sources), manual | Speed against rapidhash, lanehash and xxHash, in the job summary |
 | `changelog.yml` | push to `bump/**` and `release/**`, manual | Generates `CHANGELOG` with git-cliff, as an artifact |
