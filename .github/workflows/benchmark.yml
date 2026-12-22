@@ -46,6 +46,6 @@ jobs:
           {
             echo "### Benchmark (${{ matrix.os }})"
             echo '```'
-            grep -A100 '^backend' benchmark.txt
+            grep -A100 '^zxhash benchmark' benchmark.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
