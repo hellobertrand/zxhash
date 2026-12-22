@@ -22,6 +22,26 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 - **Frozen**: the results of `zxh64`, `zxh32` and `zxh128` never change.
 - **Specified**: [docs/SPECIFICATION.md](docs/SPECIFICATION.md), with reference values.
 
+## Use Cases
+
+zxhash suits checks that must read all the data, which its speed makes cheap enough to leave on:
+
+- **Compression**: check that each decompressed chunk is intact.
+- **Storage and backups**: detect files silently damaged by a disk.
+- **Databases and file systems**: check every page read.
+- **Copies and transfers**: compare what arrived with the original, streaming if needed.
+- **Caches and build tools**: tell whether a file changed without trusting its date.
+- **Deduplication** of your own data: find candidates with `zxh128`, then compare the bytes.
+
+`zxh64` is the default choice. `zxh32` saves space, but misses about one corruption in 4 billion.
+`zxh128` is for comparing billions of items with each other.
+
+| For | Use instead |
+|---|---|
+| Passwords | Argon2 |
+| Signatures, authentication, untrusted files | SHA-256 or BLAKE3, with a key to authenticate |
+| Hash tables with short keys | rapidhash or XXH3; SipHash if the keys are untrusted |
+
 ## Benchmarks
 
 512 KiB chunks of data in cache, one core, median GB/s:
@@ -31,6 +51,7 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 | Apple M3 (NEON) | 57.5 | 29.7 | 45.0 | 16.7 | **105.8** | 44.8 | **106.5** |
 | Neoverse V2 (NEON) | 31.6 | 23.8 | 31.3 | 15.3 | **51.5** | 20.7 | **49.5** |
 | EPYC 9B45, Zen 5 (AVX-512) | 40.6 | 111.7 | 95.3 | 23.1 | **123.7** | 95.3 | **124.2** |
+| Xeon 8581C, Emerald Rapids (AVX-512) | 32.7 | 68.5 | 54.4 | 14.8 | **68.8** | 54.6 | **66.3** |
 | EPYC 7B13, Zen 3 (AVX2) | 24.3 | **73.1** | 55.6 | 10.1 | 71.1 | 55.1 | **71.3** |
 
 lanehash is its published C version, v0.5.1, which has no NEON code. On Zen 5 it varies between
@@ -38,7 +59,8 @@ runs, from 112 to 129 GB/s. On Neoverse V2, XXH3-64 is its NEON code; XXH3-128 i
 code that `-march=native` selects.
 
 It is not the fastest everywhere: XXH3 or rapidhash is often ahead up to 1 KiB, lanehash on Zen 3
-and, when the data fits in L1, on Zen 5, and rapidhash in builds without SIMD. All sizes, short
+and, when the data fits in L1, on Zen 5 and Xeon, and rapidhash in builds without SIMD. On the
+Xeon, zxh64 and lanehash are level in L2. All sizes, short
 keys and conditions: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Install
