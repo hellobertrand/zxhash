@@ -15,6 +15,8 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 ```
 
 - **One C99 header**, no dependency: copy [`src/lib/zxhash.h`](src/lib/zxhash.h).
+- **Streaming**: `zxh_init`, `zxh_update`, `zxh_digest64`, with the same results
+  ([docs/API.md](docs/API.md#streaming)).
 - **Same result everywhere**: AVX-512, AVX2, SSE2, NEON, WebAssembly SIMD128 and scalar
   backends, chosen at compile time.
 - **Frozen**: `zxh64` and `zxh32` never change; the high half of `zxh128` is still provisional.
@@ -33,7 +35,7 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 
 lanehash is its published C version, v0.5.1, which has no NEON code; "-" means not measured.
 
-It is not the fastest everywhere: XXH3 is ahead between about 200 bytes and 1 KiB, lanehash on
+It is not the fastest everywhere: XXH3 or rapidhash is often ahead up to 1 KiB, lanehash on
 AMD when the data fits in L1, and rapidhash in builds without SIMD. All sizes, short keys and
 conditions: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 

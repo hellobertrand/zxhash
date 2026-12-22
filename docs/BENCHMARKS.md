@@ -67,7 +67,7 @@ AMD EPYC 7B13 (Zen 3) cloud VM, this version, AVX2, median GB/s:
 
 ## Where it does not win
 
-- **Inputs of about 200 bytes to 1 KiB**: often slower than rapidhash or XXH3. At 512 bytes, one
+- **Inputs up to about 1 KiB**: often slower than rapidhash or XXH3. At 512 bytes, one
   hash after the other, zxhash takes 2 to 41 % more time than XXH3 depending on the CPU.
 - **Independent short keys**: level with XXH3 or slower, see the next table.
 - **AVX2 on Zen 3**: up to 11 % behind lanehash in L2 and 15 % in L1. XXH3 is ahead from 256
@@ -77,6 +77,22 @@ AMD EPYC 7B13 (Zen 3) cloud VM, this version, AVX2, median GB/s:
 - **Scalar builds** (no SIMD, for example kernel code): 26 GB/s, less than half of rapidhash.
 - **Data in DRAM on AMD**: memory is the limit, within 5 % of lanehash from 32 KiB.
 - Not measured: Intel CPUs.
+
+## Streaming
+
+Apple M3, gcc 15, 512 KiB given to `zxh_update` in pieces, median GB/s:
+
+| piece | zxhash | XXH3-64 |
+|---|---:|---:|
+| 64 bytes | 16.3 | 13.4 |
+| 256 bytes | 22.4 | 21.7 |
+| 1 KiB | 34.4 | 33.4 |
+| 4 KiB | 70.2 | 40.9 |
+| 16 KiB | 94.8 | 43.5 |
+| 64 KiB | 104.9 | 44.2 |
+
+zxhash gets about the same with clang, but XXH3 stays at 19 GB/s there from 256 bytes: that
+is the compiler, not the algorithm, so these are the gcc figures.
 
 ## Short keys
 

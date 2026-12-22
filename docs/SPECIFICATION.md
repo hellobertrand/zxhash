@@ -43,7 +43,8 @@ A piece at an offset takes the two words found there. The order of the pieces do
 
 The state is 48 lanes, `a[i] = K[i] + seed`. The input is read in strides of 384 bytes: every
 full stride that ends before the end of the input, then its last 384 bytes, which may overlap the
-previous stride, go through `step`:
+previous stride, go through `step`. The length is only used at the end, so the
+[streaming functions](API.md#streaming) return the same results:
 
 ```text
 x[i] = a[i] ^ word i of the stride           for i = 0..47

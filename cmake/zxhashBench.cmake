@@ -55,7 +55,7 @@ if(ZXH_BUILD_BENCH)
         endif()
     endforeach()
 
-    add_executable(zxhash_bench tests/bench/bench.c "${_zxh_lanehash_dir}/lanehash.c")
+    add_executable(zxhash_bench tests/bench/bench.c tests/bench/stream.c "${_zxh_lanehash_dir}/lanehash.c")
     target_link_libraries(zxhash_bench PRIVATE zxhash::zxhash)
     target_include_directories(zxhash_bench SYSTEM PRIVATE
         "${_zxh_rapidhash_dir}" "${_zxh_lanehash_dir}" "${ZXH_XXHASH_DIR}")

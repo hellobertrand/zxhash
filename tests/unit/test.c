@@ -187,6 +187,60 @@ static void t_reference(void) {
     free(s);
 }
 
+/* ---- streaming: however the data is cut, the result is that of the reference ---- */
+static void feed(zxh_state_t* st, const uint8_t* p, size_t n) {
+    /* the piece ends exactly at the end of its allocation, and is gone after the call */
+    uint8_t* m = xmalloc(n + 1);
+    if (n) memcpy(m + 1, p, n);
+    zxh_update(st, n ? m + 1 : NULL, n);
+    free(m);
+}
+static void same(const zxh_state_t* st, zxh128_t r, const char* what, size_t a, size_t b) {
+    const zxh128_t h = zxh_digest128(st);
+    check(h.lo == r.lo && h.hi == r.hi, what, a, b);
+    check(zxh_digest64(st) == r.lo, what, a, b);
+    check(zxh_digest32(st) == (uint32_t)(r.lo ^ (r.lo >> 32)), what, a, b);
+}
+static void t_streaming(void) {
+    static const size_t top[] = {20, 500, 5000, 70000};
+    enum { N = 200000 };
+    uint8_t* s = xmalloc(N);
+    zxh_state_t st, copy;
+    size_t n, i, k, t;
+    fill(s, N);
+    memset(&st, 0xA5, sizeof st); /* zxh_init must not depend on what was there */
+    zxh_init(&st, 7);
+    same(&st, ref128(s, 0, 7), "stream, empty", 0, 0);
+    for (n = 1; n <= 2000; n++) { /* one byte at a time, a digest after each */
+        feed(&st, s + n - 1, 1);
+        same(&st, ref128(s, n, 7), "stream, byte by byte", n, 0);
+    }
+    for (n = 0; n <= 1540; n++) { /* every cut in two, around the multiples of the stride */
+        if ((n + 2) % 384 > 4 && n % 19) continue;
+        for (i = 0; i <= n; i++) {
+            zxh_init(&st, n);
+            feed(&st, s, i);
+            feed(&st, s + i, n - i);
+            check(zxh_digest64(&st) == zxh64(s, n, n), "stream, two pieces", n, i);
+        }
+    }
+    for (t = 0; t < 400; t++) { /* random pieces, empty ones included */
+        const uint64_t seed = rnd();
+        n = (size_t)(rnd() % (t % 4 ? 6000 : N));
+        zxh_init(&st, seed);
+        for (i = 0; i < n; i += k) {
+            k = (size_t)(rnd() % top[rnd() % 4]);
+            if (k > n - i) k = n - i;
+            feed(&st, s + i, k);
+        }
+        same(&st, zxh128(s, n, seed), "stream, random pieces", n, t);
+        copy = st; /* a copy goes its own way */
+        feed(&copy, s, 1000);
+        same(&st, zxh128(s, n, seed), "stream, state changed by its copy", n, t);
+    }
+    free(s);
+}
+
 /* ---- known answers ---- */
 static uint64_t kat(void) {
     uint8_t b[1100];
@@ -501,12 +555,19 @@ int main(int argc, char** argv) {
         const char* name;
         void (*run)(void);
     } cases[] = {
-        {"known_answers", t_known_answers}, {"reference", t_reference},
-        {"corruption", t_corruption},       {"planted", t_planted},
-        {"long_runs", t_long_runs},         {"lengths", t_lengths},
-        {"birthday_16", t_birthday_16},     {"birthday_64", t_birthday_64},
-        {"birthday_256", t_birthday_256},   {"birthday_1024", t_birthday_1024},
-        {"birthday_4096", t_birthday_4096}, {"avalanche", t_avalanche},
+        {"known_answers", t_known_answers},
+        {"reference", t_reference},
+        {"streaming", t_streaming},
+        {"corruption", t_corruption},
+        {"planted", t_planted},
+        {"long_runs", t_long_runs},
+        {"lengths", t_lengths},
+        {"birthday_16", t_birthday_16},
+        {"birthday_64", t_birthday_64},
+        {"birthday_256", t_birthday_256},
+        {"birthday_1024", t_birthday_1024},
+        {"birthday_4096", t_birthday_4096},
+        {"avalanche", t_avalanche},
     };
     const size_t nc = sizeof cases / sizeof *cases;
     size_t i;

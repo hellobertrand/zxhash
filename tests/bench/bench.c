@@ -25,6 +25,11 @@
 #define XXH_INLINE_ALL /* same compiler flags, hence same SIMD level, as the others */
 #include <xxhash.h>
 
+/* stream.c: a separate file, because clang makes XXH3_64bits() about twice slower when the
+ * streaming functions of XXH3 are used in the same one. */
+uint64_t stream_zxh(const uint8_t* p, size_t total, size_t size);
+uint64_t stream_xxh3(const uint8_t* p, size_t total, size_t size);
+
 #define NOINLINE __attribute__((noinline))
 #define RUNS 21
 #define NF 8
@@ -70,14 +75,35 @@ static int cmp(const void* a, const void* b) {
 
 /* One table: the speed on chunks of `size` bytes taken in turn from a working set of `set`. */
 static void title(const char* where) {
-    printf("\n%s\n%8s | %8s  %9s  %8s  %8s  %8s | %7s | %8s  %8s | %7s\n", where, "chunk", "zxhash",
-           "rapidhash", "lanehash", "XXH3-64", "XXH64", "vs best", "zxh128", "XXH3-128", "memcpy");
+    printf("\n%s\n%8s | %8s  %9s  %8s  %8s  %8s | %7s | %8s  %8s | %7s | %7s\n", where, "chunk",
+           "zxhash", "rapidhash", "lanehash", "XXH3-64", "XXH64", "vs best", "zxh128", "XXH3-128",
+           "vs best", "memcpy");
+}
+static void label(size_t size) {
+    if (size < 1024)
+        printf("%6zu B |", size);
+    else if (size < (1U << 20))
+        printf("%4zu KiB |", size >> 10);
+    else
+        printf("%4zu MiB |", size >> 20);
+}
+/* The speeds of zxhash, then of n - 1 others, the fastest marked, and zxhash against the best
+ * of the others. */
+static void group(const double* m, int n) {
+    double best = 0;
+    int t;
+    for (t = 1; t < n; t++)
+        if (m[t] > best) best = m[t];
+    for (t = 0; t < n; t++)
+        printf(" %*.1f%c", n > 2 && t == 1 ? 9 : 8, m[t],
+               (t ? m[t] >= best && best > m[0] : m[0] >= best) ? '*' : ' ');
+    printf("| %+5.0f %% |", 100 * (m[0] / best - 1));
 }
 
 static void row(const uint8_t* buf, size_t set, size_t size) {
     /* the 64-bit hashes first, zxh64 before the others */
     static const fn f[NF] = {f_zxh, f_rapid, f_lane, f_xxh3, f_xxh64, f_zxh128, f_xxh128, f_memcpy};
-    double m[NF], best = 0;
+    double m[NF];
     static double g[NF][RUNS];
     static volatile uint64_t sink;
     const size_t n = set / size, total = set > (32U << 20) ? set : (32U << 20);
@@ -97,17 +123,34 @@ static void row(const uint8_t* buf, size_t set, size_t size) {
     for (t = 0; t < NF; t++) {
         qsort(g[t], RUNS, sizeof(double), cmp);
         m[t] = g[t][RUNS / 2];
-        if (t > 0 && t < 5 && m[t] > best) best = m[t];
     }
-    if (size < 1024)
-        printf("%6zu B |", size);
-    else if (size < (1U << 20))
-        printf("%4zu KiB |", size >> 10);
-    else
-        printf("%4zu MiB |", size >> 20);
-    for (t = 0; t < 5; t++)
-        printf(" %*.1f%c", t == 1 ? 9 : 8, m[t], m[t] >= best && m[t] >= m[0] ? '*' : ' ');
-    printf("| %+5.0f %% | %8.1f  %8.1f | %7.1f\n", 100 * (m[0] / best - 1), m[5], m[6], m[7]);
+    label(size);
+    group(m, 5);
+    group(m + 5, 2);
+    printf(" %7.1f\n", m[7]);
+}
+
+/* 512 KiB given to the streaming functions in pieces of `size` bytes */
+static void stream_row(const uint8_t* buf, size_t size) {
+    static uint64_t (*const f[2])(const uint8_t*, size_t, size_t) = {stream_zxh, stream_xxh3};
+    static double g[2][RUNS];
+    static volatile uint64_t sink;
+    const size_t total = 512U << 10;
+    double m[2];
+    int r, t, i;
+    for (r = 0; r < RUNS; r++)
+        for (t = 0; t < 2; t++) {
+            const double t0 = now();
+            for (i = 0; i < 32; i++) sink ^= f[t](buf, total, size);
+            g[t][r] = 32.0 * (double)total / (now() - t0) / 1e9;
+        }
+    for (t = 0; t < 2; t++) {
+        qsort(g[t], RUNS, sizeof(double), cmp);
+        m[t] = g[t][RUNS / 2];
+    }
+    label(size);
+    group(m, 2);
+    printf("\n");
 }
 
 int main(void) {
@@ -122,13 +165,16 @@ int main(void) {
     printf("against rapidhash %s, lanehash %s, xxHash %d.%d.%d (XXH_VECTOR %d)\n\n",
            BENCH_RAPIDHASH_REV, BENCH_LANEHASH_REV, XXH_VERSION_MAJOR, XXH_VERSION_MINOR,
            XXH_VERSION_RELEASE, (int)XXH_VECTOR);
-    printf("GB/s, higher is better. * = fastest 64-bit hash of the line.\n");
-    printf("vs best = zxhash against the fastest of the other 64-bit hashes.\n");
+    printf("GB/s, higher is better. * = fastest of its group.\n");
+    printf("vs best = zxhash against the fastest of the others: 64-bit hashes, then 128-bit.\n");
     title("Data in L1 cache (32 KiB in total)");
     for (s = 64; s <= 32768; s *= 2) row(buf, 32768, s);
     title("Data in L2 cache (2 MiB in total)");
     for (s = 4096; s <= (2U << 20); s *= 2) row(buf, 2U << 20, s);
     title("Data in memory (512 MiB in total)");
     for (s = 4096; s <= (2U << 20); s *= 8) row(buf, dram, s);
+    printf("\nStreaming, 512 KiB given in pieces\n%8s | %8s  %8s | %7s |\n", "piece", "zxhash",
+           "XXH3-64", "vs best");
+    for (s = 64; s <= 65536; s *= 4) stream_row(buf, s);
     return 0;
 }
