@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # zxhash - Fast non-cryptographic checksum
 #
-# Copyright (c) Bertrand Lebonnois and contributors.
+# Copyright (c) Bertrand Lebonnois.
 
 # build <fuzzer name> [ISA flags...]: one fuzzer per SIMD backend, each against the scalar one.
 build() {

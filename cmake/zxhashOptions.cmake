@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # zxhash - Fast non-cryptographic checksum
 #
-# Copyright (c) Bertrand Lebonnois and contributors.
+# Copyright (c) Bertrand Lebonnois.
 #
 # Build options. The library is one header: they only concern the tests and the benchmark.
 

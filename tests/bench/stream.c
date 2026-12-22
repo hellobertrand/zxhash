@@ -2,7 +2,7 @@
 /*
  * zxhash - Fast non-cryptographic checksum
  *
- * Copyright (c) Bertrand Lebonnois and contributors.
+ * Copyright (c) Bertrand Lebonnois.
  */
 
 /* The streaming functions timed by bench.c, which says why they are apart. `total` bytes are

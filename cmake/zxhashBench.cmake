@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # zxhash - Fast non-cryptographic checksum
 #
-# Copyright (c) Bertrand Lebonnois and contributors.
+# Copyright (c) Bertrand Lebonnois.
 #
 # Benchmark against memcpy, rapidhash, lanehash and xxHash, none of which is in this
 # repository. rapidhash and lanehash are downloaded from their official repositories, at the

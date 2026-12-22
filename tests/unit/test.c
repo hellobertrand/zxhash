@@ -2,7 +2,7 @@
 /*
  * zxhash - Fast non-cryptographic checksum
  *
- * Copyright (c) Bertrand Lebonnois and contributors.
+ * Copyright (c) Bertrand Lebonnois.
  */
 
 /* Backend against an independent reference, known answers, corruption patterns.

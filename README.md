@@ -74,13 +74,25 @@ Copy the header, or use CMake (`find_package(zxhash)`, `zxhash::zxhash`) or `pkg
 - `make test` compares every backend with a separate reference implementation, then checks bit
   flips, bit pairs, bursts, swaps, truncation, planted constants, constant data, 32-bit
   collision counts and avalanche, and runs under ASan and UBSan.
-- SMHasher3 (45f870d), `--test=All` without the speed tests: 188 of 188 for `zxh64`, for
-  `zxh32`, and for a variant that pads short keys so that every test goes through the main
-  loop. `zxh128` passes the same tests, whole, reduced to its high half, and padded. `--extra`
-  has not been run.
-- Run so far on Apple M3, Neoverse V2, Zen 5 (AVX-512 included) and Zen 3; the additions for
-  `zxh128` on Apple M3 only.
-- Neither compiled nor run so far: MSVC, 32-bit ARM, big-endian. The CI covers them.
+- `make fuzz` checks that SIMD, scalar and streaming results agree on random data and cuts.
+- Run on Apple M3, Neoverse V2, Zen 5 (AVX-512 included) and Zen 3, and by the CI on Linux, macOS
+  and Windows (MSVC), 32-bit x86 and Arm, big-endian machines under QEMU, and WebAssembly.
+
+[SMHasher3](https://gitlab.com/fwojcik/smhasher3) (45f870d), every test of `--test=All` but speed,
+on Apple M3:
+
+| Hash | Passed |
+|---|---:|
+| `zxh64` | 188 / 188 |
+| `zxh32` | 188 / 188 |
+| `zxh128` | 188 / 188 |
+| `zxh128`, high half alone | 188 / 188 |
+| `zxh64`, short keys padded | 188 / 188 |
+| `zxh128`, short keys padded | 188 / 188 |
+
+Most of these tests use short keys, which skip the main loop; the padded variants send them
+through it. `--extra` has not been run. To reproduce, in about half an hour:
+`tests/smhasher3/run.sh`.
 
 ## Limits
 
@@ -90,7 +102,7 @@ exposed to untrusted keys.
 
 ## License & Credits
 
-Copyright (c) Bertrand Lebonnois and contributors, [BSD 3-Clause](LICENSE).
+Copyright (c) Bertrand Lebonnois, [BSD 3-Clause](LICENSE).
 
 Built on ideas from [lanehash](https://github.com/ccipherx/lanehash) (parallel 32x32->64 lanes,
 overlapping last read) and [rapidhash](https://github.com/Nicoshev/rapidhash) (64x64->128

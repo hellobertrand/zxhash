@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # zxhash - Fast non-cryptographic checksum
 #
-# Copyright (c) Bertrand Lebonnois and contributors.
+# Copyright (c) Bertrand Lebonnois.
 
 prefix=@ZXH_PKGCONFIG_PREFIX@
 includedir=@ZXH_PKGCONFIG_INCLUDEDIR@

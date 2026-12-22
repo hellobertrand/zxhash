@@ -2,7 +2,7 @@
 /*
  * zxhash - Fast non-cryptographic checksum
  *
- * Copyright (c) Bertrand Lebonnois and contributors.
+ * Copyright (c) Bertrand Lebonnois.
  */
 
 /* libFuzzer target: the SIMD backend, the scalar one and the streaming functions must agree on

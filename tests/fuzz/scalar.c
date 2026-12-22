@@ -2,7 +2,7 @@
 /*
  * zxhash - Fast non-cryptographic checksum
  *
- * Copyright (c) Bertrand Lebonnois and contributors.
+ * Copyright (c) Bertrand Lebonnois.
  */
 
 /* The scalar backend, for fuzz_zxhash.c to compare with: one file holds one backend. */

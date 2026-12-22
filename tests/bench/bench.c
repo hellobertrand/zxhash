@@ -2,7 +2,7 @@
 /*
  * zxhash - Fast non-cryptographic checksum
  *
- * Copyright (c) Bertrand Lebonnois and contributors.
+ * Copyright (c) Bertrand Lebonnois.
  */
 
 /* zxhash against rapidhash, lanehash, XXH3-64, XXH3-128, XXH64 and memcpy. Median GB/s of the runs.
