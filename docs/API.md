@@ -20,7 +20,7 @@ zxh128_t hh = zxh128(data, size, seed);   /* hh.lo, hh.hi */
 - `p` needs no alignment, and may be `NULL` when `len` is 0. Nothing is read outside `len` bytes.
 - Any `seed` is valid; use 0 if you need none.
 - The functions are `static inline` and thread-safe.
-- `zxh64` and `zxh32` are frozen: see [Stability](SPECIFICATION.md#stability).
+- The results are frozen, for the three sizes: see [Stability](SPECIFICATION.md#stability).
 - To store a result, write it in a fixed byte order: the returned integers are the same on
   every machine, their bytes in memory are not.
 

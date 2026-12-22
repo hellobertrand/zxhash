@@ -67,9 +67,9 @@ make lint      # ASCII-only sources, integer suffixes
 
 ## The results are frozen
 
-`zxh64` and `zxh32` return the same values in every version. A change that alters any
+`zxh64`, `zxh32` and `zxh128` return the same values in every version. A change that alters any
 result, on any backend, cannot be merged: it needs another function name. Never update `KAT`
-in `tests/unit/test.c` to make a test pass. See
+or `KAT128` in `tests/unit/test.c` to make a test pass. See
 [SPECIFICATION.md](../docs/SPECIFICATION.md#stability).
 
 A speed change needs measurements before and after, with `make bench` on an idle machine, on

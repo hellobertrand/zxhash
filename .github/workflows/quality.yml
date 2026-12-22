@@ -91,6 +91,7 @@ jobs:
         run: |
           # Published in docs/SPECIFICATION.md: these values never change.
           grep -q '#define KAT 0x07EE267E9E95BBE5ULL' tests/unit/test.c
+          grep -q '#define KAT128 0xE9AA2758AA051A7FULL' tests/unit/test.c
 
       - name: Unicode Linting
         shell: bash
