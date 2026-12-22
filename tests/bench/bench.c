@@ -68,9 +68,16 @@ static int cmp(const void* a, const void* b) {
     return (x > y) - (x < y);
 }
 
-/* pieces of `size` bytes taken in turn from a working set of `set` bytes */
-static void row(const char* where, const uint8_t* buf, size_t set, size_t size) {
-    static const fn f[NF] = {f_memcpy, f_rapid, f_lane, f_xxh3, f_xxh64, f_zxh, f_xxh128, f_zxh128};
+/* One table: the speed on chunks of `size` bytes taken in turn from a working set of `set`. */
+static void title(const char* where) {
+    printf("\n%s\n%8s | %8s  %9s  %8s  %8s  %8s | %7s | %8s  %8s | %7s\n", where, "chunk", "zxhash",
+           "rapidhash", "lanehash", "XXH3-64", "XXH64", "vs best", "zxh128", "XXH3-128", "memcpy");
+}
+
+static void row(const uint8_t* buf, size_t set, size_t size) {
+    /* the 64-bit hashes first, zxh64 before the others */
+    static const fn f[NF] = {f_zxh, f_rapid, f_lane, f_xxh3, f_xxh64, f_zxh128, f_xxh128, f_memcpy};
+    double m[NF], best = 0;
     static double g[NF][RUNS];
     static volatile uint64_t sink;
     const size_t n = set / size, total = set > (32U << 20) ? set : (32U << 20);
@@ -87,15 +94,20 @@ static void row(const char* where, const uint8_t* buf, size_t set, size_t size) 
             g[t][r] = (double)done / (now() - t0) / 1e9;
             sink ^= h;
         }
-    printf("%-5s %8zu", where, size);
     for (t = 0; t < NF; t++) {
         qsort(g[t], RUNS, sizeof(double), cmp);
-        printf(" %9.1f", g[t][RUNS / 2]);
+        m[t] = g[t][RUNS / 2];
+        if (t > 0 && t < 5 && m[t] > best) best = m[t];
     }
-    printf("  ");
-    for (t = 1; t < 5; t++) printf(" %6.2fx", g[5][RUNS / 2] / g[t][RUNS / 2]);
-    printf(" %7.2fx", g[7][RUNS / 2] / g[6][RUNS / 2]);
-    printf("\n");
+    if (size < 1024)
+        printf("%6zu B |", size);
+    else if (size < (1U << 20))
+        printf("%4zu KiB |", size >> 10);
+    else
+        printf("%4zu MiB |", size >> 20);
+    for (t = 0; t < 5; t++)
+        printf(" %*.1f%c", t == 1 ? 9 : 8, m[t], m[t] >= best && m[t] >= m[0] ? '*' : ' ');
+    printf("| %+5.0f %% | %8.1f  %8.1f | %7.1f\n", 100 * (m[0] / best - 1), m[5], m[6], m[7]);
 }
 
 int main(void) {
@@ -106,16 +118,17 @@ int main(void) {
     if (!buf || !sinkbuf) return 1;
     memset(sinkbuf, 1, 2U << 20);
     for (i = 0; i < dram; i++) buf[i] = (uint8_t)((i * 2654435761U) >> 13);
-    printf(
-        "backend %s, rapidhash %s, lanehash %s, xxHash %d.%d.%d with XXH_VECTOR %d; median GB/s, "
-        "then zxhash / each other hash, zxh128 / XXH3-128\n",
-        zxh_backend(), BENCH_RAPIDHASH_REV, BENCH_LANEHASH_REV, XXH_VERSION_MAJOR,
-        XXH_VERSION_MINOR, XXH_VERSION_RELEASE, (int)XXH_VECTOR);
-    printf("%-5s %8s %9s %9s %9s %9s %9s %9s %9s %9s   %7s %7s %7s %7s %8s\n", "set", "size",
-           "memcpy", "rapidhash", "lanehash", "XXH3-64", "XXH64", "zxhash", "XXH3-128", "zxh128",
-           "/rapid", "/lane", "/XXH3", "/XXH64", "128/128");
-    for (s = 64; s <= 32768; s *= 2) row("L1", buf, 32768, s);
-    for (s = 4096; s <= (2U << 20); s *= 2) row("L2", buf, 2U << 20, s);
-    for (s = 4096; s <= (2U << 20); s *= 8) row("DRAM", buf, dram, s);
+    printf("zxhash benchmark, backend %s\n", zxh_backend());
+    printf("against rapidhash %s, lanehash %s, xxHash %d.%d.%d (XXH_VECTOR %d)\n\n",
+           BENCH_RAPIDHASH_REV, BENCH_LANEHASH_REV, XXH_VERSION_MAJOR, XXH_VERSION_MINOR,
+           XXH_VERSION_RELEASE, (int)XXH_VECTOR);
+    printf("GB/s, higher is better. * = fastest 64-bit hash of the line.\n");
+    printf("vs best = zxhash against the fastest of the other 64-bit hashes.\n");
+    title("Data in L1 cache (32 KiB in total)");
+    for (s = 64; s <= 32768; s *= 2) row(buf, 32768, s);
+    title("Data in L2 cache (2 MiB in total)");
+    for (s = 4096; s <= (2U << 20); s *= 2) row(buf, 2U << 20, s);
+    title("Data in memory (512 MiB in total)");
+    for (s = 4096; s <= (2U << 20); s *= 8) row(buf, dram, s);
     return 0;
 }
