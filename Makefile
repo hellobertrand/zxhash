@@ -51,7 +51,7 @@ test-wasm:
 	@cd $(BUILD)-wasm && ctest --output-on-failure -L quick -j$(JOBS)
 
 # ── Benchmark ────────────────────────────────────────────────
-# Run it alone on an idle machine. Paths of the other hashes: cmake/zxhashBench.cmake.
+# Run it alone on an idle machine. Needs xxhash.h; downloads the others, see cmake/zxhashBench.cmake.
 bench:
 	@$(CMAKE) -S . -B $(BUILD) -DCMAKE_BUILD_TYPE=Release -DZXH_BUILD_BENCH=ON $(CMAKE_EXTRA)
 	@$(CMAKE) --build $(BUILD) -j$(JOBS) --target zxhash_bench

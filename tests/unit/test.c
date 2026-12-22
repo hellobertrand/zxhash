@@ -115,7 +115,7 @@ static zxh128_t r_short(const uint8_t* p, size_t n, uint64_t seed) {
         }
     return r_end(s0, s1, n, seed);
 }
-static void r_block(uint64_t a[48], const uint8_t* p) {
+static void r_step(uint64_t a[48], const uint8_t* p) {
     const uint64_t m = 0xFFFFFFFFU;
     uint64_t x[6][8];
     int row, k;
@@ -134,8 +134,8 @@ static zxh128_t ref128(const uint8_t* p, size_t n, uint64_t seed) {
     size_t i, q;
     if (n <= 384) return r_short(p, n, seed);
     for (i = 0; i < 48; i++) a[i] = K[i] + seed;
-    for (i = 0; i < (n - 1) / 384; i++) r_block(a, p + 384 * i);
-    r_block(a, p + n - 384);
+    for (i = 0; i < (n - 1) / 384; i++) r_step(a, p + 384 * i);
+    r_step(a, p + n - 384);
     for (i = 0; i < 16; i++) { /* lanes 0 to 7 come from the Y rows and the odd lanes */
         const size_t c = i % 8, e = c - c % 2 + (i < 8), sh = 32 * (c % 2);
         j[i] = 0;
@@ -320,7 +320,7 @@ static int cmp32(const void* x, const void* y) {
     const uint32_t a = *(const uint32_t*)x, b = *(const uint32_t*)y;
     return (a > b) - (a < b);
 }
-/* Two flips a multiple of the block size apart, deep inside constant data: finds a state
+/* Two flips a multiple of the stride apart, deep inside constant data: finds a state
  * that decays on runs of zeros. */
 static void t_long_runs(void) {
     static const uint8_t v[] = {0, 0xFF, 0x20, 0x80};
