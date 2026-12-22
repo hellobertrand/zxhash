@@ -1,0 +1,93 @@
+# ZXH Specification
+
+All words are 64-bit and little-endian; arithmetic is modulo 2^64. `^` is XOR.
+
+## Constants
+
+- `K[0..51]`: the first 52 outputs of splitmix64 from state 0, listed as `zxh_k` in
+  [`zxh.h`](../src/lib/zxh.h).
+- `G = 0x9E3779B97F4A7C15`, that is 2^64 / golden ratio.
+
+## Building blocks
+
+```text
+mul(a, b)      = (lo, hi), the halves of the 128-bit product a * b
+fold(a, b)     = lo ^ hi of mul(a, b)
+absorb(a, b)   : (lo, hi) = mul(a, b);  s0 ^= lo ^ a;  s1 += hi ^ b
+end(i)         = fold((s0 + len * G) ^ K[i], s1 ^ (K[i + 1] + seed))
+piece(i, u, v) : absorb(u ^ (K[2i] + seed), v ^ (K[2i + 1] + seed))
+```
+
+`s0` and `s1` start at 0. The results are:
+
+```text
+zxh64  = end(50)
+zxh32  = low 32 bits of zxh64 ^ (zxh64 >> 32)
+zxh128 = lo: end(50), hi: end(48)
+```
+
+## len <= 384
+
+| len | Pieces |
+|---|---|
+| 0 | `piece(0, 0, 0)` |
+| 1 to 3 | `piece(0, p[0] + 256 * p[len / 2] + 65536 * p[len - 1], 0)` |
+| 4 to 7 | `piece(0, first 4 bytes, last 4 bytes)`, zero-extended |
+| 8 to 16 | `piece(0, first 8 bytes, last 8 bytes)` |
+| 17 to 128 | With `m = ceil(len / 32)`: pieces 0, 2, .. 2(m - 1), piece `2q` at offset `16q`; pieces 3, 5, .. 2m - 1, piece `2q + 1` at `len - 16(q + 1)`; piece 23 at `len - 16` |
+| 129 to 384 | Pieces 0, 1, 2.. at offset `16i` while `16i + 16 < len`; piece 23 at `len - 16` |
+
+A piece at an offset takes the two words found there. The order of the pieces does not matter.
+
+## len > 384
+
+The state is 48 lanes, `a[i] = K[i] + seed`. Every 384-byte block before the last one, then the
+last 384 bytes of the input, which may overlap the previous block, go through `step`:
+
+```text
+x[i] = a[i] ^ word i of the block            for i = 0..47
+X(q) = x[16q .. 16q + 7],  Y(q) = x[16q + 8 .. 16q + 15],  n = (q + 1) mod 3
+
+for q = 0..2, k = 0, 2, 4, 6:                lo32, hi32: halves of a lane
+  a[16q + k]     = Y(n)[k]     + lo32(X(q)[k + 1]) * lo32(Y(q)[k + 1])
+  a[16q + k + 1] = Y(n)[k + 1] + hi32(X(q)[k + 1]) * hi32(Y(q)[k + 1])
+  a[16q + k + 8] = X(n)[k]     + lo32(X(q)[k])     * lo32(Y(q)[k])
+  a[16q + k + 9] = X(n)[k + 1] + hi32(X(q)[k])     * hi32(Y(q)[k])
+```
+
+The 48 lanes then become 16. With `X(q)`, `Y(q)` now taken from `a`, sums over `q = 0..2`:
+
+```text
+for k = 0, 2, 4, 6:
+  j[k]     = sum of Y(q)[k]     + lo32(X(q)[k + 1]) * lo32(Y(n)[k + 1])
+  j[k + 1] = sum of Y(q)[k + 1] + hi32(X(q)[k + 1]) * hi32(Y(n)[k + 1])
+  j[k + 8] = sum of X(q)[k]     + lo32(X(q)[k])     * lo32(Y(n)[k])
+  j[k + 9] = sum of X(q)[k + 1] + hi32(X(q)[k])     * hi32(Y(n)[k])
+
+for i = 0, 2, .. 14:  absorb(j[i] ^ K[i + 1], j[i + 1] ^ K[i])
+```
+
+[`tests/unit/test.c`](../tests/unit/test.c) holds a plain, unoptimised implementation
+(`ref128`), against which every backend is compared.
+
+## Stability
+
+`zxh64` and `zxh32` are frozen as of 2026-12-22: they return the same values in every later
+version, whatever changes in speed or API. `make test` enforces it with the check value
+`0x07EE267E9E95BBE5`, which chains `zxh64` over lengths 0 to 1100. Another function would get
+another name.
+
+**The high half of `zxh128` is not frozen yet**: do not store it.
+
+## Reference values
+
+Input byte `i` is `i mod 256`, seed 0. The low half of `zxh128` is `zxh64`.
+
+| len | zxh64 | zxh32 | zxh128, high half |
+|---:|---|---|---|
+| 0 | `0xDB58C89DA514B48D` | `0x7E4C7C10` | `0x8D2C5EC385471948` |
+| 3 | `0x8AEC2D1CD868E86A` | `0x5284C576` | `0x5D1E4C45CDAF0CC9` |
+| 16 | `0x8EB2C37FDE5FDA93` | `0x50ED19EC` | `0x79D0AAE8F4D444DB` |
+| 384 | `0x34D74BC970C14CA5` | `0x4416076C` | `0x354215DC6B2E5BF9` |
+| 385 | `0x34C596F27FD4E3D3` | `0x4B117521` | `0xEFDC3994F34492BE` |
+| 4096 | `0x437ED128A55760B2` | `0xE629B19A` | `0x86190A3B90172965` |
