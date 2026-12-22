@@ -1,63 +1,97 @@
-# make test   : every backend this machine can run, against the reference in tests/unit/test.c
-# make bench  : zxh, rapidhash, lanehash, XXH3-64, XXH3-128, XXH64 and memcpy, native build
-# RAPIDHASH_DIR must hold rapidhash.h (default: the copy vendored by ../zxc), LANEHASH_DIR lanehash.c.
-# XXHASH_DIR must hold xxhash.h, unless the system has it (Debian: libxxhash-dev).
-CC ?= cc
-CXX ?= c++
-CFLAGS ?= -O3 -std=c99 -Wall -Wextra -pedantic
-RAPIDHASH_DIR ?= ../zxc/src/lib/vendors
-LANEHASH_DIR ?= ../lanehash/lanehash-c
-XXHASH_DIR ?= $(patsubst %/xxhash.h,%,$(firstword $(wildcard /opt/homebrew/include/xxhash.h)))
-OUT ?= build
-HDR = src/lib/zxh.h
-TEST = tests/unit/test.c
-BENCH = tests/bench/bench.c
+# SPDX-License-Identifier: BSD-3-Clause
+# ZXH - Fast non-cryptographic checksum
+#
+# Copyright (c) Bertrand Lebonnois and contributors.
 
-ARCH := $(shell uname -m)
-VARIANTS = native scalar noint128 sanitize
-FLAGS_native =
-FLAGS_scalar = -DZXH_SCALAR
-FLAGS_noint128 = -DZXH_SCALAR -DZXH_NO_INT128
-FLAGS_sanitize = -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all
-FLAGS_sse2 = $(X86)
-FLAGS_avx2 = $(X86) -mavx2
-FLAGS_avx512 = $(X86) -mavx512f
-ifneq (,$(filter x86_64 amd64,$(ARCH)))
-VARIANTS += avx2
-MARCH = -march=native
-ifneq (,$(shell grep -m1 -o avx512f /proc/cpuinfo 2>/dev/null))
-VARIANTS += avx512
-endif
-endif
+# Top-level convenience Makefile (wraps CMake)
+#
+# Usage:
+#   make              Configure and build the tests (Release)
+#   make test         Build and run every test (parallel)
+#   make test-rosetta SSE2 and AVX2 backends on Apple silicon (results, not speed)
+#   make test-wasm    WebAssembly SIMD128 backend (Emscripten and Node.js)
+#   make bench        Speed against memcpy, rapidhash, lanehash and xxHash
+#   make format       Format source code with clang-format
+#   make format-check Check formatting (CI mode)
+#   make lint         Scan sources for non-ASCII characters and integer suffixes (CI mirror)
+#   make doc          Generate Doxygen documentation
+#   make clean        Remove build directories
+#
+# Override build directory:  make BUILD=mybuild
+# Pass extra CMake flags:   make CMAKE_EXTRA="-DZXH_NATIVE_ARCH=OFF"
 
-all: test
+BUILD       ?= build
+CMAKE       ?= cmake
+CMAKE_EXTRA ?=
+JOBS        ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
-$(OUT)/test_%: $(TEST) $(HDR)
-	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) $(FLAGS_$*) -Isrc/lib $(TEST) -o $@
+.PHONY: all test test-rosetta test-wasm bench format format-check lint doc clean
 
-# the full corruption tests run once; the other backends only have to match the reference
-test: $(VARIANTS:%=$(OUT)/test_%)
-	$(OUT)/test_native
-	for v in $(filter-out native,$(VARIANTS)); do $(OUT)/test_$$v quick || exit 1; done
+# ── Build ────────────────────────────────────────────────────
+all:
+	@$(CMAKE) -S . -B $(BUILD) -DCMAKE_BUILD_TYPE=Release $(CMAKE_EXTRA)
+	@$(CMAKE) --build $(BUILD) -j$(JOBS)
 
-# macOS on Apple silicon: x86 backends through Rosetta (results only, not speed)
+# ── Test ─────────────────────────────────────────────────────
+test:
+	@$(CMAKE) -S . -B $(BUILD) -DCMAKE_BUILD_TYPE=Release -DZXH_BUILD_TESTS=ON $(CMAKE_EXTRA)
+	@$(CMAKE) --build $(BUILD) -j$(JOBS)
+	@cd $(BUILD) && ctest --output-on-failure -j$(JOBS)
+
+# Rosetta runs AVX2 but only advertises it when asked to.
 test-rosetta:
-	$(MAKE) X86="-arch x86_64" $(OUT)/test_sse2 $(OUT)/test_avx2
-	$(OUT)/test_sse2 quick
-	$(OUT)/test_avx2 quick
+	@$(CMAKE) -S . -B $(BUILD)-rosetta -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+	    $(CMAKE_EXTRA)
+	@$(CMAKE) --build $(BUILD)-rosetta -j$(JOBS)
+	@cd $(BUILD)-rosetta && ROSETTA_ADVERTISE_AVX=1 ctest --output-on-failure -L quick -j$(JOBS)
 
-test-wasm: $(TEST) $(HDR)
-	@mkdir -p $(OUT)
-	emcc $(CFLAGS) -msimd128 -sALLOW_MEMORY_GROWTH -Isrc/lib $(TEST) -o $(OUT)/test_wasm.js
-	node $(OUT)/test_wasm.js quick
+test-wasm:
+	@emcmake $(CMAKE) -S . -B $(BUILD)-wasm -DCMAKE_BUILD_TYPE=Release $(CMAKE_EXTRA)
+	@$(CMAKE) --build $(BUILD)-wasm -j$(JOBS)
+	@cd $(BUILD)-wasm && ctest --output-on-failure -L quick -j$(JOBS)
 
-$(OUT)/bench: $(BENCH) $(HDR)
-	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) $(MARCH) -Isrc/lib -I$(LANEHASH_DIR) -I$(RAPIDHASH_DIR) $(XXHASH_DIR:%=-isystem %) $(BENCH) $(LANEHASH_DIR)/lanehash.c -o $@
-bench: $(OUT)/bench
-	$(OUT)/bench
+# ── Benchmark ────────────────────────────────────────────────
+# Run it alone on an idle machine. Paths of the other hashes: cmake/zxhBench.cmake.
+bench:
+	@$(CMAKE) -S . -B $(BUILD) -DCMAKE_BUILD_TYPE=Release -DZXH_BUILD_BENCH=ON $(CMAKE_EXTRA)
+	@$(CMAKE) --build $(BUILD) -j$(JOBS) --target zxh_bench
+	@./$(BUILD)/zxh_bench
 
+# ── Formatting ───────────────────────────────────────────────
+format:
+	@$(CMAKE) -S . -B $(BUILD) -DCMAKE_BUILD_TYPE=Release $(CMAKE_EXTRA)
+	@$(CMAKE) --build $(BUILD) --target format
+
+format-check:
+	@$(CMAKE) -S . -B $(BUILD) -DCMAKE_BUILD_TYPE=Release $(CMAKE_EXTRA)
+	@$(CMAKE) --build $(BUILD) --target format-check
+
+# ── Lint (mirrors .github/workflows/quality.yml) ─────────────
+# U or ULL only: unsigned long (UL/LU) is 32 bits on Windows; LLU is ULL
+# reordered. A number after % or . is a printf conversion (%02u, %6llu).
+SUFFIX_RE := (^|[^%.0-9A-Za-z_])(0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)(u|[uU][lL]|[lL]{1,2}[uU]|u[lL]{2}|U(l[lL]|Ll))([^0-9A-Za-z_]|$$)
+lint:
+	@echo "Scanning for non-ASCII characters in .c and .h files..."
+	@files=$$(find . -type f \( -name '*.c' -o -name '*.h' \) \
+	    -not -path './$(BUILD)/*' -not -path './.git/*' -not -path './build*/*' 2>/dev/null); \
+	if [ -z "$$files" ]; then echo "No source files found."; exit 0; fi; \
+	LC_ALL=C perl -ne \
+	  'if (/[^[:ascii:]]/) { print "$$ARGV:$$.:$$_"; $$bad=1 } \
+	   END { exit($$bad ? 1 : 0) }' \
+	  $$files \
+	&& echo "OK: No non-ASCII characters found." \
+	|| { echo "ERROR: Non-ASCII characters found in source files."; exit 1; }
+	@echo "Scanning for unsigned suffixes other than U and ULL..."
+	@rc=0; git --no-pager grep -nE --untracked '$(SUFFIX_RE)' -- '*.c' '*.cc' '*.h' || rc=$$?; \
+	if [ $$rc -eq 0 ]; then echo "ERROR: unsigned suffix other than U or ULL found."; exit 1; fi; \
+	if [ $$rc -ne 1 ]; then echo "ERROR: git grep failed (exit $$rc)."; exit 1; fi; \
+	echo "OK: All unsigned suffixes are U or ULL."
+
+# ── Documentation ────────────────────────────────────────────
+doc:
+	@$(CMAKE) -S . -B $(BUILD) -DCMAKE_BUILD_TYPE=Release $(CMAKE_EXTRA)
+	@$(CMAKE) --build $(BUILD) --target doc
+
+# ── Clean ────────────────────────────────────────────────────
 clean:
-	rm -rf $(OUT)
-.PHONY: all test test-rosetta test-wasm bench clean
+	@rm -rf $(BUILD) $(BUILD)-rosetta $(BUILD)-wasm
