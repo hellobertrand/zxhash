@@ -1,0 +1,50 @@
+# API
+
+Everything is in `zxh.h`: C99 or C++11, no allocation, no global state, nothing to link.
+
+```c
+#include <zxh.h>
+
+uint64_t h  = zxh64(data, size, seed);
+uint32_t h4 = zxh32(data, size, seed);
+zxh128_t hh = zxh128(data, size, seed);   /* hh.lo, hh.hi */
+```
+
+| Function | Result |
+|---|---|
+| `uint64_t zxh64(const void* p, size_t len, uint64_t seed)` | 64-bit checksum |
+| `uint32_t zxh32(const void* p, size_t len, uint64_t seed)` | `h ^ (h >> 32)` of `zxh64`, truncated to 32 bits |
+| `zxh128_t zxh128(const void* p, size_t len, uint64_t seed)` | `lo` is `zxh64`, `hi` a second reduction of the same state |
+| `const char* zxh_backend(void)` | `"avx512"`, `"avx2"`, `"sse2"`, `"neon"`, `"wasm-simd128"` or `"scalar"` |
+
+- `p` needs no alignment, and may be `NULL` when `len` is 0. Nothing is read outside `len` bytes.
+- Any `seed` is valid; use 0 if you need none.
+- The functions are `static inline` and thread-safe.
+- `zxh64` and `zxh32` are frozen: see [Stability](SPECIFICATION.md#stability).
+- To store a result, write it in a fixed byte order: the returned integers are the same on
+  every machine, their bytes in memory are not.
+
+## Compile-time options
+
+Define them before including the header, the same way in every file of a program. None changes
+a result.
+
+| Macro | Effect |
+|---|---|
+| `ZXH_SCALAR` | No SIMD. For code that may not touch vector registers, such as a kernel; much slower on long inputs |
+| `ZXH_NO_INT128` | Do not use `unsigned __int128` |
+| `ZXH_PREFETCH` | Software prefetch distance in bytes, 0 for none. Default: 3072 with AVX-512, 6144 with SVE, 0 elsewhere |
+
+The backend follows the compiler flags: `-mavx2`, `-mavx512f`, `-march=native`, `/arch:AVX2`.
+Without any, x86-64 gets SSE2 and AArch64 gets NEON. There is no choice at run time: to ship one
+binary for several CPUs, compile the file that calls ZXH once per CPU level and dispatch above it.
+
+`ZXH_VERSION_MAJOR`, `ZXH_VERSION_MINOR`, `ZXH_VERSION_PATCH` and `ZXH_VERSION_NUMBER`
+(for example 100 for 0.1.0) give the version.
+
+## What it is not for
+
+Collisions are easy to build on purpose, for every output size, `zxh128` included: with a known
+seed, any first block can be replaced as long as the second one is adjusted. Do not use ZXH to
+identify data an attacker may choose, to authenticate anything, or in a hash table exposed to
+untrusted keys.
