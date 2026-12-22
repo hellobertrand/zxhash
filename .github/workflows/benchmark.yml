@@ -1,0 +1,66 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, 'release/**' ]
+    paths:
+      - 'src/**'
+      - 'tests/bench/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  bench:
+    name: Benchmark (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-24.04, ubuntu-24.04-arm, macos-26 ]
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout rapidhash
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Nicoshev/rapidhash
+          ref: 1ae7842f59f25929a338e5a76e3fa350673e48e1 # master, 2026-08-19
+          path: deps/rapidhash
+
+      # The C version has no NEON backend: on arm64 it runs its scalar code.
+      - name: Checkout lanehash
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ccipherx/lanehash
+          ref: d5a8fa7f0c733adf0fc45afd89a26ecbd02597c5 # v0.5.1
+          path: deps/lanehash
+
+      - name: Install xxHash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y libxxhash-dev
+          else
+            brew install xxhash
+          fi
+
+      # Shared runners are noisy: these figures show trends, not records.
+      - name: Run
+        run: |
+          make bench CMAKE_EXTRA="-DZXH_RAPIDHASH_DIR=$PWD/deps/rapidhash -DZXH_LANEHASH_DIR=$PWD/deps/lanehash/lanehash-c" \
+            | tee benchmark.txt
+          {
+            echo "### Benchmark (${{ matrix.os }})"
+            echo '```'
+            grep -A100 '^backend' benchmark.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
