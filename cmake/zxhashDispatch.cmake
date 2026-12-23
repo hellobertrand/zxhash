@@ -9,7 +9,10 @@
 add_library(zxhash_dispatch STATIC EXCLUDE_FROM_ALL src/lib/zxhash_dispatch.c)
 add_library(zxhash::dispatch ALIAS zxhash_dispatch)
 target_link_libraries(zxhash_dispatch PUBLIC zxhash)
-set_target_properties(zxhash_dispatch PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# Hidden: a shared library that links to this one must not export it. Two of them, holding two
+# versions of zxhash, could then call each other's and get other results.
+set_target_properties(zxhash_dispatch PROPERTIES
+    POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 zxh_apply_warnings(zxhash_dispatch)
 
 if(ZXH_TARGET_X86)
@@ -19,7 +22,8 @@ if(ZXH_TARGET_X86)
         add_library(zxhash_${isa} OBJECT EXCLUDE_FROM_ALL src/lib/zxhash_dispatch.c)
         target_link_libraries(zxhash_${isa} PRIVATE zxhash)
         target_compile_definitions(zxhash_${isa} PRIVATE ZXH_VARIANT=${isa})
-        set_target_properties(zxhash_${isa} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        set_target_properties(zxhash_${isa} PROPERTIES
+            POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
         zxh_apply_warnings(zxhash_${isa})
         target_sources(zxhash_dispatch PRIVATE $<TARGET_OBJECTS:zxhash_${isa}>)
     endforeach()

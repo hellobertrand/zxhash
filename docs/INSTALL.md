@@ -50,7 +50,7 @@ cc -O3 -DZXH_VARIANT=avx2 -mavx2 -c zxhash_dispatch.c -o avx2.o
 cc -O3 -DZXH_VARIANT=avx512 -mavx512f -c zxhash_dispatch.c -o avx512.o
 ```
 
-On other CPUs, compile it once with no option.
+Add `-fvisibility=hidden` for a shared library. On other CPUs, compile the file once with no option.
 
 ## Build options
 

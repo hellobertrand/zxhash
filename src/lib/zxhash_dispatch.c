@@ -10,6 +10,8 @@
  *   cc -O3 -DZXH_DISPATCH_X86 -c zxhash_dispatch.c -o dispatch.o
  *   cc -O3 -DZXH_VARIANT=avx2 -mavx2 -c zxhash_dispatch.c -o avx2.o
  *   cc -O3 -DZXH_VARIANT=avx512 -mavx512f -c zxhash_dispatch.c -o avx512.o
+ * In a shared library, add -fvisibility=hidden: two libraries that export these functions, from
+ * two versions of zxhash, could call each other's and get other results.
  * Without ZXH_DISPATCH_X86 the dispatcher needs no variant, and calls zxhash.h as compiled.
  *
  * A variant must hold nothing the rest of the program could call by accident: a function shared
@@ -27,6 +29,19 @@ ZXH_DECLARE(avx2)
 ZXH_DECLARE(avx512)
 
 #if defined(ZXH_VARIANT)
+
+/* Without its compiler flag a variant would work, but as slowly as the base. */
+#define ZXH_ID_avx2 2
+#define ZXH_ID_avx512 512
+#define ZXH_ID_(isa) ZXH_ID_##isa
+#define ZXH_ID(isa) ZXH_ID_(isa)
+#if ZXH_ID(ZXH_VARIANT) == 2 && !defined(__AVX2__)
+#error "ZXH_VARIANT=avx2 needs -mavx2, or /arch:AVX2"
+#elif ZXH_ID(ZXH_VARIANT) == 512 && !defined(__AVX512F__)
+#error "ZXH_VARIANT=avx512 needs -mavx512f, or /arch:AVX512"
+#elif ZXH_ID(ZXH_VARIANT) != 2 && ZXH_ID(ZXH_VARIANT) != 512
+#error "ZXH_VARIANT is avx2 or avx512"
+#endif
 
 #define ZXH_DEFINE_(isa)                                                                           \
     uint64_t zxh64_##isa(const void* p, size_t len, uint64_t seed) { return zxh64(p, len, seed); } \

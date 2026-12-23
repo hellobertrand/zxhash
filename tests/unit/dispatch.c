@@ -12,6 +12,14 @@
 
 #include "zxhash_dispatch.h"
 
+#if defined(ZXH_DISPATCH_X86)
+#if defined(__GNUC__) || defined(__clang__)
+#include <cpuid.h>
+#else
+#include <intrin.h>
+#endif
+#endif
+
 typedef struct {
     const char* name;
     uint64_t (*hash64)(const void* p, size_t len, uint64_t seed);
@@ -26,6 +34,44 @@ typedef struct {
     void zxh_update_##isa(zxh_state_t* st, const void* p, size_t len);
 DECLARE(avx2)
 DECLARE(avx512)
+#endif
+
+#if defined(ZXH_DISPATCH_X86)
+static void cpuid(unsigned leaf, unsigned r[4]) {
+#if defined(__GNUC__) || defined(__clang__)
+    __cpuid_count(leaf, 0, r[0], r[1], r[2], r[3]);
+#else
+    __cpuidex((int*)r, (int)leaf, 0);
+#endif
+}
+/* The backend to expect, read from the CPU itself and not as the dispatcher does. */
+static const char* expected_backend(void) {
+    unsigned r[4], wide, saved;
+    cpuid(0, r);
+    if (r[0] < 7) return "sse2";
+    cpuid(1, r);
+    if (!(r[2] >> 27 & 1)) return "sse2"; /* OSXSAVE */
+#if defined(__GNUC__) || defined(__clang__)
+    {
+        unsigned high;
+        __asm__ volatile("xgetbv" : "=a"(saved), "=d"(high) : "c"(0));
+        (void)high;
+    }
+#else
+    saved = (unsigned)_xgetbv(0);
+#endif
+    if ((saved & 6) != 6) return "sse2"; /* the system does not save the AVX registers */
+#if defined(__APPLE__)
+    saved |= 0xE0; /* macOS turns AVX-512 on at the first use */
+#endif
+    cpuid(7, r);
+    wide = 1U << 16; /* AVX512F */
+#if defined(_MSC_VER)
+    wide |= 1U << 17 | 1U << 28 | 1U << 30 | 1U << 31; /* what /arch:AVX512 may use */
+#endif
+    if ((r[1] & wide) == wide && (saved & 0xE0) == 0xE0) return "avx512";
+    return r[1] >> 5 & 1 ? "avx2" : "sse2";
+}
 #endif
 
 static uint8_t data[70000];
@@ -49,6 +95,12 @@ int main(void) {
     size_t n = 0, i, len, cut;
     for (i = 0; i < sizeof data; i++) data[i] = (uint8_t)((i * 2654435761U) >> 13);
     printf("compiled for %s, dispatched to %s\n", zxh_backend(), best);
+#if defined(ZXH_DISPATCH_X86)
+    if (!strcmp(zxh_backend(), "sse2") && strcmp(best, expected_backend())) {
+        printf("FAIL this CPU should get %s\n", expected_backend());
+        failures++;
+    }
+#endif
 
     v[n].name = "dispatch";
     v[n].hash64 = zxh64_dispatch;
