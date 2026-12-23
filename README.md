@@ -1,6 +1,9 @@
 # zxhash - Very Very Fast Checksum
 
 [![Build](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml/badge.svg)](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml)
+[![Fuzzing](https://github.com/hellobertrand/zxhash/actions/workflows/fuzzing.yml/badge.svg)](https://github.com/hellobertrand/zxhash/actions/workflows/fuzzing.yml)
+[![SMHasher3](https://img.shields.io/badge/SMHasher3-252%2F252-brightgreen)](#quality)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hellobertrand/zxhash/badge)](https://scorecard.dev/viewer/?uri=github.com/hellobertrand/zxhash)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
 zxhash is a very fast non-cryptographic checksum for bulk data. It detects accidental corruption,
@@ -58,9 +61,9 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Quality
 
-- **[SMHasher3](https://gitlab.com/fwojcik/smhasher3)**: 188 / 188 for `zxh64`, `zxh32`,
+- **[SMHasher3](https://gitlab.com/fwojcik/smhasher3)**: 252 / 252 for `zxh64`, `zxh32`,
   `zxh128`, its high half alone, and `zxh64` and `zxh128` with short keys padded to reach the main
-  loop. Speed tests excluded, `--extra` not run. Reproduce with `tests/smhasher3/run.sh`.
+  loop. All tests but speed, with `--extra`. Reproduce with `tests/smhasher3/run.sh`.
 
   | SMHasher3 name | Hash | Verification value |
   |:---|:---|:---|
