@@ -32,11 +32,6 @@
 #include <unistd.h>
 #endif
 
-/* The release of zxhash that gave its results their present form, written with every checksum.
- * Change it only when the results change: files summed before are then reported as such, and not
- * as corrupted. */
-#define RESULTS_VERSION "v0.1"
-
 #define MAX_HEX 32
 static uint8_t buffer[1 << 18];
 
@@ -201,8 +196,6 @@ typedef struct {
 static const status_t intact = {GREEN, "OK", "ok"};
 static const status_t corrupted = {RED, "FAILED", "corrupted"};
 static const status_t unreadable = {RED, "FAILED to read", "unreadable"};
-static const status_t not_checked = {YELLOW, "NOT CHECKED, summed by another version of zxhash",
-                                     "not_checked"};
 
 static void print_status(const char* name, const status_t* status) {
     if (json_out) {
@@ -291,20 +284,19 @@ static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1]) {
     return 1;
 }
 
-/* One line per file, in columns: function, version of the results, seed, checksum, name.
- *   ZXH64   v0.1  s0  db58c89da514b48d  name */
+/* One line per file, in columns: function, seed, checksum, name.
+ *   ZXH64   s0  db58c89da514b48d  name */
 static int print_sum(const char* name, algo_t algo) {
     char hex[MAX_HEX + 1];
     if (!sum_file(name, algo, hex)) return 0;
     if (json_out) { /* the seed is a string: many readers round numbers above 2^53 */
         fputs("{\"file\":", stdout);
         print_json_name(name);
-        printf(
-            ",\"function\":\"ZXH%d\",\"version\":\"%s\",\"seed\":\"%llu\",\"checksum\":\"%s\"}\n",
-            algo.bits, RESULTS_VERSION, (unsigned long long)algo.seed, hex);
+        printf(",\"function\":\"ZXH%d\",\"seed\":\"%llu\",\"checksum\":\"%s\"}\n", algo.bits,
+               (unsigned long long)algo.seed, hex);
         return 1;
     }
-    printf("%sZXH%-3d  %s  s%llu  %s  ", needs_escape(name) ? "\\" : "", algo.bits, RESULTS_VERSION,
+    printf("%sZXH%-3d  s%llu  %s  ", needs_escape(name) ? "\\" : "", algo.bits,
            (unsigned long long)algo.seed, hex);
     print_name(stdout, name);
     putchar('\n');
@@ -429,7 +421,6 @@ static int number(const char* s, int base, uint64_t* v, char** end) {
 
 typedef struct {
     algo_t algo;
-    int known;             /* 0 if the results are those of another version */
     char hex[MAX_HEX + 1]; /* lower case */
     char* name;
 } entry_t;
@@ -450,24 +441,19 @@ static char* column(char** p, int is_last_before_name) {
     return start;
 }
 
-/* Splits a line of print_sum, in place. The seed and the digits are not looked at when the
- * version is not ours: another one may write them differently. */
+/* Splits a line of print_sum, in place. */
 static int parse(char* line, size_t len, entry_t* e) {
     const int escaped = line[0] == '\\';
-    char *p = line + escaped, *function, *version, *seed, *hex, *end;
+    char *p = line + escaped, *function, *seed, *hex, *end;
     uint64_t v;
     if (strlen(line) != len) return 0;
-    if (!(function = column(&p, 0)) || !(version = column(&p, 0)) || !(seed = column(&p, 0)) ||
-        !(hex = column(&p, 1)) || !*p)
+    if (!(function = column(&p, 0)) || !(seed = column(&p, 0)) || !(hex = column(&p, 1)) || !*p)
         return 0;
     e->name = p;
     if (escaped && !unescape(e->name)) return 0;
     if (strncmp(function, "ZXH", 3) || !number(function + 3, 10, &v, &end) || *end) return 0;
     if (v != 32 && v != 64 && v != 128) return 0;
     e->algo.bits = (int)v;
-    if (version[0] != 'v' || !isdigit((unsigned char)version[1])) return 0;
-    e->known = !strcmp(version, RESULTS_VERSION);
-    if (!e->known) return 1;
     if (seed[0] != 's' || !number(seed + 1, 10, &e->algo.seed, &end) || *end) return 0;
     len = strlen(hex);
     if (len != (size_t)e->algo.bits / 4 || strspn(hex, "0123456789abcdefABCDEF") != len) return 0;
@@ -477,7 +463,7 @@ static int parse(char* line, size_t len, entry_t* e) {
 }
 
 typedef struct {
-    unsigned long ok, corrupted, unreadable, version, malformed;
+    unsigned long ok, corrupted, unreadable, malformed;
 } counts_t;
 
 static void check_line(char* line, size_t len, int list_is_stdin, int quiet, counts_t* n) {
@@ -485,9 +471,6 @@ static void check_line(char* line, size_t len, int list_is_stdin, int quiet, cou
     entry_t e;
     if (!parse(line, len, &e)) {
         n->malformed++;
-    } else if (!e.known) {
-        print_status(e.name, &not_checked);
-        n->version++;
     } else if (list_is_stdin && !strcmp(e.name, "-")) {
         complain("-", "cannot be both the list and a file to check");
         n->unreadable++;
@@ -512,7 +495,7 @@ static void warn_count(unsigned long n, const char* what) {
 static int check_list(const char* name, int quiet) {
     const int from_stdin = !strcmp(name, "-");
     FILE* const f = from_stdin ? stdin : open_file(name);
-    counts_t n = {0, 0, 0, 0, 0};
+    counts_t n = {0, 0, 0, 0};
     list_t list;
     char* line = NULL;
     size_t cap = 0, len;
@@ -529,15 +512,14 @@ static int check_list(const char* name, int quiet) {
     if (!from_stdin) fclose(f);
     if (error) complain(name, "read error");
     fflush(stdout);
-    if (!error && !(n.ok + n.corrupted + n.unreadable + n.version)) {
+    if (!error && !(n.ok + n.corrupted + n.unreadable)) {
         complain(name, "no zxhsum line found");
         return 0;
     }
     warn_count(n.corrupted, "corrupted file(s)");
     warn_count(n.unreadable, "file(s) could not be read");
-    warn_count(n.version, "file(s) summed by another version of zxhash, not checked");
     warn_count(n.malformed, "line(s) not understood");
-    return !error && !(n.corrupted + n.unreadable + n.version + n.malformed);
+    return !error && !(n.corrupted + n.unreadable + n.malformed);
 }
 
 static int bad_usage(const char* what, const char* arg) {

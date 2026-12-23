@@ -68,13 +68,13 @@ zxhsum *.iso > sums.txt     # zxh64; -H 32 or -H 128 for the others, -s for a se
 zxhsum -c sums.txt          # check them
 ```
 
-Each line holds the function, the version of the results, the seed, the checksum and the file:
+Each line holds the function, the seed, the checksum and the file:
 
 ```text
-ZXH64   v0.1  s0  db58c89da514b48d  file
+ZXH64   s0  db58c89da514b48d  file
 ```
 
-Files summed with other results than `v0.1` are reported as not checked, not as corrupted.
+Before version 1.0, results may change: make the lists again after an update that changes them.
 Every option is in the [man page](src/cli/zxhsum.1.md).
 
 ## Quality

@@ -30,16 +30,16 @@ file(WRITE "${DIR}/a b" "zxhash")
 string(REPEAT "0123456789abcdef" 40000 big)  # more than one read
 file(WRITE "${DIR}/big" "${big}")
 
-# When these change, the results of zxhash did: raise RESULTS_VERSION in zxhsum.c as well.
+# When these change, the results of zxhash did.
 # "empty" is the first line of the reference values in docs/SPECIFICATION.md.
-run(0 "^ZXH64   v0.1  s0  db58c89da514b48d  empty\n$" empty)
-run(0 "^ZXH32   v0.1  s0  7e4c7c10  empty\n$" -H 32 empty)
-run(0 "^ZXH128  v0.1  s0  8d2c5ec385471948db58c89da514b48d  empty\n$" --hash 128 empty)
-run(0 "^ZXH64   v0.1  s0  53238ae0788abced  big\n$" big)
+run(0 "^ZXH64   s0  db58c89da514b48d  empty\n$" empty)
+run(0 "^ZXH32   s0  7e4c7c10  empty\n$" -H 32 empty)
+run(0 "^ZXH128  s0  8d2c5ec385471948db58c89da514b48d  empty\n$" --hash 128 empty)
+run(0 "^ZXH64   s0  53238ae0788abced  big\n$" big)
 
 set(INPUT big)
-run(0 "^ZXH64   v0.1  s0  53238ae0788abced  -\n$")
-run(0 "^ZXH64   v0.1  s0  53238ae0788abced  -\n$" -)
+run(0 "^ZXH64   s0  53238ae0788abced  -\n$")
+run(0 "^ZXH64   s0  53238ae0788abced  -\n$" -)
 unset(INPUT)
 
 foreach(bits 32 64 128)
@@ -58,42 +58,38 @@ run(1 "^empty: OK\na b: FAILED\nbig: OK\n$" -c list)
 run(1 "^a b: FAILED\n$" -c --quiet list)
 file(REMOVE "${DIR}/a b")
 run(1 "a b: FAILED to read\nbig: OK\n$" -c list)
-run(1 "^ZXH64   v0.1  s0  [0-9a-f]+  empty\n$" missing empty)
+run(1 "^ZXH64   s0  [0-9a-f]+  empty\n$" missing empty)
 
-# Lists: Windows line ends, upper case, another version, damaged lines, nothing to check.
-file(CONFIGURE OUTPUT "${DIR}/list" CONTENT "ZXH64   v0.1  s0  DB58C89DA514B48D  empty\n\n"
+# Lists: Windows line ends, upper case, damaged lines, nothing to check.
+file(CONFIGURE OUTPUT "${DIR}/list" CONTENT "ZXH64   s0  DB58C89DA514B48D  empty\n\n"
     @ONLY NEWLINE_STYLE CRLF) # file(WRITE) would turn \r\n into \r\r\n on Windows
 run(0 "^empty: OK\n$" -c list)
-file(WRITE "${DIR}/list" "ZXH64   v0.2  s0  00  empty\n")
-run(1 "^empty: NOT CHECKED" -c list)
-foreach(line "ZXH64   v0.1  s0  db58c89da514b48  empty" "ZXH64   v0.1  s0  db58c89da514b48d empty" "db58  empty"
-             "ZXH64   v0.1  s0  db58c89da514b48d  " "ZXH48   v0.1  s0  db58c89da514  empty" "ZXH64   0.1  s0  db58c89da514b48d  empty"
-             "ZXH64   v0.1  s0  db58c89da514b48x  empty")
+foreach(line "ZXH64   s0  db58c89da514b48  empty" "ZXH64   s0  db58c89da514b48d empty" "db58  empty"
+             "ZXH64   s0  db58c89da514b48d  " "ZXH48   s0  db58c89da514  empty" "ZXH64   0  db58c89da514b48d  empty" "ZXH64   v0.1  s0  db58c89da514b48d  empty"
+             "ZXH64   s0  db58c89da514b48x  empty")
     file(WRITE "${DIR}/list" "${line}\n")
     run(1 "^$" -c list)
-    file(WRITE "${DIR}/list" "ZXH64   v0.1  s0  db58c89da514b48d  empty\n${line}")
+    file(WRITE "${DIR}/list" "ZXH64   s0  db58c89da514b48d  empty\n${line}")
     run(1 "^empty: OK\n$" -c list)
 endforeach()
 run(1 "^$" -c empty)
 
 if(NOT CMAKE_HOST_WIN32)
     file(WRITE "${DIR}/back\\slash" "x")
-    run(0 "^.ZXH64   v0.1  s0  [0-9a-f]+  back....slash\n$|^.ZXH64   v0.1  s0  [0-9a-f]+  back..slash\n$" "back\\slash")
+    run(0 "^.ZXH64   s0  [0-9a-f]+  back....slash\n$|^.ZXH64   s0  [0-9a-f]+  back..slash\n$" "back\\slash")
     file(WRITE "${DIR}/list" "${out}")
     run(0 "^.back..slash: OK\n$" -c list)
 endif()
 
 # A name with line breaks stays on one line: it cannot forge the result of another file.
 set(forged [[x\ngood: OK\r\ny]])
-foreach(version v0.1 v0.2)
-    file(WRITE "${DIR}/list" "\\ZXH64   ${version}  s0  db58c89da514b48d  ${forged}\n")
-    run(1 "^.x.ngood: OK.r.ny: [^\n]*\n$" -c list)
-endforeach()
+file(WRITE "${DIR}/list" "\\ZXH64   s0  db58c89da514b48d  ${forged}\n")
+run(1 "^.x.ngood: OK.r.ny: [^\n]*\n$" -c list)
 
 # Names are UTF-8 on every system. Lists may start with a byte order mark or be in UTF-16.
 set(name "é日😀")
 file(WRITE "${DIR}/${name}" "")
-run(0 "^ZXH64   v0.1  s0  db58c89da514b48d  ${name}\n$" "${name}")
+run(0 "^ZXH64   s0  db58c89da514b48d  ${name}\n$" "${name}")
 string(ASCII 239 187 191 mark)
 file(WRITE "${DIR}/list" "${mark}${out}")
 run(0 "^${name}: OK\n$" -c list)
@@ -123,18 +119,18 @@ endforeach()
 
 # Seeds: decimal or hexadecimal, up to 2^64 - 1; kept in the list, so that -c needs none.
 foreach(seed 42 0x2a 0X2A)
-    run(0 "^ZXH64   v0.1  s42  779bd45f6e290826  empty\n$" -s ${seed} empty)
+    run(0 "^ZXH64   s42  779bd45f6e290826  empty\n$" -s ${seed} empty)
 endforeach()
-run(0 "^ZXH64   v0.1  s0  db58c89da514b48d  empty\n$" -s0 empty)
-run(0 "^ZXH128  v0.1  s18446744073709551615  [0-9a-f]+  empty\n$" --seed=0xffffffffffffffff -H128 empty)
+run(0 "^ZXH64   s0  db58c89da514b48d  empty\n$" -s0 empty)
+run(0 "^ZXH128  s18446744073709551615  [0-9a-f]+  empty\n$" --seed=0xffffffffffffffff -H128 empty)
 file(WRITE "${DIR}/list" "${out}")
 run(0 "^empty: OK\n$" -c list)
-file(WRITE "${DIR}/list" "ZXH64   v0.1  s43  779bd45f6e290826  empty\nZXH64 v1.0 new 00  empty\nZXH64   v0.1  s  db58c89da514b48d  empty\n")
-run(1 "^empty: FAILED\nempty: NOT CHECKED[^\n]*\n$" -c list)
+file(WRITE "${DIR}/list" "ZXH64   s43  779bd45f6e290826  empty\nZXH64   s  db58c89da514b48d  empty\n")
+run(1 "^empty: FAILED\n$" -c list)
 
 # Options after files, grouped, with = or attached.
-run(0 "^ZXH32   v0.1  s0  7e4c7c10  empty\n$" empty --hash=32)
-file(WRITE "${DIR}/list" "ZXH64   v0.1  s0  db58c89da514b48d  empty\n")
+run(0 "^ZXH32   s0  7e4c7c10  empty\n$" empty --hash=32)
+file(WRITE "${DIR}/list" "ZXH64   s0  db58c89da514b48d  empty\n")
 run(0 "^$" list -cq)
 
 run(2 "^$" -H 65 empty)
@@ -152,29 +148,29 @@ run(2 "^$" -c -s 1 list)
 
 # Colors: none in a pipe unless asked for, and never in checksums, which -c reads back.
 string(ASCII 27 esc)
-file(WRITE "${DIR}/list" "ZXH64   v0.1  s0  db58c89da514b48d  empty\nZXH64   v0.1  s1  db58c89da514b48d  empty\nZXH64   v0.2  s0  00  empty\n")
+file(WRITE "${DIR}/list" "ZXH64   s0  db58c89da514b48d  empty\nZXH64   s1  db58c89da514b48d  empty\nZXH64   s0  db58c89da514b48d  gone\n")
 foreach(color "" --color=auto --color=never)
-    run(1 "^empty: OK\nempty: FAILED\nempty: NOT CHECKED[^\n${esc}]*\n$" -c ${color} list)
+    run(1 "^empty: OK\nempty: FAILED\ngone: FAILED to read\n$" -c ${color} list)
     if(err MATCHES "${esc}")
         message(SEND_ERROR "zxhsum -c ${color}: colors in stderr: ${err}")
     endif()
 endforeach()
-run(1 "^empty: ${esc}.1;32mOK${esc}.0m\nempty: ${esc}.1;31mFAILED${esc}.0m\nempty: ${esc}.1;33mNOT CHECKED[^\n${esc}]*${esc}.0m\n$"
+run(1 "^empty: ${esc}.1;32mOK${esc}.0m\nempty: ${esc}.1;31mFAILED${esc}.0m\ngone: ${esc}.1;31mFAILED to read${esc}.0m\n$"
     -c --color always list)
 if(NOT err MATCHES "zxhsum: ${esc}.1;33mWARNING:${esc}.0m 1 corrupted")
     message(SEND_ERROR "zxhsum -c --color always: no colors in stderr: ${err}")
 endif()
-run(0 "^ZXH64   v0.1  s0  db58c89da514b48d  empty\n$" --color=always empty)
+run(0 "^ZXH64   s0  db58c89da514b48d  empty\n$" --color=always empty)
 run(2 "^$" --color=blue -c list)
 run(2 "^$" --color)
 
 # JSON: one object per line, without colors.
-run(0 "^{\"file\":\"empty\",\"function\":\"ZXH64\",\"version\":\"v0.1\",\"seed\":\"42\",\"checksum\":\"779bd45f6e290826\"}\n$"
+run(0 "^{\"file\":\"empty\",\"function\":\"ZXH64\",\"seed\":\"42\",\"checksum\":\"779bd45f6e290826\"}\n$"
     -j -s 42 empty)
 run(0 "^{\"file\":\"${name}\"," --json --color=always "${name}")
-run(1 "^{\"file\":\"empty\",\"status\":\"ok\"}\n{\"file\":\"empty\",\"status\":\"corrupted\"}\n{\"file\":\"empty\",\"status\":\"not_checked\"}\n$"
+run(1 "^{\"file\":\"empty\",\"status\":\"ok\"}\n{\"file\":\"empty\",\"status\":\"corrupted\"}\n{\"file\":\"gone\",\"status\":\"unreadable\"}\n$"
     -cj --color=always list)
-run(1 "^{\"file\":\"empty\",\"status\":\"corrupted\"}\n{[^\n]*not_checked\"}\n$" -cqj list)
-file(WRITE "${DIR}/list" "ZXH64   v0.1  s0  db58c89da514b48d  gone\n\\ZXH64   v0.2  s0  00  a\"\\\\\\n\n")
-run(1 "^{\"file\":\"gone\",\"status\":\"unreadable\"}\n{\"file\":\"a.\"..?.?.?u000a\",\"status\":\"not_checked\"}\n$" -c -j list)
+run(1 "^{\"file\":\"empty\",\"status\":\"corrupted\"}\n{[^\n]*unreadable\"}\n$" -cqj list)
+file(WRITE "${DIR}/list" "\\ZXH64   s0  db58c89da514b48d  a\"\\\\\\n\n")
+run(1 "^{\"file\":\"a.\"..?.?.?u000a\",\"status\":\"unreadable\"}\n$" -c -j list)
 run(2 "^$" --json=1 empty)
