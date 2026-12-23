@@ -10,8 +10,8 @@
  *   cc -O3 -DZXH_DISPATCH_X86 -c zxhash_dispatch.c -o dispatch.o
  *   cc -O3 -DZXH_VARIANT=avx2 -mavx2 -c zxhash_dispatch.c -o avx2.o
  *   cc -O3 -DZXH_VARIANT=avx512 -mavx512f -c zxhash_dispatch.c -o avx512.o
- * In a shared library, add -fvisibility=hidden: two libraries that export these functions, from
- * two versions of zxhash, could call each other's and get other results.
+ * In a shared library, add -fPIC -fvisibility=hidden. Hidden, because two libraries that export
+ * these functions, from two versions of zxhash, could call each other's and get other results.
  * Without ZXH_DISPATCH_X86 the dispatcher needs no variant, and calls zxhash.h as compiled.
  *
  * A variant must hold nothing the rest of the program could call by accident: a function shared

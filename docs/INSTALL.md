@@ -50,7 +50,14 @@ cc -O3 -DZXH_VARIANT=avx2 -mavx2 -c zxhash_dispatch.c -o avx2.o
 cc -O3 -DZXH_VARIANT=avx512 -mavx512f -c zxhash_dispatch.c -o avx512.o
 ```
 
-Add `-fvisibility=hidden` for a shared library. On other CPUs, compile the file once with no option.
+For a shared library, add `-fPIC -fvisibility=hidden` to the three commands; CMake does it already.
+On other CPUs, compile the file once, without `-D` or `-m` options.
+
+The dispatcher goes up from the flags of your build, never below them: for a binary meant for other
+machines, do not build with `-march=native` or `-mavx2`, with CMake or without.
+
+On Windows before 10 version 2004, and on Server 2019, the system does not report AVX2 and AVX-512:
+SSE2 is used, with the same results.
 
 ## Build options
 
