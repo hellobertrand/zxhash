@@ -6,7 +6,7 @@
 ## SYNOPSIS
 **zxhsum** [**-H** *N*] [**-s** *N*] [*FILE*]...
 
-**zxhsum** **-c** [**-q**] [*LIST*]...
+**zxhsum** **-c** [**-q**] [**--color** *MODE*] [*LIST*]...
 
 ## DESCRIPTION
 **zxhsum** prints the zxhash checksum of each *FILE*, one line per file, or checks files against such lines. With no *FILE*, or when it is `-`, it reads the standard input.
@@ -29,6 +29,9 @@ Short options can be grouped (**-cq**), and options may follow files. `--` ends 
 
 **-q**, **--quiet**
 : With **-c**, do not print the files that are intact.
+
+**--color** *MODE*
+: Color the results of **-c**: `always`, `never` or `auto` (default), that is only on a terminal, and not when `NO_COLOR` is set or `TERM` is `dumb`. Printed checksums never have colors.
 
 **-V**, **--version**
 : Print the version, the architecture and the code picked for this CPU.

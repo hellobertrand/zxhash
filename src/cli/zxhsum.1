@@ -7,7 +7,8 @@
 \f[B]zxhsum\f[R] [\f[B]\-H\f[R] \f[I]N\f[R]] [\f[B]\-s\f[R] \f[I]N\f[R]]
 [\f[I]FILE\f[R]]...
 .PP
-\f[B]zxhsum\f[R] \f[B]\-c\f[R] [\f[B]\-q\f[R]] [\f[I]LIST\f[R]]...
+\f[B]zxhsum\f[R] \f[B]\-c\f[R] [\f[B]\-q\f[R]] [\f[B]\-\-color\f[R]
+\f[I]MODE\f[R]] [\f[I]LIST\f[R]]...
 .SH DESCRIPTION
 \f[B]zxhsum\f[R] prints the zxhash checksum of each \f[I]FILE\f[R], one
 line per file, or checks files against such lines.
@@ -43,6 +44,12 @@ The size and the seed come from the lines: \f[B]\-H\f[R] and
 .TP
 \f[B]\-q\f[R], \f[B]\-\-quiet\f[R]
 With \f[B]\-c\f[R], do not print the files that are intact.
+.TP
+\f[B]\-\-color\f[R] \f[I]MODE\f[R]
+Color the results of \f[B]\-c\f[R]: \f[CR]always\f[R], \f[CR]never\f[R]
+or \f[CR]auto\f[R] (default), that is only on a terminal, and not when
+\f[CR]NO_COLOR\f[R] is set or \f[CR]TERM\f[R] is \f[CR]dumb\f[R].
+Printed checksums never have colors.
 .TP
 \f[B]\-V\f[R], \f[B]\-\-version\f[R]
 Print the version, the architecture and the code picked for this CPU.
