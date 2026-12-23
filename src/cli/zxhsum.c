@@ -6,6 +6,12 @@
  */
 
 /* zxhsum: prints or checks the checksums of files, in the manner of sha256sum. */
+
+/* Files of 2 GiB and more on 32-bit systems. Before the first include. */
+#if !defined(_FILE_OFFSET_BITS)
+#define _FILE_OFFSET_BITS 64
+#endif
+
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
@@ -15,8 +21,10 @@
 #include "zxhash_dispatch.h"
 
 #if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
 #include <fcntl.h>
 #include <io.h>
+#include <windows.h>
 #endif
 
 /* The release of zxhash that gave its results their present form, written with every checksum.
@@ -86,16 +94,83 @@ static void print_version(void) {
            *(const uint8_t*)&one ? "LE" : "BE", zxh_backend_dispatch());
 }
 
+/* A name holding a line break or a backslash is escaped, and its line starts with a backslash, as
+ * sha256sum does: no name can pass for a line about another file. */
+static int needs_escape(const char* name) {
+#if defined(_WIN32)
+    return strpbrk(name, "\n\r") != NULL; /* the backslash separates directories */
+#else
+    return strpbrk(name, "\n\r\\") != NULL;
+#endif
+}
+
+static void print_name(FILE* out, const char* name) {
+    if (!needs_escape(name)) {
+        fputs(name, out);
+        return;
+    }
+    for (; *name; name++) {
+        if (*name == '\n')
+            fputs("\\n", out);
+        else if (*name == '\r')
+            fputs("\\r", out);
+        else if (*name == '\\')
+            fputs("\\\\", out);
+        else
+            putc(*name, out);
+    }
+}
+
+/* What -c says of a file. */
+static void print_status(const char* name, const char* status) {
+    if (needs_escape(name)) putchar('\\');
+    print_name(stdout, name);
+    printf(": %s\n", status);
+}
+
 static void complain(const char* name, const char* what) {
     fflush(stdout); /* keeps the two outputs in order */
-    fprintf(stderr, "zxhsum: %s: %s\n", name, what);
+    fputs("zxhsum: ", stderr);
+    if (needs_escape(name)) putc('\\', stderr);
+    print_name(stderr, name);
+    fprintf(stderr, ": %s\n", what);
+}
+
+/* realloc() that ends the program when there is no memory left. */
+static void* resize(void* p, size_t size) {
+    void* const q = realloc(p, size);
+    if (!q) {
+        fputs("zxhsum: out of memory\n", stderr);
+        exit(1);
+    }
+    return q;
+}
+
+/* Names are UTF-8 on Windows too, whatever its code page: lists can move between systems. */
+static FILE* open_file(const char* name) {
+#if defined(_WIN32)
+    const int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, -1, NULL, 0);
+    wchar_t* wide;
+    FILE* f;
+    if (!n) {
+        errno = EILSEQ;
+        return NULL;
+    }
+    wide = (wchar_t*)resize(NULL, (size_t)n * sizeof *wide);
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name, -1, wide, n);
+    f = _wfopen(wide, L"rb");
+    free(wide);
+    return f;
+#else
+    return fopen(name, "rb");
+#endif
 }
 
 /* The checksum of a file in hexadecimal, most significant digit first. Returns 0 on failure,
  * after a message. */
 static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1]) {
     const int from_stdin = !strcmp(name, "-");
-    FILE* const f = from_stdin ? stdin : fopen(name, "rb");
+    FILE* const f = from_stdin ? stdin : open_file(name);
     zxh_state_t st;
     size_t n;
     int error;
@@ -105,7 +180,10 @@ static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1]) {
     }
     zxh_init(&st, algo.seed);
     errno = 0;
-    while ((n = fread(buffer, 1, sizeof buffer, f)) > 0) zxh_update_dispatch(&st, buffer, n);
+    do {
+        n = fread(buffer, 1, sizeof buffer, f);
+        zxh_update_dispatch(&st, buffer, n);
+    } while (n == sizeof buffer); /* less is the end or an error */
     error = ferror(f) ? (errno ? errno : EIO) : 0;
     if (!from_stdin) fclose(f);
     if (error) {
@@ -126,54 +204,93 @@ static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1]) {
 }
 
 /* One line per file, in columns: function, version of the results, seed, checksum, name.
- *   ZXH64   v0.1  s0  db58c89da514b48d  name
- * A name holding a line break or a backslash is escaped and its line starts with a backslash,
- * as sha256sum does. */
+ *   ZXH64   v0.1  s0  db58c89da514b48d  name */
 static int print_sum(const char* name, algo_t algo) {
     char hex[MAX_HEX + 1];
-    const char* c;
-#if defined(_WIN32)
-    const char* const special = "\n\r"; /* the backslash separates directories */
-#else
-    const char* const special = "\n\r\\";
-#endif
-    const int escape = strpbrk(name, special) != NULL;
     if (!sum_file(name, algo, hex)) return 0;
-    printf("%sZXH%-3d  %s  s%llu  %s  ", escape ? "\\" : "", algo.bits, RESULTS_VERSION,
+    printf("%sZXH%-3d  %s  s%llu  %s  ", needs_escape(name) ? "\\" : "", algo.bits, RESULTS_VERSION,
            (unsigned long long)algo.seed, hex);
-    if (!escape) {
-        puts(name);
-        return 1;
-    }
-    for (c = name; *c; c++) {
-        if (*c == '\n')
-            fputs("\\n", stdout);
-        else if (*c == '\r')
-            fputs("\\r", stdout);
-        else if (*c == '\\')
-            fputs("\\\\", stdout);
-        else
-            putchar(*c);
-    }
+    print_name(stdout, name);
     putchar('\n');
     return 1;
 }
 
+/* A list being read, as UTF-8. Windows editors put a byte order mark at the start, and Windows
+ * PowerShell writes UTF-16 with ">". */
+typedef struct {
+    FILE* f;
+    enum { BYTES, UTF16_LE, UTF16_BE } encoding;
+    unsigned char next[4]; /* bytes to return before reading more */
+    int pos, count;
+    long held; /* UTF-16 unit read too early, or -1 */
+} list_t;
+
+static void list_start(list_t* l, FILE* f) {
+    int c;
+    l->f = f;
+    l->encoding = BYTES;
+    l->pos = l->count = 0;
+    l->held = -1;
+    while (l->count < 3 && (c = getc(f)) != EOF) {
+        l->next[l->count++] = (unsigned char)c;
+        if (l->count == 2 && l->next[0] + l->next[1] == 0xFF + 0xFE && l->next[0] >= 0xFE) {
+            l->encoding = l->next[0] == 0xFF ? UTF16_LE : UTF16_BE;
+            l->count = 0;
+            return;
+        }
+    }
+    if (l->count == 3 && !memcmp(l->next, "\xEF\xBB\xBF", 3)) l->count = 0;
+}
+
+/* The next UTF-16 unit, or -1 at the end. */
+static long list_unit(list_t* l) {
+    const long held = l->held;
+    int a, b;
+    l->held = -1;
+    if (held >= 0) return held;
+    if ((a = getc(l->f)) == EOF || (b = getc(l->f)) == EOF) return -1;
+    return l->encoding == UTF16_LE ? a | b << 8 : a << 8 | b;
+}
+
+/* getc() for a list. */
+static int list_getc(list_t* l) {
+    long c;
+    int shift;
+    if (l->pos < l->count) return l->next[l->pos++];
+    if (l->encoding == BYTES) return getc(l->f);
+    if ((c = list_unit(l)) < 0) return EOF;
+    if (c < 0x80) return (int)c;
+    if (c >= 0xD800 && c < 0xE000) { /* half of a character above U+FFFF */
+        const long low = c < 0xDC00 ? list_unit(l) : -1;
+        if (low >= 0xDC00 && low < 0xE000) {
+            c = 0x10000 + ((c - 0xD800) << 10) + (low - 0xDC00);
+        } else {
+            l->held = low;
+            c = 0xFFFD; /* the other half is missing */
+        }
+    }
+    shift = c < 0x800 ? 6 : c < 0x10000 ? 12 : 18;
+    l->pos = l->count = 0;
+    l->next[l->count++] = (unsigned char)((shift == 6    ? 0xC0
+                                           : shift == 12 ? 0xE0
+                                                         : 0xF0) |
+                                          c >> shift);
+    while (shift) {
+        shift -= 6;
+        l->next[l->count++] = (unsigned char)(0x80 | (c >> shift & 0x3F));
+    }
+    return l->next[l->pos++];
+}
+
 /* The next line without its end, in *line, which grows as needed. Returns 0 at the end. A null
  * byte inside is kept, *len counts it. */
-static int read_line(FILE* f, char** line, size_t* cap, size_t* len) {
+static int read_line(list_t* l, char** line, size_t* cap, size_t* len) {
     size_t n = 0;
     int c;
-    while ((c = getc(f)) != EOF && c != '\n') {
+    while ((c = list_getc(l)) != EOF && c != '\n') {
         if (n + 1 >= *cap) {
-            const size_t more = *cap ? *cap * 2 : 256;
-            char* const p = (char*)realloc(*line, more);
-            if (!p) {
-                fputs("zxhsum: out of memory\n", stderr);
-                exit(1);
-            }
-            *line = p;
-            *cap = more;
+            *cap = *cap ? *cap * 2 : 256;
+            *line = (char*)resize(*line, *cap);
         }
         (*line)[n++] = (char)c;
     }
@@ -186,20 +303,18 @@ static int read_line(FILE* f, char** line, size_t* cap, size_t* len) {
 
 static int unescape(char* s) {
     char* out = s;
-    for (; *s; s++) {
-        if (*s != '\\') {
-            *out++ = *s;
-            continue;
+    while (*s) {
+        char c = *s++;
+        if (c == '\\') {
+            c = *s++;
+            if (c == 'n')
+                c = '\n';
+            else if (c == 'r')
+                c = '\r';
+            else if (c != '\\')
+                return 0; /* also a backslash at the end */
         }
-        s++;
-        if (*s == 'n')
-            *out++ = '\n';
-        else if (*s == 'r')
-            *out++ = '\r';
-        else if (*s == '\\')
-            *out++ = '\\';
-        else
-            return 0;
+        *out++ = c;
     }
     *out = 0;
     return 1;
@@ -272,19 +387,19 @@ static void check_line(char* line, size_t len, int list_is_stdin, int quiet, cou
     if (!parse(line, len, &e)) {
         n->malformed++;
     } else if (!e.known) {
-        printf("%s: NOT CHECKED, summed by another version of zxhash\n", e.name);
+        print_status(e.name, "NOT CHECKED, summed by another version of zxhash");
         n->version++;
     } else if (list_is_stdin && !strcmp(e.name, "-")) {
         complain("-", "cannot be both the list and a file to check");
         n->unreadable++;
     } else if (!sum_file(e.name, e.algo, hex)) {
-        printf("%s: FAILED to read\n", e.name);
+        print_status(e.name, "FAILED to read");
         n->unreadable++;
     } else if (strcmp(hex, e.hex)) {
-        printf("%s: FAILED\n", e.name);
+        print_status(e.name, "FAILED");
         n->corrupted++;
     } else {
-        if (!quiet) printf("%s: OK\n", e.name);
+        if (!quiet) print_status(e.name, "OK");
         n->ok++;
     }
 }
@@ -295,8 +410,9 @@ static void warn_count(unsigned long n, const char* what) {
 
 static int check_list(const char* name, int quiet) {
     const int from_stdin = !strcmp(name, "-");
-    FILE* const f = from_stdin ? stdin : fopen(name, "rb");
+    FILE* const f = from_stdin ? stdin : open_file(name);
     counts_t n = {0, 0, 0, 0, 0};
+    list_t list;
     char* line = NULL;
     size_t cap = 0, len;
     int error;
@@ -304,8 +420,8 @@ static int check_list(const char* name, int quiet) {
         complain(name, strerror(errno));
         return 0;
     }
-    errno = 0;
-    while (read_line(f, &line, &cap, &len))
+    list_start(&list, f);
+    while (read_line(&list, &line, &cap, &len))
         if (len) check_line(line, len, from_stdin, quiet, &n);
     error = ferror(f);
     free(line);
@@ -400,20 +516,16 @@ static int parse_option(settings_t* set, int argc, char** argv, int* i) {
             return apply(set, options[k].letter, value);
         }
         if (is_long && *value) return bad_usage("no value is allowed in ", argv[*i]);
-        status = apply(set, options[k].letter, NULL);
+        status = apply(set, options[k].letter, "");
         if (status >= 0) return status;
         p++;
     } while (!is_long && *p);
     return -1;
 }
 
-int main(int argc, char** argv) {
+static int run(int argc, char** argv) {
     settings_t set = {{64, 0}, 0, 0, 0};
     int files = 0, ended = 0, ok = 1, i;
-#if defined(_WIN32)
-    _setmode(_fileno(stdin), _O_BINARY);
-    _setmode(_fileno(stdout), _O_BINARY); /* the same lists on every system */
-#endif
     for (i = 1; i < argc; i++) { /* options may follow files, which are moved to argv[0..] */
         if (ended || argv[i][0] != '-' || !argv[i][1]) {
             argv[files++] = argv[i];
@@ -441,3 +553,29 @@ int main(int argc, char** argv) {
     }
     return ok ? 0 : 1;
 }
+
+#if defined(_WIN32)
+/* The shell leaves wildcards to the program: the C runtime expands them, with this variable for
+ * MinGW and wsetargv.obj for MSVC (cmake/zxhashCli.cmake). */
+#if defined(__MINGW32__)
+extern int _dowildcard;
+int _dowildcard = -1;
+#endif
+
+int wmain(int argc, wchar_t** wide) {
+    char** const argv = (char**)resize(NULL, ((size_t)argc + 1) * sizeof *argv);
+    int i;
+    for (i = 0; i < argc; i++) {
+        const int n = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, NULL, 0, NULL, NULL);
+        argv[i] = (char*)resize(NULL, (size_t)n + 1);
+        argv[i][0] = 0;
+        WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, argv[i], n, NULL, NULL);
+    }
+    argv[argc] = NULL;
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY); /* the same lists on every system */
+    return run(argc, argv);
+}
+#else
+int main(int argc, char** argv) { return run(argc, argv); }
+#endif
