@@ -130,7 +130,9 @@
 /* Bytes per step of the main loop, and the longest input that does not use it. Part of the
  * definition: another value gives other results. */
 #define ZXH_STRIDE 384
-#define ZXH_LANES (ZXH_STRIDE / 8) /* 64-bit words in the state */
+#define ZXH_LANES (ZXH_STRIDE / 8)       /* 64-bit words in the state */
+#define ZXH_JOINED 16              /* 64-bit words left once the rows are joined */
+#define ZXH_GOLDEN 0x9E3779B97F4A7C15ULL /* 2^64 / golden ratio, for the length */
 
 /* The first 52 outputs of splitmix64 from state 0. */
 static const uint64_t zxh_k[52] = {
@@ -155,7 +157,7 @@ ZXH_INLINE uint64_t zxh_le64(const uint8_t* p) {
     v = 0;
     for (i = 7; i >= 0; i--) v = (v << 8) | p[i];
 #else
-    ZXH_MEMCPY(&v, p, 8);
+    ZXH_MEMCPY(&v, p, sizeof v);
 #endif
     return v;
 }
@@ -165,7 +167,7 @@ ZXH_INLINE uint64_t zxh_le32(const uint8_t* p) {
     return (uint64_t)p[0] | ((uint64_t)p[1] << 8) | ((uint64_t)p[2] << 16) | ((uint64_t)p[3] << 24);
 #else
     uint32_t v;
-    ZXH_MEMCPY(&v, p, 4);
+    ZXH_MEMCPY(&v, p, sizeof v);
     return v;
 #endif
 }
@@ -234,13 +236,13 @@ typedef struct {
 
 /* From the pair s to the result. k is zxh_k. */
 ZXH_INLINE uint64_t zxh_end64(const uint64_t s[2], const uint64_t* k, uint64_t len, uint64_t seed) {
-    return zxh_fold((s[0] + len * 0x9E3779B97F4A7C15ULL) ^ k[50], s[1] ^ (k[51] + seed));
+    return zxh_fold((s[0] + len * ZXH_GOLDEN) ^ k[50], s[1] ^ (k[51] + seed));
 }
 ZXH_INLINE zxh128_t zxh_end128(const uint64_t s[2], const uint64_t* k, uint64_t len,
                                uint64_t seed) {
     zxh128_t h;
     h.lo = zxh_end64(s, k, len, seed);
-    h.hi = zxh_fold((s[0] + len * 0x9E3779B97F4A7C15ULL) ^ k[48], s[1] ^ (k[49] + seed));
+    h.hi = zxh_fold((s[0] + len * ZXH_GOLDEN) ^ k[48], s[1] ^ (k[49] + seed));
     return h;
 }
 
@@ -461,17 +463,17 @@ ZXH_INLINE void zxh_prefetch(const uint8_t* p) {
 #endif
 
 /* From the joined lanes to the pair s. */
-ZXH_INLINE void zxh_reduce(uint64_t s[2], const uint64_t j[16]) {
+ZXH_INLINE void zxh_reduce(uint64_t s[2], const uint64_t j[ZXH_JOINED]) {
     const uint64_t* k = zxh_k;
     int i;
     ZXH_HIDE(k);
-    for (i = 0; i < 16; i += 2) zxh_absorb(s, j[i] ^ k[i + 1], j[i + 1] ^ k[i]);
+    for (i = 0; i < ZXH_JOINED; i += 2) zxh_absorb(s, j[i] ^ k[i + 1], j[i + 1] ^ k[i]);
 }
 
 /* len > ZXH_STRIDE. */
 ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t seed) {
     const uint8_t* const last = p + len - ZXH_STRIDE;
-    uint64_t j[16];
+    uint64_t j[ZXH_JOINED];
 #if defined(ZXH_W)
     {
         const zxh_v vs = ZXH_SET1(seed);
@@ -621,7 +623,7 @@ ZXH_NOINLINE void zxh_finish(uint64_t s[2], const zxh_state_t* st) {
         zxh_short(s, zxh_k, st->buf + ZXH_STRIDE, n, st->seed);
     } else {
         const uint8_t* const p = st->buf + n; /* the last ZXH_STRIDE bytes received */
-        uint64_t j[16];
+        uint64_t j[ZXH_JOINED];
 #if defined(ZXH_W)
         const uint64_t* const a = st->a;
         ZXH_REGS(ZXH_GET)
@@ -722,6 +724,8 @@ static inline const char* zxh_backend(void) {
 
 #undef ZXH_STRIDE
 #undef ZXH_LANES
+#undef ZXH_JOINED
+#undef ZXH_GOLDEN
 #undef ZXH_MEMCPY
 #undef ZXH_LOAD
 #undef ZXH_STORE

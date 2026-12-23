@@ -61,6 +61,16 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
 - **[SMHasher3](https://gitlab.com/fwojcik/smhasher3)**: 188 / 188 for `zxh64`, `zxh32`,
   `zxh128`, its high half alone, and `zxh64` and `zxh128` with short keys padded to reach the main
   loop. Speed tests excluded, `--extra` not run. Reproduce with `tests/smhasher3/run.sh`.
+
+  | SMHasher3 name | Hash | Verification value |
+  |:---|:---|:---|
+  | `zxhash-64` | `zxh64` | `0xFE94C44B` |
+  | `zxhash-32` | `zxh32` | `0x01F94B4D` |
+  | `zxhash-128` | `zxh128` | `0x53249555` |
+  | `zxhash-128.hi` | `zxh128`, high half | `0x3B8E9776` |
+  | `zxhash-64.pad` | `zxh64`, short keys padded | `0x46EFB6E5` |
+  | `zxhash-128.pad` | `zxh128`, short keys padded | `0x6A3D3E9B` |
+
 - **`make test`** compares every backend with a reference implementation and checks corruption,
   collisions and avalanche.
 - **Fuzzing**: SIMD, scalar and streaming results are compared on random inputs, with address and

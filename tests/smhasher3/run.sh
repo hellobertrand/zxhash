@@ -5,7 +5,7 @@
 # Copyright (c) Bertrand Lebonnois and contributors.
 #
 # Runs SMHasher3 on zxhash. Downloads and builds it under build-smhasher/, which git ignores.
-#   tests/smhasher3/run.sh                        every variant, every test but speed
+#   tests/smhasher3/run.sh                        every variant, all tests but speed, with --extra
 #   tests/smhasher3/run.sh zxhash-64 zxhash-32    these variants only
 #   ARGS="--test=Zeroes" tests/smhasher3/run.sh   other SMHasher3 options
 #   PARALLEL=2 tests/smhasher3/run.sh             variants run at the same time (default 3)
@@ -35,7 +35,7 @@ cmake --build "$WORK/build" --parallel "${JOBS:-4}" > "$WORK/logs/build.txt" 2>&
     { tail -30 "$WORK/logs/build.txt"; exit 1; }
 
 cd "$WORK/build"
-export ARGS="${ARGS:---test=All --notest=Speed,SpeedSmall,SpeedBulk,Hashmap}"
+export ARGS="${ARGS:---test=All --extra --notest=Speed,SpeedSmall,SpeedBulk,Hashmap}"
 # shellcheck disable=SC2016 # expanded by the inner shell; ARGS is split on purpose
 printf '%s\n' "$@" | xargs -P "${PARALLEL:-3}" -I{} sh -c \
     './SMHasher3 $ARGS --force-summary "$1" > "../logs/$1.txt" 2>&1 || true' _ {}
