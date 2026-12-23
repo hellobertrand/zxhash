@@ -55,6 +55,7 @@ static void print_help(void) {
         "  -s, --seed N      Seed, decimal or 0x hexadecimal {0}\n"
         "  -c, --check       Read checksums from the files and check them\n"
         "  -q, --quiet       With -c, do not print the files that are intact\n"
+        "  -j, --json        Print one JSON object per line\n"
         "      --color MODE  Color the results of -c: auto, always or never {auto}\n\n"
         "Special Options:\n"
         "  -V, --version     Show version information\n"
@@ -160,16 +161,56 @@ static void print_name(FILE* out, const char* name) {
     }
 }
 
+static int json_out; /* --json */
+
+/* Length of the UTF-8 character at s, 0 if it is not valid. */
+static int utf8_length(const unsigned char* s) {
+    const int n = *s < 0x80 ? 1 : *s < 0xC2 ? 0 : *s < 0xE0 ? 2 : *s < 0xF0 ? 3 : *s < 0xF5 ? 4 : 0;
+    int i;
+    for (i = 1; i < n; i++)
+        if ((s[i] & 0xC0) != 0x80) return 0;
+    if ((*s == 0xE0 && s[1] < 0xA0) || (*s == 0xED && s[1] > 0x9F) || (*s == 0xF0 && s[1] < 0x90) ||
+        (*s == 0xF4 && s[1] > 0x8F))
+        return 0; /* too long a form, surrogate, or above U+10FFFF */
+    return n;
+}
+
+/* A name as a JSON string. JSON is UTF-8: each byte that is not becomes U+FFFD. */
+static void print_json_name(const char* name) {
+    const unsigned char* s = (const unsigned char*)name;
+    putchar('"');
+    while (*s) {
+        const int n = utf8_length(s);
+        if (!n)
+            fputs("\\ufffd", stdout);
+        else if (*s < 0x20)
+            printf("\\u%04x", *s);
+        else {
+            if (*s == '"' || *s == '\\') putchar('\\');
+            fwrite(s, 1, (size_t)n, stdout);
+        }
+        s += n ? n : 1;
+    }
+    putchar('"');
+}
+
 /* What -c says of a file. */
 typedef struct {
-    const char *color, *text;
+    const char *color, *text, *json;
 } status_t;
-static const status_t intact = {GREEN, "OK"};
-static const status_t corrupted = {RED, "FAILED"};
-static const status_t unreadable = {RED, "FAILED to read"};
-static const status_t not_checked = {YELLOW, "NOT CHECKED, summed by another version of zxhash"};
+static const status_t intact = {GREEN, "OK", "ok"};
+static const status_t corrupted = {RED, "FAILED", "corrupted"};
+static const status_t unreadable = {RED, "FAILED to read", "unreadable"};
+static const status_t not_checked = {YELLOW, "NOT CHECKED, summed by another version of zxhash",
+                                     "not_checked"};
 
 static void print_status(const char* name, const status_t* status) {
+    if (json_out) {
+        fputs("{\"file\":", stdout);
+        print_json_name(name);
+        printf(",\"status\":\"%s\"}\n", status->json);
+        return;
+    }
     if (needs_escape(name)) putchar('\\');
     print_name(stdout, name);
     printf(": %s%s%s\n", color_out ? status->color : "", status->text, color_out ? RESET : "");
@@ -255,6 +296,14 @@ static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1]) {
 static int print_sum(const char* name, algo_t algo) {
     char hex[MAX_HEX + 1];
     if (!sum_file(name, algo, hex)) return 0;
+    if (json_out) { /* the seed is a string: many readers round numbers above 2^53 */
+        fputs("{\"file\":", stdout);
+        print_json_name(name);
+        printf(
+            ",\"function\":\"ZXH%d\",\"version\":\"%s\",\"seed\":\"%llu\",\"checksum\":\"%s\"}\n",
+            algo.bits, RESULTS_VERSION, (unsigned long long)algo.seed, hex);
+        return 1;
+    }
     printf("%sZXH%-3d  %s  s%llu  %s  ", needs_escape(name) ? "\\" : "", algo.bits, RESULTS_VERSION,
            (unsigned long long)algo.seed, hex);
     print_name(stdout, name);
@@ -501,7 +550,7 @@ static const struct {
     const char* name;
     int has_value;
 } options[] = {{'H', "hash", 1},    {'s', "seed", 1}, {'c', "check", 0}, {'q', "quiet", 0},
-               {'V', "version", 0}, {'h', "help", 0}, {0, "color", 1}};
+               {'V', "version", 0}, {'h', "help", 0}, {'j', "json", 0},  {0, "color", 1}};
 enum { OPTIONS = sizeof options / sizeof *options };
 
 typedef struct {
@@ -534,6 +583,9 @@ static int apply(settings_t* set, char letter, const char* value) {
             return -1;
         case 'q':
             set->quiet = 1;
+            return -1;
+        case 'j':
+            json_out = 1;
             return -1;
         case 0:
             if (!strcmp(value, "auto"))
