@@ -9,6 +9,12 @@ if(ZXH_BUILD_CLI AND NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     add_executable(zxhsum src/cli/zxhsum.c)
     target_link_libraries(zxhsum PRIVATE zxhash::dispatch)
     zxh_apply_warnings(zxhsum)
+    # Unicode arguments (wmain), with their wildcards expanded.
+    if(MSVC)
+        target_link_options(zxhsum PRIVATE wsetargv.obj)
+    elseif(MINGW)
+        target_link_options(zxhsum PRIVATE -municode)
+    endif()
 
     if(ZXH_INSTALL)
         install(TARGETS zxhsum RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
