@@ -99,6 +99,10 @@ run(0 "^${name}: OK\n$" -c list)
 foreach(encoding utf16le utf16be)
     file(COPY "${CMAKE_CURRENT_LIST_DIR}/${encoding}.txt" DESTINATION "${DIR}")
     run(0 "^empty: OK\n${name}: OK\n$" -c ${encoding}.txt)
+    # Its last two lines are damaged, by half a surrogate pair and by a missing last byte. They
+    # must not check the files "empty?" and "empty".
+    file(COPY "${CMAKE_CURRENT_LIST_DIR}/${encoding}-damaged.txt" DESTINATION "${DIR}")
+    run(1 "^empty: OK\n$" -c ${encoding}-damaged.txt)
 endforeach()
 
 if(CMAKE_HOST_WIN32) # elsewhere, the shell expands wildcards
