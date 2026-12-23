@@ -30,8 +30,7 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 Use `zxh64` by default, `zxh32` to save space, `zxh128` to compare billions of items.
 
 zxhash detects accidents, not attacks: collisions are easy to build on purpose. For untrusted data
-or authentication, use SHA-256 or BLAKE3 (with a key to authenticate); for passwords, Argon2; for
-hash tables with short keys, rapidhash or XXH3 (SipHash if the keys are untrusted).
+or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables with short keys, rapidhash or XXH3.
 
 ## Benchmarks
 
@@ -51,8 +50,7 @@ hash tables with short keys, rapidhash or XXH3 (SipHash if the keys are untruste
 | Xeon 8581C, Emerald Rapids (AVX-512) | **68.8** | **66.3** | 32.7 | 68.5 | 54.4 | 15.3 | 54.6 |
 | EPYC 7B13, Zen 3 (AVX2) | **66.5** | **65.4** | 24.2 | **66.4** | 54.7 | 10.1 | 54.6 |
 
-zxhash is often slower than XXH3 or rapidhash up to 1 KiB, than lanehash when data fits in the L1
-cache on x86, and than rapidhash without SIMD. Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Install
 
@@ -64,9 +62,12 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
   `zxh128`, its high half alone, and `zxh64` and `zxh128` with short keys padded to reach the main
   loop. Speed tests excluded, `--extra` not run. Reproduce with `tests/smhasher3/run.sh`.
 - **`make test`** compares every backend with a reference implementation and checks corruption,
-  collisions and avalanche; **`make fuzz`** compares SIMD, scalar and streaming results.
-- **Run on** Apple M3, Neoverse V2, Zen 3, Zen 5 and Emerald Rapids, and by the CI on Linux, macOS,
-  Windows, 32-bit and big-endian targets, and WebAssembly.
+  collisions and avalanche.
+- **Fuzzing**: SIMD, scalar and streaming results are compared on random inputs, with address and
+  undefined-behavior sanitizers, every week and on pull requests that change the code. Run it with
+  `make fuzz`.
+- **Same results everywhere**: CI runs the tests on Linux, macOS, Windows, WebAssembly, and
+  32-bit and big-endian targets.
 
 ## License & Credits
 

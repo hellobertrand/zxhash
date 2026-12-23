@@ -182,11 +182,12 @@ ZXH_INLINE void zxh_mul(uint64_t a, uint64_t b, uint64_t* lo, uint64_t* hi) {
     *lo = a * b;
     *hi = __umulh(a, b);
 #else
-    const uint64_t al = (uint32_t)a, ah = a >> 32, bl = (uint32_t)b, bh = b >> 32;
-    const uint64_t ll = al * bl, lh = al * bh, hl = ah * bl, hh = ah * bh;
-    const uint64_t mid = (ll >> 32) + (uint32_t)lh + (uint32_t)hl;
-    *lo = (mid << 32) | (uint32_t)ll;
-    *hi = hh + (lh >> 32) + (hl >> 32) + (mid >> 32);
+    const uint64_t x = a >> 32;
+    const uint64_t y = b >> 32;
+    const uint64_t t = x * (uint32_t)b + (((uint64_t)(uint32_t)a * (uint32_t)b) >> 32);
+    const uint64_t u = y * (uint32_t)a + (uint32_t)t;
+    *lo = a * b;
+    *hi = x * y + (t >> 32) + (u >> 32);
 #endif
 }
 
