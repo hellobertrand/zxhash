@@ -46,6 +46,7 @@ include(zxhashDispatch)        # Run-time dispatch (optional library)
 include(zxhashTests)           # Unit tests
 include(zxhashBench)           # Benchmark against other hashes
 include(zxhashInstall)         # Install rules (header, pkg-config, CMake package)
+include(zxhashCli)             # zxhsum, the command
 include(zxhashFormat)          # clang-format format/format-check targets
 include(zxhashSummary)         # Configuration summary
 include(zxhashDocs)            # Doxygen 'doc' target

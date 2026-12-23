@@ -59,6 +59,18 @@ Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
 
+## Command line
+
+`zxhsum` works like `sha256sum`. It is built and installed with the CMake project:
+
+```bash
+zxhsum *.iso > sums.txt     # zxh64; -a 32 or -a 128 for the others
+zxhsum -c sums.txt          # check them
+```
+
+Each line looks like `zxh64-v1:db58c89da514b48d  file`. `v1` is the version of the results: files
+summed with another one are reported as not checked, not as corrupted.
+
 ## Quality
 
 - **[SMHasher3](https://gitlab.com/fwojcik/smhasher3)**: 252 / 252 for `zxh64`, `zxh32`,
