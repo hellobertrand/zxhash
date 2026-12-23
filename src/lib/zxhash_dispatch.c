@@ -30,14 +30,17 @@ ZXH_DECLARE(avx512)
 
 #if defined(ZXH_VARIANT)
 
-/* Without its compiler flag a variant would work, but as slowly as the base. */
+/* Without its compiler flag a variant would work, but as slowly as the base. Cppcheck ignores
+ * these flags, and would report the errors. */
 #define ZXH_ID_avx2 2
 #define ZXH_ID_avx512 512
 #define ZXH_ID_(isa) ZXH_ID_##isa
 #define ZXH_ID(isa) ZXH_ID_(isa)
 #if ZXH_ID(ZXH_VARIANT) == 2 && !defined(__AVX2__)
+/* cppcheck-suppress preprocessorErrorDirective */
 #error "ZXH_VARIANT=avx2 needs -mavx2, or /arch:AVX2"
 #elif ZXH_ID(ZXH_VARIANT) == 512 && !defined(__AVX512F__)
+/* cppcheck-suppress preprocessorErrorDirective */
 #error "ZXH_VARIANT=avx512 needs -mavx512f, or /arch:AVX512"
 #elif ZXH_ID(ZXH_VARIANT) != 2 && ZXH_ID(ZXH_VARIANT) != 512
 #error "ZXH_VARIANT is avx2 or avx512"
