@@ -53,7 +53,9 @@ One line per file, in columns. **-c** finds there all it needs:
 
 The fourth column is the checksum in hexadecimal, most significant digit first. The low half of zxh128, its last 16 digits, is zxh64. The name of the file comes last, after two spaces.
 
-When a name holds a line break or a backslash, the line starts with a backslash and the name is written with `\n`, `\r` and `\\`, as **sha256sum**(1) does. On Windows, backslashes are left as they are.
+When a name holds a line break or a backslash, the line starts with a backslash and the name is written with `\n`, `\r` and `\\`, as **sha256sum**(1) does. **-c** writes such names in the same way. On Windows, backslashes are left as they are.
+
+Names are written in UTF-8 on Windows, and as they are elsewhere. **-c** also reads lists that start with a byte order mark or are in UTF-16, as `>` writes them in Windows PowerShell 5.1. That shell damages names that are not ASCII: use `cmd` for those.
 
 ## EXIT STATUS
 **0**

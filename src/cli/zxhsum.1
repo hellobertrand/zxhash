@@ -79,7 +79,14 @@ When a name holds a line break or a backslash, the line starts with a
 backslash and the name is written with \f[CR]\(rsn\f[R],
 \f[CR]\(rsr\f[R] and \f[CR]\(rs\(rs\f[R], as \f[B]sha256sum\f[R](1)
 does.
+\f[B]\-c\f[R] writes such names in the same way.
 On Windows, backslashes are left as they are.
+.PP
+Names are written in UTF\-8 on Windows, and as they are elsewhere.
+\f[B]\-c\f[R] also reads lists that start with a byte order mark or are
+in UTF\-16, as \f[CR]>\f[R] writes them in Windows PowerShell 5.1.
+That shell damages names that are not ASCII: use \f[CR]cmd\f[R] for
+those.
 .SH EXIT STATUS
 .TP
 \f[B]0\f[R]

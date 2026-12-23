@@ -16,7 +16,7 @@ function(run status expected)
     endif()
     execute_process(COMMAND ${EMULATOR} "${ZXHSUM}" ${ARGN} ${input}
         WORKING_DIRECTORY "${DIR}"
-        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err ENCODING UTF8)
     if(NOT rc STREQUAL status OR NOT out MATCHES "${expected}")
         message(SEND_ERROR "zxhsum ${ARGN}\n status ${rc}, expected ${status}\n"
                            " stdout: ${out}\n expected: ${expected}\n stderr: ${err}")
@@ -60,7 +60,8 @@ run(1 "a b: FAILED to read\nbig: OK\n$" -c list)
 run(1 "^ZXH64   v0.1  s0  [0-9a-f]+  empty\n$" missing empty)
 
 # Lists: Windows line ends, upper case, another version, damaged lines, nothing to check.
-file(WRITE "${DIR}/list" "ZXH64   v0.1  s0  DB58C89DA514B48D  empty\r\n\r\n")
+file(CONFIGURE OUTPUT "${DIR}/list" CONTENT "ZXH64   v0.1  s0  DB58C89DA514B48D  empty\n\n"
+    @ONLY NEWLINE_STYLE CRLF) # file(WRITE) would turn \r\n into \r\r\n on Windows
 run(0 "^empty: OK\n$" -c list)
 file(WRITE "${DIR}/list" "ZXH64   v0.2  s0  00  empty\n")
 run(1 "^empty: NOT CHECKED" -c list)
@@ -78,7 +79,32 @@ if(NOT CMAKE_HOST_WIN32)
     file(WRITE "${DIR}/back\\slash" "x")
     run(0 "^.ZXH64   v0.1  s0  [0-9a-f]+  back....slash\n$|^.ZXH64   v0.1  s0  [0-9a-f]+  back..slash\n$" "back\\slash")
     file(WRITE "${DIR}/list" "${out}")
-    run(0 "^back.slash: OK\n$" -c list)
+    run(0 "^.back..slash: OK\n$" -c list)
+endif()
+
+# A name with line breaks stays on one line: it cannot forge the result of another file.
+set(forged [[x\ngood: OK\r\ny]])
+foreach(version v0.1 v0.2)
+    file(WRITE "${DIR}/list" "\\ZXH64   ${version}  s0  db58c89da514b48d  ${forged}\n")
+    run(1 "^.x.ngood: OK.r.ny: [^\n]*\n$" -c list)
+endforeach()
+
+# Names are UTF-8 on every system. Lists may start with a byte order mark or be in UTF-16.
+set(name "é日😀")
+file(WRITE "${DIR}/${name}" "")
+run(0 "^ZXH64   v0.1  s0  db58c89da514b48d  ${name}\n$" "${name}")
+string(ASCII 239 187 191 mark)
+file(WRITE "${DIR}/list" "${mark}${out}")
+run(0 "^${name}: OK\n$" -c list)
+foreach(encoding utf16le utf16be)
+    file(COPY "${CMAKE_CURRENT_LIST_DIR}/${encoding}.txt" DESTINATION "${DIR}")
+    run(0 "^empty: OK\n${name}: OK\n$" -c ${encoding}.txt)
+endforeach()
+
+if(CMAKE_HOST_WIN32) # elsewhere, the shell expands wildcards
+    file(WRITE "${DIR}/1.iso" "")
+    file(WRITE "${DIR}/2.iso" "")
+    run(0 "  1.iso\n[^\n]*  2.iso\n$" "*.iso")
 endif()
 
 file(WRITE "${DIR}/-c" "")
