@@ -45,19 +45,18 @@ Short options can be grouped (**-cq**), and options may follow files. `--` ends 
 ## OUTPUT FORMAT
 One line per file, in columns. **-c** finds there all it needs:
 
-    ZXH64   v0.1  s0  db58c89da514b48d  empty
-    ZXH128  v0.1  s42  1e4b940710131c9253ac493a03431f2a  README.md
+    ZXH64   s0  db58c89da514b48d  empty
+    ZXH128  s42  1e4b940710131c9253ac493a03431f2a  README.md
 
 `ZXH32`, `ZXH64`, `ZXH128`
 : The function, hence the size.
 
-`v0.1`
-: The release of zxhash that gave the results their present form. It does not follow every release: it changes only when the results do. **-c** then reports older lines as `NOT CHECKED` instead of corrupted.
-
 `s0`, `s42`
 : The seed, in decimal.
 
-The fourth column is the checksum in hexadecimal, most significant digit first. The low half of zxh128, its last 16 digits, is zxh64. The name of the file comes last, after two spaces.
+The third column is the checksum in hexadecimal, most significant digit first. The low half of zxh128, its last 16 digits, is zxh64. The name of the file comes last, after two spaces.
+
+Before version 1.0 of zxhash, a new version may give other checksums, and **-c** then reports intact files as `FAILED`: make the lists again after such an update.
 
 When a name holds a line break or a backslash, the line starts with a backslash and the name is written with `\n`, `\r` and `\\`, as **sha256sum**(1) does. **-c** writes such names in the same way. On Windows, backslashes are left as they are.
 
@@ -66,13 +65,13 @@ Names are written in UTF-8 on Windows, and as they are elsewhere. **-c** also re
 ## JSON OUTPUT
 With **-j**, each file gives one object on its own line (JSON Lines):
 
-    {"file":"empty","function":"ZXH64","version":"v0.1","seed":"0","checksum":"db58c89da514b48d"}
+    {"file":"empty","function":"ZXH64","seed":"0","checksum":"db58c89da514b48d"}
 
 The seed is a string, because many programs round numbers above 2^53. With **-c**:
 
     {"file":"empty","status":"ok"}
 
-The status is `ok`, `corrupted`, `unreadable` or `not_checked`, the last for a file summed by another version of zxhash. Messages still go to the standard error, and the exit status is the same as without **-j**.
+The status is `ok`, `corrupted` or `unreadable`. Messages still go to the standard error, and the exit status is the same as without **-j**.
 
 JSON is always UTF-8: in a name that is not, each invalid byte is written as U+FFFD.
 
@@ -106,7 +105,7 @@ JSON is always UTF-8: in a name that is not, each invalid byte is written as U+F
 
 **The checksum alone, for a script:**
 
-    zxhsum disk.iso | awk '{print $4}'
+    zxhsum disk.iso | awk '{print $3}'
 
 **The files that are not intact, with jq:**
 
