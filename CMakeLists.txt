@@ -42,6 +42,7 @@ target_include_directories(zxhash INTERFACE
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
+include(zxhashDispatch)        # Run-time dispatch (optional library)
 include(zxhashTests)           # Unit tests
 include(zxhashBench)           # Benchmark against other hashes
 include(zxhashInstall)         # Install rules (header, pkg-config, CMake package)

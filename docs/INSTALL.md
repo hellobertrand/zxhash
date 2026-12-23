@@ -30,6 +30,28 @@ target_link_libraries(app PRIVATE zxhash::zxhash)
 cc app.c $(pkg-config --cflags libzxhash)
 ```
 
+## One binary for several x86-64 CPUs
+
+`zxhash.h` picks its backend when it is compiled: SSE2 unless the compiler is told otherwise. To
+use AVX2 or AVX-512 on the CPUs that have them, link to the optional `zxhash::dispatch` instead,
+from a subdirectory or FetchContent (it is not installed), and call the
+[`_dispatch` functions](API.md#run-time-dispatch):
+
+```cmake
+add_subdirectory(third_party/zxhash)
+target_link_libraries(app PRIVATE zxhash::dispatch)
+```
+
+Without CMake, compile the same file three times:
+
+```bash
+cc -O3 -DZXH_DISPATCH_X86 -c zxhash_dispatch.c -o dispatch.o
+cc -O3 -DZXH_VARIANT=avx2 -mavx2 -c zxhash_dispatch.c -o avx2.o
+cc -O3 -DZXH_VARIANT=avx512 -mavx512f -c zxhash_dispatch.c -o avx512.o
+```
+
+On other CPUs, compile it once with no option.
+
 ## Build options
 
 They only concern the tests and the benchmark.
