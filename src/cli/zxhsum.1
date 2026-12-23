@@ -5,10 +5,10 @@
 \f[B]zxhsum\f[R] \- Print or check zxhash checksums
 .SH SYNOPSIS
 \f[B]zxhsum\f[R] [\f[B]\-H\f[R] \f[I]N\f[R]] [\f[B]\-s\f[R] \f[I]N\f[R]]
-[\f[I]FILE\f[R]]...
+[\f[B]\-j\f[R]] [\f[I]FILE\f[R]]...
 .PP
-\f[B]zxhsum\f[R] \f[B]\-c\f[R] [\f[B]\-q\f[R]] [\f[B]\-\-color\f[R]
-\f[I]MODE\f[R]] [\f[I]LIST\f[R]]...
+\f[B]zxhsum\f[R] \f[B]\-c\f[R] [\f[B]\-q\f[R]] [\f[B]\-j\f[R]]
+[\f[B]\-\-color\f[R] \f[I]MODE\f[R]] [\f[I]LIST\f[R]]...
 .SH DESCRIPTION
 \f[B]zxhsum\f[R] prints the zxhash checksum of each \f[I]FILE\f[R], one
 line per file, or checks files against such lines.
@@ -45,11 +45,15 @@ The size and the seed come from the lines: \f[B]\-H\f[R] and
 \f[B]\-q\f[R], \f[B]\-\-quiet\f[R]
 With \f[B]\-c\f[R], do not print the files that are intact.
 .TP
+\f[B]\-j\f[R], \f[B]\-\-json\f[R]
+Print one JSON object per line, see \f[B]JSON OUTPUT\f[R].
+\f[B]\-c\f[R] does not read that format.
+.TP
 \f[B]\-\-color\f[R] \f[I]MODE\f[R]
 Color the results of \f[B]\-c\f[R]: \f[CR]always\f[R], \f[CR]never\f[R]
 or \f[CR]auto\f[R] (default), that is only on a terminal, and not when
 \f[CR]NO_COLOR\f[R] is set or \f[CR]TERM\f[R] is \f[CR]dumb\f[R].
-Printed checksums never have colors.
+Printed checksums and JSON never have colors.
 .TP
 \f[B]\-V\f[R], \f[B]\-\-version\f[R]
 Print the version, the architecture and the code picked for this CPU.
@@ -94,6 +98,29 @@ Names are written in UTF\-8 on Windows, and as they are elsewhere.
 in UTF\-16, as \f[CR]>\f[R] writes them in Windows PowerShell 5.1.
 That shell damages names that are not ASCII: use \f[CR]cmd\f[R] for
 those.
+.SH JSON OUTPUT
+With \f[B]\-j\f[R], each file gives one object on its own line (JSON
+Lines):
+.IP
+.EX
+{\(dqfile\(dq:\(dqempty\(dq,\(dqfunction\(dq:\(dqZXH64\(dq,\(dqversion\(dq:\(dqv0.1\(dq,\(dqseed\(dq:\(dq0\(dq,\(dqchecksum\(dq:\(dqdb58c89da514b48d\(dq}
+.EE
+.PP
+The seed is a string, because many programs round numbers above 2\(ha53.
+With \f[B]\-c\f[R]:
+.IP
+.EX
+{\(dqfile\(dq:\(dqempty\(dq,\(dqstatus\(dq:\(dqok\(dq}
+.EE
+.PP
+The status is \f[CR]ok\f[R], \f[CR]corrupted\f[R], \f[CR]unreadable\f[R]
+or \f[CR]not_checked\f[R], the last for a file summed by another version
+of zxhash.
+Messages still go to the standard error, and the exit status is the same
+as without \f[B]\-j\f[R].
+.PP
+JSON is always UTF\-8: in a name that is not, each invalid byte is
+written as U+FFFD.
 .SH EXIT STATUS
 .TP
 \f[B]0\f[R]
@@ -135,6 +162,12 @@ find photos \-type f \-exec zxhsum \-H 128 {} + > sums.txt
 .IP
 .EX
 zxhsum disk.iso | awk \(aq{print $4}\(aq
+.EE
+.PP
+\f[B]The files that are not intact, with jq:\f[R]
+.IP
+.EX
+zxhsum \-cqj sums.txt | jq \-r .file
 .EE
 .PP
 \f[B]From a pipe:\f[R]

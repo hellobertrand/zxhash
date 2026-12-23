@@ -167,3 +167,14 @@ endif()
 run(0 "^ZXH64   v0.1  s0  db58c89da514b48d  empty\n$" --color=always empty)
 run(2 "^$" --color=blue -c list)
 run(2 "^$" --color)
+
+# JSON: one object per line, without colors.
+run(0 "^{\"file\":\"empty\",\"function\":\"ZXH64\",\"version\":\"v0.1\",\"seed\":\"42\",\"checksum\":\"779bd45f6e290826\"}\n$"
+    -j -s 42 empty)
+run(0 "^{\"file\":\"${name}\"," --json --color=always "${name}")
+run(1 "^{\"file\":\"empty\",\"status\":\"ok\"}\n{\"file\":\"empty\",\"status\":\"corrupted\"}\n{\"file\":\"empty\",\"status\":\"not_checked\"}\n$"
+    -cj --color=always list)
+run(1 "^{\"file\":\"empty\",\"status\":\"corrupted\"}\n{[^\n]*not_checked\"}\n$" -cqj list)
+file(WRITE "${DIR}/list" "ZXH64   v0.1  s0  db58c89da514b48d  gone\n\\ZXH64   v0.2  s0  00  a\"\\\\\\n\n")
+run(1 "^{\"file\":\"gone\",\"status\":\"unreadable\"}\n{\"file\":\"a.\"..?.?.?u000a\",\"status\":\"not_checked\"}\n$" -c -j list)
+run(2 "^$" --json=1 empty)
