@@ -15,6 +15,8 @@
 #   make format       Format source code with clang-format
 #   make format-check Check formatting (CI mode)
 #   make lint         Scan sources for non-ASCII characters and integer suffixes (CI mirror)
+#   make man          Regenerate src/cli/zxhsum.1 from src/cli/zxhsum.1.md (pandoc)
+#   make man-check    Check that src/cli/zxhsum.1 is up to date (CI mode)
 #   make doc          Generate Doxygen documentation
 #   make clean        Remove build directories
 #
@@ -26,7 +28,7 @@ CMAKE       ?= cmake
 CMAKE_EXTRA ?=
 JOBS        ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
-.PHONY: all test test-rosetta test-wasm fuzz bench charts format format-check lint doc clean
+.PHONY: all test test-rosetta test-wasm fuzz bench charts format format-check lint man man-check doc clean
 
 # ── Build ────────────────────────────────────────────────────
 all:
@@ -103,6 +105,20 @@ lint:
 	if [ $$rc -eq 0 ]; then echo "ERROR: unsigned suffix other than U or ULL found."; exit 1; fi; \
 	if [ $$rc -ne 1 ]; then echo "ERROR: git grep failed (exit $$rc)."; exit 1; fi; \
 	echo "OK: All unsigned suffixes are U or ULL."
+
+# ── Man page ─────────────────────────────────────────────────
+# src/cli/zxhsum.1 is committed, so building never needs pandoc.
+# CI pins the pandoc version: another one may render differently.
+# -smart keeps "--option" as two hyphens instead of an en dash.
+PANDOC    ?= pandoc
+MAN_FLAGS := --standalone --from markdown-smart --to man --shift-heading-level-by=-1 \
+             -M header="User Commands" -M footer=zxhash
+man:
+	@$(PANDOC) $(MAN_FLAGS) src/cli/zxhsum.1.md -o src/cli/zxhsum.1
+
+man-check:
+	@$(PANDOC) $(MAN_FLAGS) src/cli/zxhsum.1.md | diff -u src/cli/zxhsum.1 - \
+	    || { echo "src/cli/zxhsum.1 is stale: run 'make man'"; exit 1; }
 
 # ── Documentation ────────────────────────────────────────────
 doc:

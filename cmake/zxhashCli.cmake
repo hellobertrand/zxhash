@@ -12,6 +12,9 @@ if(ZXH_BUILD_CLI AND NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
 
     if(ZXH_INSTALL)
         install(TARGETS zxhsum RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+        if(NOT WIN32)
+            install(FILES src/cli/zxhsum.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+        endif()
     endif()
 
     if(ZXH_BUILD_TESTS)

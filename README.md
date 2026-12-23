@@ -64,12 +64,18 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
 `zxhsum` works like `sha256sum`. It is built and installed with the CMake project:
 
 ```bash
-zxhsum *.iso > sums.txt     # zxh64; -a 32 or -a 128 for the others
+zxhsum *.iso > sums.txt     # zxh64; -H 32 or -H 128 for the others, -s for a seed
 zxhsum -c sums.txt          # check them
 ```
 
-Each line looks like `zxh64-v1:db58c89da514b48d  file`. `v1` is the version of the results: files
-summed with another one are reported as not checked, not as corrupted.
+Each line holds the function, the version of the results, the seed, the checksum and the file:
+
+```text
+ZXH64   v0.1  s0  db58c89da514b48d  file
+```
+
+Files summed with other results than `v0.1` are reported as not checked, not as corrupted.
+Every option is in the [man page](src/cli/zxhsum.1.md).
 
 ## Quality
 
