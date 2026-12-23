@@ -4,10 +4,8 @@
 # Copyright (c) Bertrand Lebonnois.
 #
 # Benchmark against memcpy, rapidhash, lanehash and xxHash, none of which is in this
-# repository: they are downloaded from their official repositories. rapidhash and lanehash are
-# taken at the HEAD of the default branch, updated each time CMake runs, xxHash at release
-# 0.8.4; the benchmark prints the versions used. Setting one of the ZXH_*_DIR variables uses
-# that directory instead.
+# repository: they are downloaded from their official repositories, at the releases set below.
+# The benchmark prints them. Setting one of the ZXH_*_DIR variables uses that directory instead.
 
 if(ZXH_BUILD_BENCH)
     set(ZXH_RAPIDHASH_DIR "" CACHE PATH "Directory of rapidhash.h (default: download)")
@@ -15,23 +13,17 @@ if(ZXH_BUILD_BENCH)
     set(ZXH_XXHASH_DIR "" CACHE PATH "Directory of xxhash.h (default: download)")
 
     include(FetchContent)
-    find_package(Git QUIET)
-
-    # Short commit of a downloaded repository.
-    function(zxh_revision dir out)
-        execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${dir}" rev-parse --short=7 HEAD
-            OUTPUT_VARIABLE _rev OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-        set(${out} "${_rev}" PARENT_SCOPE)
-    endfunction()
 
     # SOURCE_SUBDIR names no CMake project: the files are downloaded, nothing more.
     FetchContent_Declare(rapidhash
         GIT_REPOSITORY https://github.com/Nicoshev/rapidhash.git
-        GIT_TAG origin/HEAD
+        GIT_TAG rapidhash_v3
+        GIT_SHALLOW TRUE
         SOURCE_SUBDIR none)
     FetchContent_Declare(lanehash
         GIT_REPOSITORY https://github.com/ccipherx/lanehash.git
-        GIT_TAG origin/HEAD
+        GIT_TAG v0.5.1
+        GIT_SHALLOW TRUE
         SOURCE_SUBDIR none)
     FetchContent_Declare(xxhash
         GIT_REPOSITORY https://github.com/Cyan4973/xxHash.git
@@ -43,14 +35,14 @@ if(ZXH_BUILD_BENCH)
     if(NOT _zxh_rapidhash_dir)
         FetchContent_MakeAvailable(rapidhash)
         set(_zxh_rapidhash_dir "${rapidhash_SOURCE_DIR}")
-        zxh_revision("${rapidhash_SOURCE_DIR}" _zxh_rapidhash_rev)
+        set(_zxh_rapidhash_rev "v3")
     endif()
     set(_zxh_lanehash_dir "${ZXH_LANEHASH_DIR}")
     set(_zxh_lanehash_rev "local")
     if(NOT _zxh_lanehash_dir)
         FetchContent_MakeAvailable(lanehash)
         set(_zxh_lanehash_dir "${lanehash_SOURCE_DIR}/lanehash-c")
-        zxh_revision("${lanehash_SOURCE_DIR}" _zxh_lanehash_rev)
+        set(_zxh_lanehash_rev "v0.5.1")
     endif()
 
     set(_zxh_xxhash_dir "${ZXH_XXHASH_DIR}")
