@@ -78,6 +78,16 @@ if(ZXH_BUILD_TESTS)
         endif()
     endif()
 
+    # Run-time dispatch: every variant this CPU can run.
+    add_executable(zxhash_test_dispatch tests/unit/dispatch.c)
+    target_link_libraries(zxhash_test_dispatch PRIVATE zxhash::dispatch)
+    zxh_apply_warnings(zxhash_test_dispatch)
+    if(ZXH_TARGET_X86)
+        target_compile_definitions(zxhash_test_dispatch PRIVATE ZXH_DISPATCH_X86)
+    endif()
+    add_test(NAME dispatch COMMAND zxhash_test_dispatch)
+    set_tests_properties(dispatch PROPERTIES LABELS quick)
+
     # The header alone, under the strictest warnings, as C and as C++.
     add_library(zxhash_header_c OBJECT tests/packaging/consumer.c)
     target_link_libraries(zxhash_header_c PRIVATE zxhash::zxhash)

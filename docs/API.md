@@ -64,11 +64,26 @@ a result.
 | `ZXH_PREFETCH` | Software prefetch distance in bytes, 0 for none. Default: 3072 with AVX-512, 0 elsewhere |
 
 The backend follows the compiler flags: `-mavx2`, `-mavx512f`, `-march=native`, `/arch:AVX2`.
-Without any, x86-64 gets SSE2 and AArch64 gets NEON. There is no choice at run time: to ship one
-binary for several CPUs, compile the file that calls zxhash once per CPU level and dispatch above it.
+Without any, x86-64 gets SSE2 and AArch64 gets NEON. To choose at run time,
+see below.
 
 `ZXH_VERSION_MAJOR`, `ZXH_VERSION_MINOR`, `ZXH_VERSION_PATCH` and `ZXH_VERSION_NUMBER`
 (for example 100 for 0.1.0) give the version.
+
+## Run-time dispatch
+
+`zxhash_dispatch.h`, optional, holds the same functions with the backend picked for the CPU the
+program runs on. It has a file to compile: see
+[INSTALL.md](INSTALL.md#one-binary-for-several-x86-64-cpus).
+
+| Function | Same as |
+|---|---|
+| `zxh64_dispatch`, `zxh32_dispatch`, `zxh128_dispatch` | `zxh64`, `zxh32`, `zxh128` |
+| `zxh_update_dispatch` | `zxh_update`; the other streaming functions are those of `zxhash.h` |
+| `zxh_backend_dispatch` | `zxh_backend` |
+
+Results are the same. On x86-64 it chooses between AVX-512, AVX2 and SSE2; elsewhere there is one
+backend, and nothing to choose.
 
 ## What it is not for
 

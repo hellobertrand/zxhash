@@ -131,7 +131,7 @@
  * definition: another value gives other results. */
 #define ZXH_STRIDE 384
 #define ZXH_LANES (ZXH_STRIDE / 8)       /* 64-bit words in the state */
-#define ZXH_JOINED 16              /* 64-bit words left once the rows are joined */
+#define ZXH_JOINED 16                    /* 64-bit words left once the rows are joined */
 #define ZXH_GOLDEN 0x9E3779B97F4A7C15ULL /* 2^64 / golden ratio, for the length */
 
 /* The first 52 outputs of splitmix64 from state 0. */

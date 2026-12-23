@@ -8,11 +8,12 @@
 set(ZXH_TARGET_X86 OFF)
 include(CheckCSourceCompiles)
 # Compile only, no link. The compiler knows better than CMAKE_SYSTEM_PROCESSOR (-m32, Rosetta).
+# ARM64EC defines the x86-64 macros too, but has no AVX flags.
 set(_zxh_try_type "${CMAKE_TRY_COMPILE_TARGET_TYPE}")
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 unset(ZXH_COMPILER_X86_64 CACHE)  # rerun: target flags may have changed
 check_c_source_compiles("
-#if !defined(__x86_64__) && !defined(_M_X64)
+#if (!defined(__x86_64__) && !defined(_M_X64)) || defined(_M_ARM64EC) || defined(__arm64ec__)
 #error not x86-64
 #endif
 int zxh_x86_64_probe;" ZXH_COMPILER_X86_64)
