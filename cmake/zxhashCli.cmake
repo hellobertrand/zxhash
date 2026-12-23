@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# zxhash - Fast non-cryptographic checksum
+#
+# Copyright (c) Bertrand Lebonnois.
+#
+# zxhsum, the command: build, installation and test.
+
+if(ZXH_BUILD_CLI AND NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+    add_executable(zxhsum src/cli/zxhsum.c)
+    target_link_libraries(zxhsum PRIVATE zxhash::dispatch)
+    zxh_apply_warnings(zxhsum)
+
+    if(ZXH_INSTALL)
+        install(TARGETS zxhsum RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    endif()
+
+    if(ZXH_BUILD_TESTS)
+        add_test(NAME zxhsum COMMAND ${CMAKE_COMMAND}
+            "-DZXHSUM=$<TARGET_FILE:zxhsum>" "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
+            "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/zxhsum-test"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/zxhsum.cmake")
+        set_tests_properties(zxhsum PROPERTIES LABELS quick)
+    endif()
+endif()
