@@ -5,8 +5,8 @@
  * Copyright (c) Bertrand Lebonnois.
  */
 
-/* zxhash against rapidhash, lanehash, XXH3-64, XXH3-128, XXH64 and memcpy. Median GB/s of the runs.
- */
+/* zxhash against rapidhash, lanehash, XXH3-64, XXH3-128, XXH64 and memcpy. Median GB/s of the runs,
+ * printed as Markdown. */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
@@ -95,29 +95,36 @@ static int cmp(const void* a, const void* b) {
 
 /* One table: the speed on chunks of `size` bytes taken in turn from a working set of `set`. */
 static void title(const char* where) {
-    printf("\n%s\n%8s | %8s  %9s  %8s  %8s  %8s | %7s | %8s  %8s | %7s | %7s\n", where, "chunk",
-           "zxhash", "rapidhash", "lanehash", "XXH3-64", "XXH64", "vs best", "zxh128", "XXH3-128",
+    printf("\n## %s\n\n", where);
+    printf("| %8s | %9s | %9s | %9s | %9s | %9s | %7s | %9s | %9s | %7s | %7s |\n", "chunk",
+           "zxh64", "rapidhash", "lanehash", "XXH3-64", "XXH64", "vs best", "zxh128", "XXH3-128",
            "vs best", "memcpy");
+    printf(
+        "|---------:|----------:|----------:|----------:|----------:|----------:|--------:|"
+        "----------:|----------:|--------:|--------:|\n");
 }
 static void label(size_t size) {
     if (size < 1024)
-        printf("%6zu B |", size);
+        printf("| %6zu B |", size);
     else if (size < (1U << 20))
-        printf("%4zu KiB |", size >> 10);
+        printf("| %4zu KiB |", size >> 10);
     else
-        printf("%4zu MiB |", size >> 20);
+        printf("| %4zu MiB |", size >> 20);
 }
-/* The speeds of zxhash, then of n - 1 others, the fastest marked, and zxhash against the best
+/* The speeds of zxhash, then of n - 1 others, the fastest in bold, and zxhash against the best
  * of the others. */
 static void group(const double* m, int n) {
     double best = 0;
     int t;
     for (t = 1; t < n; t++)
         if (m[t] > best) best = m[t];
-    for (t = 0; t < n; t++)
-        printf(" %*.1f%c", n > 2 && t == 1 ? 9 : 8, m[t],
-               (t ? m[t] >= best && best > m[0] : m[0] >= best) ? '*' : ' ');
-    printf("| %+5.0f %% |", 100 * (m[0] / best - 1));
+    for (t = 0; t < n; t++) {
+        const int fastest = t ? m[t] >= best && best > m[0] : m[0] >= best;
+        char cell[32];
+        snprintf(cell, sizeof cell, fastest ? "**%.1f**" : "%.1f", m[t]);
+        printf(" %9s |", cell);
+    }
+    printf(" %+5.0f %% |", 100 * (m[0] / best - 1));
 }
 
 static void row(const uint8_t* buf, size_t set, size_t size) {
@@ -147,7 +154,7 @@ static void row(const uint8_t* buf, size_t set, size_t size) {
     label(size);
     group(m, 5);
     group(m + 5, 2);
-    printf(" %7.1f\n", m[7]);
+    printf(" %7.1f |\n", m[7]);
 }
 
 /* 512 KiB given to the streaming functions in pieces of `size` bytes */
@@ -181,11 +188,11 @@ int main(void) {
     if (!buf || !sinkbuf) return 1;
     memset(sinkbuf, 1, 2U << 20);
     for (i = 0; i < dram; i++) buf[i] = (uint8_t)((i * 2654435761U) >> 13);
-    printf("zxhash benchmark, backend %s\n", zxh_backend());
+    printf("# zxhash benchmark\n\nBackend %s, ", zxh_backend());
     printf("against rapidhash %s, lanehash %s, xxHash %d.%d.%d (XXH3 %s)\n\n", BENCH_RAPIDHASH_REV,
            BENCH_LANEHASH_REV, XXH_VERSION_MAJOR, XXH_VERSION_MINOR, XXH_VERSION_RELEASE,
            xxh_backend());
-    printf("GB/s, higher is better. * = fastest of its group.\n");
+    printf("GB/s, higher is better. Bold: fastest of its group.\n");
     printf("vs best = zxhash against the fastest of the others: 64-bit hashes, then 128-bit.\n");
     title("Data in L1 cache (32 KiB in total)");
     for (s = 64; s <= 32768; s *= 2) row(buf, 32768, s);
@@ -193,8 +200,9 @@ int main(void) {
     for (s = 4096; s <= (2U << 20); s *= 2) row(buf, 2U << 20, s);
     title("Data in memory (512 MiB in total)");
     for (s = 4096; s <= (2U << 20); s *= 8) row(buf, dram, s);
-    printf("\nStreaming, 512 KiB given in pieces\n%8s | %8s  %8s | %7s |\n", "piece", "zxhash",
-           "XXH3-64", "vs best");
+    printf("\n## Streaming, 512 KiB given in pieces\n\n");
+    printf("| %8s | %9s | %9s | %7s |\n", "piece", "zxh64", "XXH3-64", "vs best");
+    printf("|---------:|----------:|----------:|--------:|\n");
     for (s = 64; s <= 65536; s *= 4) stream_row(buf, s);
     return 0;
 }
