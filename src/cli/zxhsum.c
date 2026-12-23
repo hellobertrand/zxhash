@@ -242,17 +242,20 @@ static void list_start(list_t* l, FILE* f) {
     if (l->count == 3 && !memcmp(l->next, "\xEF\xBB\xBF", 3)) l->count = 0;
 }
 
-/* The next UTF-16 unit, or -1 at the end. */
+/* The next UTF-16 unit, or -1 at the end. One cut by the end of the file gives half of a surrogate
+ * pair, which list_getc() refuses. */
 static long list_unit(list_t* l) {
     const long held = l->held;
     int a, b;
     l->held = -1;
     if (held >= 0) return held;
-    if ((a = getc(l->f)) == EOF || (b = getc(l->f)) == EOF) return -1;
+    if ((a = getc(l->f)) == EOF) return -1;
+    if ((b = getc(l->f)) == EOF) return 0xD800;
     return l->encoding == UTF16_LE ? a | b << 8 : a << 8 | b;
 }
 
-/* getc() for a list. */
+/* getc() for a list. Damaged UTF-16 gives a null byte, which parse() refuses: replacing it could
+ * give the name of another file. */
 static int list_getc(list_t* l) {
     long c;
     int shift;
@@ -266,7 +269,7 @@ static int list_getc(list_t* l) {
             c = 0x10000 + ((c - 0xD800) << 10) + (low - 0xDC00);
         } else {
             l->held = low;
-            c = 0xFFFD; /* the other half is missing */
+            return 0; /* the other half is missing */
         }
     }
     shift = c < 0x800 ? 6 : c < 0x10000 ? 12 : 18;
