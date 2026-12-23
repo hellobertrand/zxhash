@@ -55,7 +55,7 @@
  * Why 384 bytes of state: 256 leave a wide AVX-512 core waiting on latency, 512 no longer
  * fit in the registers of NEON and AVX2.
  *
- * Built on ideas from lanehash (parallel 32x32->64 lanes, overlapping last read) and
+ * Inspired by lanehash (parallel 32x32->64 lanes, overlapping last read) and
  * rapidhash (64x64->128 multiply-fold).
  */
 #ifndef ZXHASH_H

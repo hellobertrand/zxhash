@@ -83,6 +83,9 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
 
 Copyright (c) Bertrand Lebonnois, [BSD 3-Clause](LICENSE).
 
-Built on ideas from [lanehash](https://github.com/ccipherx/lanehash) (parallel 32x32->64 lanes,
+Inspired by [lanehash](https://github.com/ccipherx/lanehash) (parallel 32x32->64 lanes,
 overlapping last read) and [rapidhash](https://github.com/Nicoshev/rapidhash) (64x64->128
 multiply-fold).
+
+The constants are outputs of [splitmix64](https://prng.di.unimi.it/splitmix64.c) by Sebastiano
+Vigna (public domain), after [Steele, Lea and Flood, 2014](https://doi.org/10.1145/2714064.2660195).
