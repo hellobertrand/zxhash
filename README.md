@@ -1,4 +1,4 @@
-# zxhash - Very Very Fast Checksum
+# zxhash - Very Fast Non-Cryptographic Hash for Checksums
 
 [![Build](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml/badge.svg)](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml)
 [![Fuzzing](https://github.com/hellobertrand/zxhash/actions/workflows/fuzzing.yml/badge.svg)](https://github.com/hellobertrand/zxhash/actions/workflows/fuzzing.yml)
@@ -6,7 +6,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hellobertrand/zxhash/badge)](https://scorecard.dev/viewer/?uri=github.com/hellobertrand/zxhash)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
-zxhash is a very fast non-cryptographic checksum for bulk data. It detects accidental corruption,
+zxhash is a very fast non-cryptographic hash algorithm for bulk data. It detects accidental corruption,
 works on any size, and is at its best from 4 KiB, the size of a memory page.
 
 ```c
@@ -53,6 +53,8 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 | Neoverse V2 (NEON) | **49.5** | 30.7 | 23.5 | 28.1 | 15.6 |
 | EPYC 9B45, Zen 5 (AVX-512) | **122.2** | 40.4 | 109.7 | 92.8 | 23.0 |
 | EPYC 7B13, Zen 3 (AVX2) | **66.6** | 24.2 | 66.2 | 54.3 | 10.1 |
+| Loongson 3C5000L (LASX) | **25.1** | 13.0 | 12.8 | 16.2 | 8.7 |
+| SpacemiT X60 (RVV) | **2.3** | 1.4 | 0.5 | 1.4 | 1.7 |
 
 128-bit hashes:
 
@@ -62,6 +64,8 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 | Neoverse V2 (NEON) | **47.5** | 23.6 | 28.1 |
 | EPYC 9B45, Zen 5 (AVX-512) | **122.7** | 109.3 | 92.1 |
 | EPYC 7B13, Zen 3 (AVX2) | **65.9** | 65.7 | 54.6 |
+| Loongson 3C5000L (LASX) | **25.1** | 12.7 | 16.5 |
+| SpacemiT X60 (RVV) | **2.3** | 0.5 | 1.4 |
 
 Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
