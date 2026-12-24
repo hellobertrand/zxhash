@@ -264,6 +264,7 @@ ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, si
         zxh_absorb(s, a ^ (k[0] + seed), b ^ (k[1] + seed));
     } else {
         const uint8_t* const e = p + len;
+        const uint64_t* const k0 = k;
         if (len <= 128) { /* from both ends */
             if (len > 32) {
                 if (len > 64) {
@@ -279,16 +280,19 @@ ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, si
             }
             zxh_piece(s, p, k, 0, seed);
         } else {
-            size_t i = 0;
-            for (; 16 * i + 64 < len; i += 4) {
-                zxh_piece(s, p + 16 * i, k, i, seed);
-                zxh_piece(s, p + 16 * i + 16, k, i + 1, seed);
-                zxh_piece(s, p + 16 * i + 32, k, i + 2, seed);
-                zxh_piece(s, p + 16 * i + 48, k, i + 3, seed);
-            }
-            for (; 16 * i + 16 < len; i++) zxh_piece(s, p + 16 * i, k, i, seed);
+            do {
+                zxh_piece(s, p, k, 0, seed);
+                zxh_piece(s, p + 16, k, 1, seed);
+                zxh_piece(s, p + 32, k, 2, seed);
+                zxh_piece(s, p + 48, k, 3, seed);
+                p += 64;
+                k += 8;
+                ZXH_HIDE(p);
+                ZXH_HIDE(k);
+            } while (p < e - 64);
+            for (; p < e - 16; p += 16, k += 2) zxh_piece(s, p, k, 0, seed);
         }
-        zxh_piece(s, e - 16, k, 23, seed);
+        zxh_piece(s, e - 16, k0, 23, seed);
     }
 }
 
