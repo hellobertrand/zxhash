@@ -16,40 +16,85 @@ concurrency:
 
 jobs:
   # ===========================================================================
-  # Tier 1: native runners
+  # Tier 1: Main architectures
   # ===========================================================================
   build-tier1:
     name: "Tier 1: ${{ matrix.name }}"
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    continue-on-error: ${{ matrix.runner == 'ubuntu-24.04-riscv' }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "i386 (ubuntu 24.04)", runner: ubuntu-24.04, install_32bit_x86: true }
-          - { name: "i386 (windows 2025)", runner: windows-2025, cmake_args: "-A Win32" }
+          - { name: "x86_64 (ubuntu 22.04)", runner: ubuntu-22.04, os: linux }
+          - { name: "i386 (ubuntu 22.04)", runner: ubuntu-22.04, os: linux, install_32bit_x86: true, arch_flags: "-m32" }
+          - { name: "arm64 (ubuntu 22.04)", runner: ubuntu-22.04-arm, os: linux }
+          - { name: "x86_64 (ubuntu 24.04)", runner: ubuntu-24.04, os: linux }
+          - { name: "i386 (ubuntu 24.04)", runner: ubuntu-24.04, os: linux, install_32bit_x86: true, arch_flags: "-m32" }
+          - { name: "arm64 (ubuntu 24.04)", runner: ubuntu-24.04-arm, os: linux }
+          - { name: "x86_64 (ubuntu 26.04)", runner: ubuntu-26.04, os: linux }
+          - { name: "i386 (ubuntu 26.04)", runner: ubuntu-26.04, os: linux, install_32bit_x86: true, arch_flags: "-m32" }
+          - { name: "arm64 (ubuntu 26.04)", runner: ubuntu-26.04-arm, os: linux }
+          # RISE runner (TH1520, C910): real hardware, where QEMU only emulates.
+          - { name: "riscv64 (ubuntu 24.04, RISE)", runner: ubuntu-24.04-riscv, os: linux, install_gcc14: true, arch_flags: "-mtune=generic-ooo" }
+          - { name: "x86_64 (windows 2022)", runner: windows-2022, os: windows, cmake_arch: x64 }
+          - { name: "i386 (windows 2022)", runner: windows-2022, os: windows, cmake_arch: Win32 }
+          - { name: "x86_64 (windows 2025)", runner: windows-2025, os: windows, cmake_arch: x64 }
+          - { name: "i386 (windows 2025)", runner: windows-2025, os: windows, cmake_arch: Win32 }
+          - { name: "arm64 (windows 11)", runner: windows-11-arm, os: windows, cmake_arch: ARM64 }
+          # Windows ARM 32-bit: unsupported by Windows SDK 10.0.26100+.
+          - { name: "x86_64 (macos 15)", runner: macos-15-intel, os: macos }
+          - { name: "arm64 (macos 15)", runner: macos-15, os: macos }
+          - { name: "x86_64 (macos 26)", runner: macos-26-intel, os: macos }
+          - { name: "arm64 (macos 26)", runner: macos-26, os: macos }
+          # Preview image (macOS 27, Xcode 27 beta, arm64 only): runner-images#14404.
+          - { name: "arm64 (macos 27)", runner: xcode-27, os: macos }
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Case: Linux x86 (32-bit)
       - name: Install x86 32-bit libs
         if: matrix.install_32bit_x86
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-multilib g++-multilib
-          echo "CFLAGS=-m32" >> "$GITHUB_ENV"
-          echo "CXXFLAGS=-m32" >> "$GITHUB_ENV"
 
+      - name: Install GCC 14 (riscv64)
+        if: matrix.install_gcc14
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake gcc-14 g++-14
+          echo "CC=gcc-14" >> "$GITHUB_ENV"
+          echo "CXX=g++-14" >> "$GITHUB_ENV"
+          uname -r
+          grep -m1 '^isa' /proc/cpuinfo || true
+
+      # The library is one header: no static and shared builds to tell apart.
       - name: Configure, Build & Test
         shell: bash
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZXH_NATIVE_ARCH=OFF ${{ matrix.cmake_args }}
+          if [ -n "${{ matrix.arch_flags }}" ]; then
+              export CFLAGS="${{ matrix.arch_flags }}"
+              export CXXFLAGS="${{ matrix.arch_flags }}"
+          fi
+
+          ARGS=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DZXH_NATIVE_ARCH=OFF)
+          if [ "${{ matrix.os }}" = "windows" ]; then
+              ARGS+=(-A ${{ matrix.cmake_arch }})
+          fi
+
+          cmake -S . -B build "${ARGS[@]}"
           cmake --build build --config Release --parallel
           ctest --test-dir build -C Release --output-on-failure --parallel 4
 
   # ===========================================================================
   # Tiers 2 & 3: Linux, cross-compiled in debian:trixie and tested via QEMU.
+  #   Tier 2: Debian release architectures (x86_64, arm64 and i386 run
+  #           natively in Tier 1).
+  #   Tier 3: Debian ports and retired architectures.
   # Most run the scalar backend, armhf NEON; ppc64, s390x, sparc64, hppa, m68k
   # and powerpc are big-endian. "quick" compares with the reference
   # implementation, which is what an architecture can break.
@@ -94,6 +139,14 @@ jobs:
             cross_pkg: g++-loongarch64-linux-gnu
             cross_prefix: loongarch64-linux-gnu
             cmake_processor: loongarch64
+            qemu_binary: qemu-loongarch64
+          # Without LSX, which GCC enables by default and may vectorize with.
+          - name: loong64-nolsx
+            tier: 2
+            cross_pkg: g++-loongarch64-linux-gnu
+            cross_prefix: loongarch64-linux-gnu
+            cmake_processor: loongarch64
+            cmake_c_flags: "-march=loongarch64"
             qemu_binary: qemu-loongarch64
           # Tier 3
           - name: armv6
@@ -216,13 +269,48 @@ jobs:
           ctest --test-dir build --output-on-failure -L quick -j"$(nproc)"
 
   # ===========================================================================
-  # Tier 2: the AVX-512 backend under Intel SDE. Hosted runners do not all have
-  # AVX-512, and the tests skip a backend the CPU lacks.
+  # x86_64 under Intel SDE: one job per backend. The emulated CPU decides which
+  # one the run-time dispatch picks, and the tests skip those it lacks.
+  #   -mrm  Merom (Core 2)  -> SSE2; in ubuntu:26.04, the runner's glibc is
+  #                            amd64v3
+  #   -hsw  Haswell         -> AVX2
+  #   -icx  Ice Lake Server -> AVX-512
+  # Tier 3 (APX): everything compiled with -mapxf, so GCC uses the 16 extended
+  # GPRs and the other APX forms. Needs GCC >= 14 (ubuntu-26.04 ships 15).
+  #   -dmr  Diamond Rapids  -> AVX-512, in APX encodings
   # ===========================================================================
   build-amd64-sde:
-    name: "Tier 2: x86_64 (sde avx-512)"
-    runs-on: ubuntu-24.04
+    name: "Tier ${{ matrix.tier }}: x86_64 (sde ${{ matrix.simd }})"
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - simd: sse2
+            tier: 2
+            runner: ubuntu-latest
+            container: ubuntu:26.04
+            sde_chip: mrm
+            backend: sse2
+          - simd: avx2
+            tier: 2
+            runner: ubuntu-latest
+            sde_chip: hsw
+            backend: avx2
+          - simd: avx-512
+            tier: 2
+            runner: ubuntu-latest
+            sde_chip: icx
+            backend: avx512
+          # Tier 3
+          - simd: apx
+            tier: 3
+            runner: ubuntu-26.04
+            sde_chip: dmr
+            backend: avx512
+            cmake_c_flags: "-mapxf"
     env:
       # Pinned + checksum-verified (Intel requires a license acceptance to
       # download; the tarball itself is served from downloadmirror.intel.com).
@@ -231,6 +319,13 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install build tools
+        run: |
+          SUDO=$(command -v sudo || true)  # none in the container
+          $SUDO apt-get update
+          $SUDO env DEBIAN_FRONTEND=noninteractive \
+            apt-get install -y cmake build-essential curl xz-utils ca-certificates
 
       - name: Restore SDE cache
         id: sde-cache
@@ -255,8 +350,74 @@ jobs:
           path: sde.tar.xz
           key: ${{ steps.sde-cache.outputs.cache-primary-key }}
 
-      - name: Build & Test under SDE
+      - name: Configure, Build & Test under SDE
+        shell: bash
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZXH_NATIVE_ARCH=OFF
-          cmake --build build --parallel --target zxhash_test_avx512
-          sde64 -icx -- ./build/zxhash_test_avx512 known_answers reference
+          cmake -S . -B build \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+              -DCMAKE_C_FLAGS="${{ matrix.cmake_c_flags }}" \
+              -DZXH_NATIVE_ARCH=OFF \
+              -DCMAKE_TEST_LAUNCHER="sde64;-${{ matrix.sde_chip }};--"
+
+          # CMake < 3.29 ignores the launcher: the tests would pass natively.
+          if ! grep -q '"sde64"' build/CTestTestfile.cmake; then
+              echo "::error::CTest does not run the tests under SDE ($(cmake --version | head -1))"
+              exit 1
+          fi
+
+          cmake --build build --parallel
+
+          # A skipped test is not a failure: check that this backend does run.
+          sde64 -${{ matrix.sde_chip }} -- ./build/zxhash_test_dispatch | tee dispatch.txt
+          grep -q 'dispatched to ${{ matrix.backend }}$' dispatch.txt
+
+          ctest --test-dir build --output-on-failure -L quick -j"$(nproc)"
+
+  # MSVC's AVX-512 backend under SDE: hosted runners do not all have AVX-512.
+  # Windows reports the features of the real CPU, not of the emulated one: the
+  # test is told not to ask, and the run-time dispatch is not tested here.
+  build-windows-sde:
+    name: "Tier 2: x86_64 (windows 2025, sde avx-512)"
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      SDE_URL: "https://downloadmirror.intel.com/915934/sde-external-10.8.0-2026-03-15-win.tar.xz"
+      SDE_SHA256: "176f87c80eb42bb91b73e1428f4a0fd067df322f901f9b4359b20b86b92c2bae"
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore SDE cache
+        id: sde-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: sde.tar.xz
+          key: sde-win-${{ env.SDE_SHA256 }}
+
+      - name: Install Intel SDE (pinned + checksum-verified)
+        shell: bash
+        run: |
+          # The checksum below also covers a tarball restored from the cache.
+          [ -f sde.tar.xz ] || curl -fsSL -o sde.tar.xz "$SDE_URL"
+          echo "${SDE_SHA256}  sde.tar.xz" | sha256sum -c -
+          # SDE 10.8 fails to start from a path with a one-character directory.
+          SDE_DIR="/c/zxh-sde"
+          mkdir -p "$SDE_DIR"
+          tar -xf sde.tar.xz -C "$SDE_DIR" --strip-components=1
+          cygpath -w "$SDE_DIR" >> "$GITHUB_PATH"
+
+      - name: Save SDE cache
+        if: github.ref == 'refs/heads/main' && steps.sde-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: sde.tar.xz
+          key: ${{ steps.sde-cache.outputs.cache-primary-key }}
+
+      - name: Configure, Build & Test under SDE
+        shell: bash
+        run: |
+          export CFLAGS="-DZXH_TEST_ASSUME_CPU"
+          cmake -S . -B build -A x64 -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DZXH_NATIVE_ARCH=OFF
+          cmake --build build --config Release --parallel --target zxhash_test_avx512
+          sde -icx -- ./build/Release/zxhash_test_avx512.exe known_answers reference streaming
