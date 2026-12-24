@@ -9,6 +9,7 @@
  * printed as Markdown. */
 #define _POSIX_C_SOURCE 200809L
 #define _DARWIN_C_SOURCE /* sysctlbyname() */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -146,6 +147,19 @@ static void print_level(const char* before, int level) {
         printf("%.0f GB", v / 1073741824);
 }
 
+/* The compiler changes some results a lot, such as those of XXH3 in streaming. */
+static void print_compiler(void) {
+#if defined(__apple_build_version__)
+    printf("Apple clang %d.%d.%d", __clang_major__, __clang_minor__, __clang_patchlevel__);
+#elif defined(__clang__)
+    printf("clang %d.%d.%d", __clang_major__, __clang_minor__, __clang_patchlevel__);
+#elif defined(__GNUC__)
+    printf("GCC %d.%d.%d", __GNUC__, __GNUC_MINOR__, __GNUC_PATCHLEVEL__);
+#else
+    printf("unknown compiler");
+#endif
+}
+
 /* SIMD code used by XXH3 */
 static const char* xxh_backend(void) {
     switch ((int)XXH_VECTOR) {
@@ -225,48 +239,117 @@ static int cmp(const void* a, const void* b) {
     return (x > y) - (x < y);
 }
 
-/* One table: the speed on chunks of `size` bytes taken in turn from a working set of `set`.
- * `level` is that of the cache, 0 for the memory: its real size ends the title. */
+/* The functions measured: the 64-bit hashes first, zxhash before the others in each group. */
+enum { ZXH64, XXH3 = 3, ZXH128 = 5, MEMCPY = 7 };
+static const char* names[NF] = {"zxh64", "rapidhash", "lanehash", "XXH3-64",
+                                "XXH64", "zxh128",    "XXH3-128", "memcpy"};
+
+/* Median speeds for each size of chunk, 0 if not measured. */
+typedef struct {
+    size_t size;
+    double m[NF];
+} result;
+typedef struct {
+    int n;
+    result r[16];
+} results;
+
+static const char* size_text(size_t size, char* out, size_t room) {
+    if (size < 1024)
+        snprintf(out, room, "%d B", (int)size);
+    else if (size < (1U << 20))
+        snprintf(out, room, "%d KB", (int)(size >> 10));
+    else
+        snprintf(out, room, "%d MB", (int)(size >> 20));
+    return out;
+}
+
+/* Header of a table: its first column, then functions first to last - 1, after `before`. */
+static void header(const char* column, const char* before, int first, int last, int memcpy_too) {
+    int t;
+    printf("| %-24s |", column);
+    for (t = first; t < last; t++) {
+        char cell[32];
+        snprintf(cell, sizeof cell, "%s%s", before, names[t]);
+        printf(" %12s |", cell);
+    }
+    if (memcpy_too) printf(" %12s |", names[MEMCPY]);
+    printf("\n|:-------------------------|");
+    for (t = first; t < last + memcpy_too; t++) printf("-------------:|");
+    printf("\n");
+}
+
+/* One line of a summary: zxhash (function `first`) against each of the others, for chunks of
+ * `from` to `to` bytes. Geometric mean of the ratios: each size counts as much, and being twice as
+ * fast at one makes up for being twice as slow at another, no more. */
+static void summary_row(const char* where, const results* x, size_t from, size_t to, int first,
+                        int last) {
+    char label[64], a[16], b[16];
+    int t, i;
+    snprintf(label, sizeof label, "%s, %s to %s", where, size_text(from, a, sizeof a),
+             size_text(to, b, sizeof b));
+    printf("| %-24s |", label);
+    for (t = first + 1; t < last; t++) {
+        double sum = 0;
+        int n = 0;
+        char cell[32] = "-";
+        for (i = 0; i < x->n; i++)
+            if (x->r[i].size >= from && x->r[i].size <= to && x->r[i].m[t] > 0) {
+                sum += log(x->r[i].m[first] / x->r[i].m[t]);
+                n++;
+            }
+        if (n) {
+            const double v = 100 * (exp(sum / n) - 1);
+            snprintf(cell, sizeof cell, "%+.0f %%", v > -0.5 && v < 0.5 ? 0.0 : v);
+        }
+        printf(" %12s |", cell);
+    }
+    printf("\n");
+}
+
+/* The speeds of functions first to last - 1, the fastest in bold, then memcpy if asked. */
+static void speeds(const char* column, const results* x, int first, int last, int memcpy_too) {
+    int t, i;
+    header(column, "", first, last, memcpy_too);
+    for (i = 0; i < x->n; i++) {
+        const double* const m = x->r[i].m;
+        char cell[32];
+        double best = 0;
+        for (t = first; t < last; t++)
+            if (m[t] > best) best = m[t];
+        printf("| %-24s |", size_text(x->r[i].size, cell, sizeof cell));
+        for (t = first; t < last; t++) {
+            snprintf(cell, sizeof cell, m[t] >= best ? "**%.1f**" : "%.1f", m[t]);
+            printf(" %12s |", cell);
+        }
+        if (memcpy_too) printf(" %12.1f |", m[MEMCPY]);
+        printf("\n");
+    }
+}
+
+/* Title of a table of speeds. `level` is that of the cache, 0 for the memory: its real size ends
+ * the title. */
 static void title(const char* where, int level) {
-    printf("\n## %s", where);
+    printf("\n### Speed, data in %s", where);
     print_level(level ? "; CPU: " : "; machine: ", level);
     if (level == 2) print_level(", L3: ", 3);
     printf(")\n\n");
-    printf("| %8s | %9s | %9s | %9s | %9s | %9s | %7s | %9s | %9s | %7s | %7s |\n", "chunk",
-           "zxh64", "rapidhash", "lanehash", "XXH3-64", "XXH64", "vs best", "zxh128", "XXH3-128",
-           "vs best", "memcpy");
-    printf(
-        "|---------:|----------:|----------:|----------:|----------:|----------:|--------:|"
-        "----------:|----------:|--------:|--------:|\n");
-}
-static void label(size_t size) {
-    if (size < 1024)
-        printf("| %6zu B |", size);
-    else if (size < (1U << 20))
-        printf("| %5zu KB |", size >> 10);
-    else
-        printf("| %5zu MB |", size >> 20);
-}
-/* The speeds of zxhash, then of n - 1 others, the fastest in bold, and zxhash against the best
- * of the others. */
-static void group(const double* m, int n) {
-    double best = 0;
-    int t;
-    for (t = 1; t < n; t++)
-        if (m[t] > best) best = m[t];
-    for (t = 0; t < n; t++) {
-        const int fastest = t ? m[t] >= best && best > m[0] : m[0] >= best;
-        char cell[32];
-        snprintf(cell, sizeof cell, fastest ? "**%.1f**" : "%.1f", m[t]);
-        printf(" %9s |", cell);
-    }
-    printf(" %+5.0f %% |", 100 * (m[0] / best - 1));
 }
 
-static void row(const uint8_t* buf, size_t set, size_t size) {
-    /* the 64-bit hashes first, zxh64 before the others */
+/* Measures take a while and the report comes last: stderr shows that they go on. */
+static result* add(results* x, size_t size) {
+    result* const r = &x->r[x->n++];
+    fputc('.', stderr);
+    fflush(stderr);
+    r->size = size;
+    return r;
+}
+
+/* Speed on chunks of `size` bytes taken in turn from a working set of `set`. */
+static void measure(results* x, const uint8_t* buf, size_t set, size_t size) {
+    /* in the order of names[] */
     static const fn f[NF] = {f_zxh, f_rapid, f_lane, f_xxh3, f_xxh64, f_zxh128, f_xxh128, f_memcpy};
-    double m[NF];
+    double* const m = add(x, size)->m;
     static double g[NF][RUNS];
     static volatile uint64_t sink;
     const size_t n = set / size, total = set > (32U << 20) ? set : (32U << 20);
@@ -287,19 +370,15 @@ static void row(const uint8_t* buf, size_t set, size_t size) {
         qsort(g[t], RUNS, sizeof(double), cmp);
         m[t] = g[t][RUNS / 2];
     }
-    label(size);
-    group(m, 5);
-    group(m + 5, 2);
-    printf(" %7.1f |\n", m[7]);
 }
 
 /* 512 KB given to the streaming functions in pieces of `size` bytes */
-static void stream_row(const uint8_t* buf, size_t size) {
+static void measure_stream(results* x, const uint8_t* buf, size_t size) {
     static uint64_t (*const f[2])(const uint8_t*, size_t, size_t) = {stream_zxh, stream_xxh3};
     static double g[2][RUNS];
     static volatile uint64_t sink;
     const size_t total = 512U << 10;
-    double m[2];
+    double* const m = add(x, size)->m;
     int r, t, i;
     for (r = 0; r < RUNS; r++)
         for (t = 0; t < 2; t++) {
@@ -309,14 +388,33 @@ static void stream_row(const uint8_t* buf, size_t size) {
         }
     for (t = 0; t < 2; t++) {
         qsort(g[t], RUNS, sizeof(double), cmp);
-        m[t] = g[t][RUNS / 2];
+        m[t ? XXH3 : ZXH64] = g[t][RUNS / 2];
     }
-    label(size);
-    group(m, 2);
-    printf("\n");
+}
+
+/* Summary then speeds of zxhash (function `first`) and of the others up to last - 1. */
+static void report(const results* l1, const results* l2, const results* mem, const results* stream,
+                   int first, int last) {
+    printf("\n### Summary: %s against the others\n\n", names[first]);
+    header("data, size of the chunks", "vs ", first + 1, last, 0);
+    summary_row("L1", l1, 64, 1024, first, last);
+    summary_row("L1", l1, 2048, 32768, first, last);
+    summary_row("L2", l2, 4096, 2U << 20, first, last);
+    summary_row("Memory", mem, 4096, 2U << 20, first, last);
+    if (stream) {
+        summary_row("Streaming", stream, 64, 1024, first, last);
+        summary_row("Streaming", stream, 4096, 65536, first, last);
+    }
+    title("L1 cache (32 KB", 1);
+    speeds("chunk", l1, first, last, 1);
+    title("L2 cache (2 MB", 2);
+    speeds("chunk", l2, first, last, 1);
+    title("memory (512 MB", 0);
+    speeds("chunk", mem, first, last, 1);
 }
 
 int main(void) {
+    static results l1, l2, mem, stream;
     const size_t dram = (size_t)512 << 20;
     uint8_t* buf = malloc(dram);
     const char* const cpu = cpu_name();
@@ -325,24 +423,39 @@ int main(void) {
     if (!buf || !sinkbuf) return 1;
     memset(sinkbuf, 1, 2U << 20);
     for (i = 0; i < dram; i++) buf[i] = (uint8_t)((i * 2654435761U) >> 13);
+
+    fprintf(stderr, "Measuring ");
+    for (s = 64; s <= 32768; s *= 2) measure(&l1, buf, 32768, s);
+    for (s = 4096; s <= (2U << 20); s *= 2) measure(&l2, buf, 2U << 20, s);
+    for (s = 4096; s <= (2U << 20); s *= 8) measure(&mem, buf, dram, s);
+    for (s = 64; s <= 65536; s *= 4) measure_stream(&stream, buf, s);
+    fprintf(stderr, "\n\n");
+
     printf("# zxhash benchmark\n\n%s%s", cpu, *cpu ? ", " : "");
     print_backend(zxh_backend());
+    printf(", ");
+    print_compiler();
     printf(", against rapidhash %s, lanehash %s, xxHash %d.%d.%d (XXH3 ", BENCH_RAPIDHASH_REV,
            BENCH_LANEHASH_REV, XXH_VERSION_MAJOR, XXH_VERSION_MINOR, XXH_VERSION_RELEASE);
     print_backend(xxh_backend());
     printf(")\n\n");
-    printf("GB/s, higher is better. Bold: fastest of its group.\n");
-    printf("In titles: size of the data, then of the cache or memory.\n");
-    printf("vs best = zxhash against the fastest of the others: 64-bit hashes, then 128-bit.\n");
-    title("Data in L1 cache (32 KB", 1);
-    for (s = 64; s <= 32768; s *= 2) row(buf, 32768, s);
-    title("Data in L2 cache (2 MB", 2);
-    for (s = 4096; s <= (2U << 20); s *= 2) row(buf, 2U << 20, s);
-    title("Data in memory (512 MB", 0);
-    for (s = 4096; s <= (2U << 20); s *= 8) row(buf, dram, s);
-    printf("\n## Streaming, 512 KB given in pieces\n\n");
-    printf("| %8s | %9s | %9s | %7s |\n", "piece", "zxh64", "XXH3-64", "vs best");
-    printf("|---------:|----------:|----------:|--------:|\n");
-    for (s = 64; s <= 65536; s *= 4) stream_row(buf, s);
+    printf(
+        "- **Summary**: +50 %% means that zxhash is 50 %% faster, -20 %% that it is 20 %% "
+        "slower,\n");
+    printf("  on average over the sizes of chunk of the line (geometric mean).\n");
+    printf(
+        "- **Speed**: GB/s, higher is better, the fastest hash in bold. memcpy is a reference.\n");
+    printf("  Titles give the size of the data, then of the cache or memory.\n");
+
+    printf("\n## 64-bit hashes\n");
+    report(&l1, &l2, &mem, &stream, ZXH64, ZXH128);
+    printf("\n### Speed, streaming 512 KB given in pieces\n\n");
+    /* only two of the functions: XXH3 goes next to zxh64 */
+    for (i = 0; i < (size_t)stream.n; i++) stream.r[i].m[1] = stream.r[i].m[XXH3];
+    names[1] = names[XXH3];
+    speeds("piece", &stream, ZXH64, 2, 0);
+
+    printf("\n## 128-bit hashes\n");
+    report(&l1, &l2, &mem, NULL, ZXH128, MEMCPY);
     return 0;
 }

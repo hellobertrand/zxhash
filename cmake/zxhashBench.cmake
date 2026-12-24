@@ -61,6 +61,9 @@ if(ZXH_BUILD_BENCH)
 
     add_executable(zxhash_bench tests/bench/bench.c tests/bench/stream.c "${_zxh_lanehash_dir}/lanehash.c")
     target_link_libraries(zxhash_bench PRIVATE zxhash::zxhash)
+    if(NOT WIN32)
+        target_link_libraries(zxhash_bench PRIVATE m)
+    endif()
     target_include_directories(zxhash_bench SYSTEM PRIVATE
         "${_zxh_rapidhash_dir}" "${_zxh_lanehash_dir}" "${_zxh_xxhash_dir}")
     target_compile_options(zxhash_bench PRIVATE ${ZXH_NATIVE_FLAGS})
