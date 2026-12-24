@@ -538,7 +538,9 @@ static void t_known_answers(void) {
 }
 
 static int cpu_ok(void) {
-#if defined(_WIN32) && defined(ZXH_AVX512)
+#if defined(ZXH_TEST_ASSUME_CPU)
+    return 1; /* under an emulator that Windows does not see */
+#elif defined(_WIN32) && defined(ZXH_AVX512)
     return IsProcessorFeaturePresent(41); /* PF_AVX512F_INSTRUCTIONS_AVAILABLE */
 #elif defined(_WIN32) && defined(ZXH_AVX2)
     return IsProcessorFeaturePresent(40); /* PF_AVX2_INSTRUCTIONS_AVAILABLE */
