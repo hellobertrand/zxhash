@@ -177,6 +177,10 @@ static const char* xxh_backend(void) {
             return "sve";
         case XXH_RVV:
             return "rvv";
+        case XXH_LSX:
+            return "lsx";
+        case XXH_LASX:
+            return "lasx";
         default:
             return "other";
     }
@@ -190,6 +194,7 @@ static void print_backend(const char* name) {
     if (!strcmp(name, "sve") || !strcmp(name, "rvv") || !strcmp(name, "other")) return;
     printf(" %d-bit", !strcmp(name, "avx512")   ? 512
                       : !strcmp(name, "avx2")   ? 256
+                      : !strcmp(name, "lasx")   ? 256
                       : !strcmp(name, "scalar") ? 64
                                                 : 128);
 }

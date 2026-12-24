@@ -12,8 +12,8 @@
 
 /*
  * Tuned for data chunks of 4 KiB and more. Same result on every backend, picked at compile
- * time: AVX-512F, AVX2, SSE2, NEON, RVV, wasm SIMD128, scalar (ZXH_SCALAR forces scalar,
- * ZXH_NO_INT128 avoids unsigned __int128).
+ * time: AVX-512F, AVX2, SSE2, NEON, RVV, LASX, LSX, wasm SIMD128, scalar (ZXH_SCALAR forces
+ * scalar, ZXH_NO_INT128 avoids unsigned __int128).
  *
  * NOT a cryptographic hash, and not a general-purpose one: it detects accidental
  * corruption, it does not resist somebody who builds collisions.
@@ -110,6 +110,12 @@
 #elif defined(__wasm_simd128__)
 #define ZXH_WASM 1
 #include <wasm_simd128.h>
+#elif defined(__loongarch_asx)
+#define ZXH_LASX 1
+#include <lasxintrin.h>
+#elif defined(__loongarch_sx)
+#define ZXH_LSX 1
+#include <lsxintrin.h>
 #elif defined(__riscv_v_intrinsic) && defined(__riscv_v_elen) && defined(__riscv_v_min_vlen)
 /* RVV 1.0 with 64-bit lanes, and the __riscv_ names of the intrinsics. */
 #if __riscv_v_intrinsic >= 11000 && __riscv_v_elen >= 64 && __riscv_v_min_vlen >= 128
@@ -427,6 +433,32 @@ typedef v128_t zxh_v;
 #define ZXH_XOR(a, b) wasm_v128_xor((a), (b))
 #define ZXH_LO(a, x, y) ZXH_ADD(a, wasm_u64x2_extmul_low_u32x4((x), (y)))
 #define ZXH_HI(a, x, y) ZXH_ADD(a, wasm_u64x2_extmul_high_u32x4((x), (y)))
+#elif defined(ZXH_LASX)
+typedef __m256i zxh_v;
+#define ZXH_W 32
+#define ZXH_LOAD(p) __lasx_xvld((const void*)(p), 0)
+#define ZXH_STORE(p, v) __lasx_xvst((v), (void*)(p), 0)
+#define ZXH_SET1(x) __lasx_xvreplgr2vr_d((long int)(x))
+#define ZXH_ADD(a, b) __lasx_xvadd_d((a), (b))
+#define ZXH_XOR(a, b) __lasx_xvxor_v((a), (b))
+/* The products of the even and of the odd words serve both macros: the compiler computes them once.
+ * On 3C5000L with LSX, faster than spreading the words first to use vmaddwev. */
+#define ZXH_LO(a, x, y) \
+    ZXH_ADD(a, __lasx_xvilvl_d(__lasx_xvmulwod_d_wu((x), (y)), __lasx_xvmulwev_d_wu((x), (y))))
+#define ZXH_HI(a, x, y) \
+    ZXH_ADD(a, __lasx_xvilvh_d(__lasx_xvmulwod_d_wu((x), (y)), __lasx_xvmulwev_d_wu((x), (y))))
+#elif defined(ZXH_LSX)
+typedef __m128i zxh_v;
+#define ZXH_W 16
+#define ZXH_LOAD(p) __lsx_vld((const void*)(p), 0)
+#define ZXH_STORE(p, v) __lsx_vst((v), (void*)(p), 0)
+#define ZXH_SET1(x) __lsx_vreplgr2vr_d((long int)(x))
+#define ZXH_ADD(a, b) __lsx_vadd_d((a), (b))
+#define ZXH_XOR(a, b) __lsx_vxor_v((a), (b))
+#define ZXH_LO(a, x, y) \
+    ZXH_ADD(a, __lsx_vilvl_d(__lsx_vmulwod_d_wu((x), (y)), __lsx_vmulwev_d_wu((x), (y))))
+#define ZXH_HI(a, x, y) \
+    ZXH_ADD(a, __lsx_vilvh_d(__lsx_vmulwod_d_wu((x), (y)), __lsx_vmulwev_d_wu((x), (y))))
 #elif defined(ZXH_RVV)
 /* ZXH_W is the register size the compiler was promised (zvl256b, zvl512b), at least 128 bits. On
  * wider registers the rest stays unused: slower than it could be, same result. */
@@ -549,7 +581,9 @@ ZXH_INLINE void zxh_join(uint64_t* j, const uint64_t* a) {
  * A prefetch past the end of the input is harmless, it never faults. */
 #if !defined(ZXH_PREFETCH)
 #if defined(__AVX512F__)
-#define ZXH_PREFETCH 3072
+#define ZXH_PREFETCH 1024 * 3
+#elif defined(ZXH_LASX) || defined(ZXH_LSX)
+#define ZXH_PREFETCH 1024
 #else
 #define ZXH_PREFETCH 0
 #endif
@@ -846,6 +880,10 @@ static inline const char* zxh_backend(void) {
     return "neon";
 #elif defined(ZXH_WASM)
     return "wasm-simd128";
+#elif defined(ZXH_LASX)
+    return "lasx";
+#elif defined(ZXH_LSX)
+    return "lsx";
 #elif defined(ZXH_RVV)
     return "rvv";
 #else

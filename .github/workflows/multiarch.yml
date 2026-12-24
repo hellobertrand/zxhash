@@ -95,8 +95,8 @@ jobs:
   #   Tier 2: Debian release architectures (x86_64, arm64 and i386 run
   #           natively in Tier 1).
   #   Tier 3: Debian ports and retired architectures.
-  # Most run the scalar backend, armhf NEON, riscv64-rvv* RVV; ppc64, s390x, sparc64, hppa, m68k
-  # and powerpc are big-endian. "quick" compares with the reference
+  # Most run the scalar backend, armhf NEON, riscv64-rvv* RVV, loong64 LSX or LASX; ppc64,
+  # s390x, sparc64, hppa, m68k and powerpc are big-endian. "quick" compares with the reference
   # implementation, which is what an architecture can break.
   # ===========================================================================
   build-cross:
@@ -157,7 +157,14 @@ jobs:
             cross_prefix: loongarch64-linux-gnu
             cmake_processor: loongarch64
             qemu_binary: qemu-loongarch64
-          # Without LSX, which GCC enables by default and may vectorize with.
+          - name: loong64-lasx
+            tier: 2
+            cross_pkg: g++-loongarch64-linux-gnu
+            cross_prefix: loongarch64-linux-gnu
+            cmake_processor: loongarch64
+            cmake_c_flags: "-mlasx"
+            qemu_binary: qemu-loongarch64
+          # Without LSX, which GCC enables by default: the scalar backend.
           - name: loong64-nolsx
             tier: 2
             cross_pkg: g++-loongarch64-linux-gnu

@@ -1,7 +1,8 @@
 # Benchmarks
 
 Median GB/s from `make bench`, version 0.1.0: one core, `-march=native`, each hash seeding the next.
-Compiled with clang 21 on Apple M3, GCC 14.2 on SpacemiT X60 and GCC 14.4 on the other machines.
+Compiled with clang 21 on Apple M3, GCC 14.2 on SpacemiT X60 and Loongson 3C5000L, and
+GCC 14.4 on the other machines.
 
 Each row says where the data sits. L1 and L2 are the first two levels of the CPU cache: L1 is the
 smallest and fastest, L2 larger and a little slower, both close to the core. "L1" rows walk through
@@ -150,6 +151,35 @@ This CPU has 1 MiB of L2, so these rows also read L3.
 
 Built with `-march=rv64gcv_zba_zbb_zvl256b`: GCC 14 has no `-march=native` on RISC-V.
 
+### Loongson 3C5000L (LASX)
+
+64-bit hashes, GB/s, higher is better:
+
+| chunk, data | zxh64 | rapidhash | lanehash | XXH3-64 | XXH64 |
+|---|---:|---:|---:|---:|---:|
+| 512 bytes, L1 | 9.2 | **9.7** | 6.3 | 9.2 | 5.7 |
+| 32 KiB, L1 | **29.1** | 15.7 | 15.7 | 17.2 | 8.7 |
+| 4 KiB, L2 | **18.3** | 12.3 | 11.5 | 14.6 | 8.2 |
+| 64 KiB, L2 | **24.6** | 13.0 | 12.7 | 16.0 | 8.7 |
+| 512 KiB, L2 | **25.1** | 13.0 | 12.8 | 16.2 | 8.7 |
+| 2 MiB, L2 | **25.2** | 13.1 | 12.8 | 16.2 | 8.7 |
+| 2 MiB, DRAM | 7.3 | 8.9 | 9.6 | **10.3** | 7.1 |
+
+128-bit hashes, GB/s, higher is better:
+
+| chunk, data | zxh128 | lanehash128 | XXH3-128 |
+|---|---:|---:|---:|
+| 512 bytes, L1 | **8.8** | 5.3 | 7.8 |
+| 32 KiB, L1 | **29.0** | 15.5 | 17.1 |
+| 4 KiB, L2 | **18.1** | 11.0 | 14.1 |
+| 64 KiB, L2 | **24.5** | 12.6 | 15.9 |
+| 512 KiB, L2 | **25.1** | 12.7 | 16.5 |
+| 2 MiB, L2 | **25.2** | 12.8 | 16.3 |
+| 2 MiB, DRAM | 7.3 | 9.6 | **10.3** |
+
+lanehash changes speed from one launch to the next: 7 to 8 GB/s or 13 at 512 KiB in L2. This is a
+fast launch. Without `-mlasx`, zxhash uses LSX: 15 GB/s there.
+
 ## Where it does not win
 
 - **Up to about 1 KiB**: often behind rapidhash or XXH3. At 512 bytes, zxh64 takes 17 % more time
@@ -157,7 +187,8 @@ Built with `-march=rv64gcv_zba_zbb_zvl256b`: GCC 14 has no `-march=native` on RI
 - **L1 on x86, against lanehash**: up to 10 % behind on Zen 3, 31 % on Zen 5. XXH3-64 is
   also ahead on Zen 5, by up to 15 %.
 - **L2, against lanehash**: level on Zen 3, up to 9 % behind on Zen 5 at 4 and 8 KiB.
-- **DRAM**: up to 4 % behind lanehash on Zen 3, 2 % on Zen 5.
+- **DRAM**: up to 4 % behind lanehash on Zen 3, 2 % on Zen 5. On 3C5000L, 29 % behind XXH3,
+  and also behind lanehash and rapidhash.
 - **zxh128 against lanehash128**: in L1 from 8 KiB, up to 9 % behind on Zen 3 and 28 % on Zen 5
   (from 4 KiB). In DRAM, up to 4 % behind on Zen 3, 2 % on Zen 5.
 - **zxh128 against XXH3-128**: up to 13 % behind in L1 on Zen 5. On Apple M3, also behind at 64 bytes
@@ -172,14 +203,14 @@ Built with `-march=rv64gcv_zba_zbb_zvl256b`: GCC 14 has no `-march=native` on RI
 
 GB/s, higher is better, zxhash / XXH3-64:
 
-| piece | Apple M3 (GCC 15.2) | Neoverse V2 | Zen 5 | Zen 3 | SpacemiT X60 |
-|---|---:|---:|---:|---:|---:|
-| 64 bytes | **16.3** / 13.4 | 9.9 / **11.1** | **24.2** / 19.5 | **11.5** / 9.3 | **0.9** / 0.6 |
-| 256 bytes | **22.4** / 21.7 | **16.4** / 15.1 | **29.4** / 23.8 | **19.4** / 19.0 | **1.2** / 0.8 |
-| 1 KiB | **34.4** / 33.4 | **23.5** / 22.5 | 40.2 / **52.2** | 28.1 / **35.4** | **1.4** / 1.1 |
-| 4 KiB | **70.2** / 40.9 | **40.0** / 27.6 | **95.4** / 75.7 | **50.9** / 48.0 | **2.0** / 1.3 |
-| 16 KiB | **94.8** / 43.5 | **49.0** / 29.3 | **114.8** / 85.8 | **62.4** / 52.7 | **2.3** / 1.4 |
-| 64 KiB | **104.9** / 44.2 | **51.8** / 29.6 | **122.5** / 89.2 | **65.8** / 54.6 | **2.3** / 1.4 |
+| piece | Apple M3 (GCC 15.2) | Neoverse V2 | Zen 5 | Zen 3 | SpacemiT X60 | 3C5000L |
+|---|---:|---:|---:|---:|---:|---:|
+| 64 bytes | **16.3** / 13.4 | 9.9 / **11.1** | **24.2** / 19.5 | **11.5** / 9.3 | **0.9** / 0.6 | **2.3** / 2.0 |
+| 256 bytes | **22.4** / 21.7 | **16.4** / 15.1 | **29.4** / 23.8 | **19.4** / 19.0 | **1.2** / 0.8 | 3.4 / **3.9** |
+| 1 KiB | **34.4** / 33.4 | **23.5** / 22.5 | 40.2 / **52.2** | 28.1 / **35.4** | **1.4** / 1.1 | 4.9 / **8.6** |
+| 4 KiB | **70.2** / 40.9 | **40.0** / 27.6 | **95.4** / 75.7 | **50.9** / 48.0 | **2.0** / 1.3 | 12.6 / **13.8** |
+| 16 KiB | **94.8** / 43.5 | **49.0** / 29.3 | **114.8** / 85.8 | **62.4** / 52.7 | **2.3** / 1.4 | **20.1** / 15.8 |
+| 64 KiB | **104.9** / 44.2 | **51.8** / 29.6 | **122.5** / 89.2 | **65.8** / 54.6 | **2.3** / 1.4 | **23.3** / 16.5 |
 
 ## Short keys
 
