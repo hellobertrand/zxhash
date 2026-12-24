@@ -15,7 +15,7 @@ zxh128_t hh = zxh128(data, size, seed);   /* hh.lo, hh.hi */
 | `uint64_t zxh64(const void* p, size_t len, uint64_t seed)` | 64-bit checksum |
 | `uint32_t zxh32(const void* p, size_t len, uint64_t seed)` | `h ^ (h >> 32)` of `zxh64`, truncated to 32 bits |
 | `zxh128_t zxh128(const void* p, size_t len, uint64_t seed)` | `lo` is `zxh64`, `hi` a second reduction of the same state |
-| `const char* zxh_backend(void)` | `"avx512"`, `"avx2"`, `"sse2"`, `"neon"`, `"wasm-simd128"` or `"scalar"` |
+| `const char* zxh_backend(void)` | `"avx512"`, `"avx2"`, `"sse2"`, `"neon"`, `"rvv"`, `"wasm-simd128"` or `"scalar"` |
 
 - `p` needs no alignment, and may be `NULL` when `len` is 0. Nothing is read outside `len` bytes.
 - Any `seed` is valid; use 0 if you need none.
@@ -66,6 +66,10 @@ a result.
 The backend follows the compiler flags: `-mavx2`, `-mavx512f`, `-march=native`, `/arch:AVX2`.
 Without any, x86-64 gets SSE2 and AArch64 gets NEON. To choose at run time,
 see below.
+
+RISC-V needs the vector extension, version 1.0: `-march=rv64gcv`. That build uses 128 bits of the
+registers. When every target CPU has wider ones, say so: `-march=rv64gcv_zvl256b`, or `zvl512b`.
+A CPU with narrower registers than promised gives wrong results.
 
 `ZXH_VERSION_MAJOR`, `ZXH_VERSION_MINOR`, `ZXH_VERSION_PATCH` and `ZXH_VERSION_NUMBER`
 (for example 100 for 0.1.0) give the version.

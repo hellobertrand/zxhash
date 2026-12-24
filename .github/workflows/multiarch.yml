@@ -95,7 +95,7 @@ jobs:
   #   Tier 2: Debian release architectures (x86_64, arm64 and i386 run
   #           natively in Tier 1).
   #   Tier 3: Debian ports and retired architectures.
-  # Most run the scalar backend, armhf NEON; ppc64, s390x, sparc64, hppa, m68k
+  # Most run the scalar backend, armhf NEON, riscv64-rvv* RVV; ppc64, s390x, sparc64, hppa, m68k
   # and powerpc are big-endian. "quick" compares with the reference
   # implementation, which is what an architecture can break.
   # ===========================================================================
@@ -134,6 +134,23 @@ jobs:
             cross_prefix: riscv64-linux-gnu
             cmake_processor: riscv64
             qemu_binary: qemu-riscv64
+          - name: riscv64-rvv128
+            tier: 2
+            cross_pkg: g++-riscv64-linux-gnu
+            cross_prefix: riscv64-linux-gnu
+            cmake_processor: riscv64
+            cmake_c_flags: "-march=rv64gcv"
+            qemu_binary: qemu-riscv64
+            qemu_cpu: "rv64,v=true,vlen=128"
+          # Registers wider than the build was promised: the rest must stay unused.
+          - name: riscv64-rvv256
+            tier: 2
+            cross_pkg: g++-riscv64-linux-gnu
+            cross_prefix: riscv64-linux-gnu
+            cmake_processor: riscv64
+            cmake_c_flags: "-march=rv64gcv_zvl256b"
+            qemu_binary: qemu-riscv64
+            qemu_cpu: "rv64,v=true,vlen=512"
           - name: loong64
             tier: 2
             cross_pkg: g++-loongarch64-linux-gnu

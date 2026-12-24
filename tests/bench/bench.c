@@ -175,6 +175,8 @@ static const char* xxh_backend(void) {
             return "neon";
         case XXH_SVE:
             return "sve";
+        case XXH_RVV:
+            return "rvv";
         default:
             return "other";
     }
@@ -184,7 +186,8 @@ static const char* xxh_backend(void) {
 static void print_backend(const char* name) {
     const char* p;
     for (p = name; *p; p++) putchar(*p >= 'a' && *p <= 'z' ? *p - 'a' + 'A' : *p);
-    if (!strcmp(name, "sve") || !strcmp(name, "other")) return; /* depends on the CPU */
+    /* depends on the CPU */
+    if (!strcmp(name, "sve") || !strcmp(name, "rvv") || !strcmp(name, "other")) return;
     printf(" %d-bit", !strcmp(name, "avx512")   ? 512
                       : !strcmp(name, "avx2")   ? 256
                       : !strcmp(name, "scalar") ? 64

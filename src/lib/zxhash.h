@@ -12,7 +12,7 @@
 
 /*
  * Tuned for data chunks of 4 KiB and more. Same result on every backend, picked at compile
- * time: AVX-512F, AVX2, SSE2, NEON, wasm SIMD128, scalar (ZXH_SCALAR forces scalar,
+ * time: AVX-512F, AVX2, SSE2, NEON, RVV, wasm SIMD128, scalar (ZXH_SCALAR forces scalar,
  * ZXH_NO_INT128 avoids unsigned __int128).
  *
  * NOT a cryptographic hash, and not a general-purpose one: it detects accidental
@@ -110,6 +110,12 @@
 #elif defined(__wasm_simd128__)
 #define ZXH_WASM 1
 #include <wasm_simd128.h>
+#elif defined(__riscv_v_intrinsic) && defined(__riscv_v_elen) && defined(__riscv_v_min_vlen)
+/* RVV 1.0 with 64-bit lanes, and the __riscv_ names of the intrinsics. */
+#if __riscv_v_intrinsic >= 11000 && __riscv_v_elen >= 64 && __riscv_v_min_vlen >= 128
+#define ZXH_RVV 1
+#include <riscv_vector.h>
+#endif
 #endif
 #endif
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -421,6 +427,42 @@ typedef v128_t zxh_v;
 #define ZXH_XOR(a, b) wasm_v128_xor((a), (b))
 #define ZXH_LO(a, x, y) ZXH_ADD(a, wasm_u64x2_extmul_low_u32x4((x), (y)))
 #define ZXH_HI(a, x, y) ZXH_ADD(a, wasm_u64x2_extmul_high_u32x4((x), (y)))
+#elif defined(ZXH_RVV)
+/* ZXH_W is the register size the compiler was promised (zvl256b, zvl512b), at least 128 bits. On
+ * wider registers the rest stays unused: slower than it could be, same result. */
+typedef vuint64m1_t zxh_v;
+#if __riscv_v_min_vlen >= 512
+#define ZXH_W 64
+#elif __riscv_v_min_vlen >= 256
+#define ZXH_W 32
+#else
+#define ZXH_W 16
+#endif
+#define ZXH_VL (ZXH_W / 8)
+/* by bytes: 64-bit loads of unaligned addresses may trap */
+#define ZXH_8(x) __riscv_vreinterpret_v_u64m1_u8m1(x)
+#define ZXH_64(x) __riscv_vreinterpret_v_u8m1_u64m1(x)
+#define ZXH_LOAD(p) ZXH_64(__riscv_vle8_v_u8m1((const uint8_t*)(p), ZXH_W))
+#define ZXH_STORE(p, v) __riscv_vse8_v_u8m1((uint8_t*)(p), ZXH_8(v), ZXH_W)
+#define ZXH_SET1(x) __riscv_vmv_v_x_u64m1((x), ZXH_VL)
+#define ZXH_ADD(a, b) __riscv_vadd_vv_u64m1((a), (b), ZXH_VL)
+#define ZXH_XOR(a, b) ZXH_64(__riscv_vxor_vv_u8m1(ZXH_8(a), ZXH_8(b), ZXH_W))
+/* ZXH_EVEN / ZXH_ODD pack the low / high 64 bits of each 128-bit piece at the bottom. */
+#if ZXH_W == 16
+#define ZXH_EVEN(x) (x)
+#define ZXH_ODD(x) __riscv_vslidedown_vx_u64m1((x), 1, 1)
+#else
+/* one bit of the mask per 64-bit lane */
+#define ZXH_PICK(x, mask)       \
+    __riscv_vcompress_vm_u64m1( \
+        (x), __riscv_vreinterpret_v_u8m1_b64(__riscv_vmv_v_x_u8m1((mask), 1)), ZXH_VL)
+#define ZXH_EVEN(x) ZXH_PICK(x, 0x55)
+#define ZXH_ODD(x) ZXH_PICK(x, 0xAA)
+#endif
+#define ZXH_32(x) __riscv_vlmul_trunc_v_u32m1_u32mf2(__riscv_vreinterpret_v_u64m1_u32m1(x))
+#define ZXH_MLA(a, x, y) __riscv_vwmaccu_vv_u64m1((a), ZXH_32(x), ZXH_32(y), ZXH_VL)
+#define ZXH_LO(a, x, y) ZXH_MLA(a, ZXH_EVEN(x), ZXH_EVEN(y))
+#define ZXH_HI(a, x, y) ZXH_MLA(a, ZXH_ODD(x), ZXH_ODD(y))
 #endif
 
 #if defined(ZXH_W)
@@ -443,9 +485,9 @@ typedef v128_t zxh_v;
 #  define ZXH_GET(i) zxh_v v##i = ZXH_LOAD((const uint8_t*)a + ZXH_W * i);
 #  define ZXH_PUT(i) ZXH_STORE((uint8_t*)a + ZXH_W * i, v##i);
 #  define ZXH_IN(i) ZXH_XOR(v##i, ZXH_LOAD(p + ZXH_W * i))
-/* The three pairs do not depend on each other. On Arm, gcc needs fewer spills when they are
+/* The three pairs do not depend on each other. On Arm and RISC-V, fewer spills when they are
  * written last to first; on x86 that order gains nothing. */
-#  if defined(__aarch64__)
+#  if defined(__aarch64__) || defined(ZXH_RVV)
 #    define ZXH_ORDER(P, Q, R) R Q P
 #  else
 #    define ZXH_ORDER(P, Q, R) P Q R
@@ -584,8 +626,9 @@ ZXH_NOINLINE zxh128_t zxh_mid128(const uint8_t* p, size_t len, uint64_t seed) {
 
 /* Out of line for the same reason.
  * gcc's first scheduling pass mixes the columns, runs out of registers and spills. With the
- * order above, turning it off takes Neoverse V2 from 44 to 54 GB/s on 512 KiB of data. */
-#if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__)
+ * order above, turning it off takes Neoverse V2 from 44 to 54 GB/s on 512 KiB of data, and
+ * SpacemiT X60 (RVV, 256 bits) from 2.2 to 3.1 GB/s on 32 KiB. */
+#if (defined(__aarch64__) || defined(ZXH_RVV)) && defined(__GNUC__) && !defined(__clang__)
 #define ZXH_NOSCHED __attribute__((optimize("no-schedule-insns")))
 #else
 #define ZXH_NOSCHED
@@ -803,6 +846,8 @@ static inline const char* zxh_backend(void) {
     return "neon";
 #elif defined(ZXH_WASM)
     return "wasm-simd128";
+#elif defined(ZXH_RVV)
+    return "rvv";
 #else
     return "scalar";
 #endif
@@ -823,6 +868,13 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_ADD
 #undef ZXH_XOR
 #undef ZXH_32
+#undef ZXH_8
+#undef ZXH_64
+#undef ZXH_VL
+#undef ZXH_EVEN
+#undef ZXH_ODD
+#undef ZXH_PICK
+#undef ZXH_MLA
 #undef ZXH_LO
 #undef ZXH_HI
 #undef ZXH_REGS

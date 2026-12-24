@@ -19,7 +19,7 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 
 - **One C99 header**, no dependency: [`src/lib/zxhash.h`](src/lib/zxhash.h).
 - **One-shot or streaming**, with the same results: [docs/API.md](docs/API.md).
-- **Same result everywhere**: AVX-512, AVX2, SSE2, NEON, WebAssembly SIMD128 and scalar code.
+- **Same result everywhere**: AVX-512, AVX2, SSE2, NEON, RVV, WebAssembly SIMD128 and scalar code.
 - **Specified**: [docs/SPECIFICATION.md](docs/SPECIFICATION.md). Results may change before 1.0: do
   not store them long term yet.
 
