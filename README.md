@@ -37,15 +37,15 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 
 ## Benchmarks
 
-<p align="center">
-  <a href="docs/images/bench-l2.svg">
-    <img src="docs/images/bench-l2.svg" alt="Throughput on 512 KiB chunks in L2: zxh64 is fastest on Apple M3, Neoverse V2 and AMD Zen 5, and level with lanehash on AMD Zen 3" width="100%">
-  </a>
-</p>
-
 512 KiB chunks of data in the CPU's L2 cache, one core, median GB/s, the fastest hash in bold.
 
 64-bit hashes:
+
+<p align="center">
+  <a href="docs/images/bench-l2.svg">
+    <img src="docs/images/bench-l2.svg" alt="Throughput on 512 KiB chunks in L2: zxh64 is fastest on Apple M3, Neoverse V2, AMD Zen 5, Loongson 3C5000L and SpacemiT X60, and level with lanehash on AMD Zen 3" width="100%">
+  </a>
+</p>
 
 | Machine | zxh64 | rapidhash | lanehash | XXH3-64 | XXH64 |
 |---|---:|---:|---:|---:|---:|
@@ -57,6 +57,12 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 | SpacemiT X60 (RVV) | **2.3** | 1.4 | 0.5 | 1.4 | 1.7 |
 
 128-bit hashes:
+
+<p align="center">
+  <a href="docs/images/bench-l2-128.svg">
+    <img src="docs/images/bench-l2-128.svg" alt="Throughput on 512 KiB chunks in L2: zxh128 is fastest on Apple M3, Neoverse V2, AMD Zen 5, Loongson 3C5000L and SpacemiT X60, and level with lanehash128 on AMD Zen 3" width="100%">
+  </a>
+</p>
 
 | Machine | zxh128 | lanehash128 | XXH3-128 |
 |---|---:|---:|---:|

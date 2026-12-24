@@ -15,7 +15,9 @@ lanehash is v0.5.1, which has no NEON code. xxHash is 0.8.4; XXH3 is timed witho
 
 In bold, the fastest hash of each row.
 
-![Throughput with data in L1, in L2 and in main memory, on four CPUs](images/bench-levels.svg)
+![Throughput of the 64-bit hashes with data in L1, in L2 and in main memory, on six CPUs](images/bench-levels.svg)
+
+![Throughput of the 128-bit hashes with data in L1, in L2 and in main memory, on six CPUs](images/bench-levels-128.svg)
 
 ### Apple M3 (NEON)
 
@@ -197,9 +199,11 @@ fast launch. Without `-mlasx`, zxhash uses LSX: 15 GB/s there.
 
 ## Streaming
 
-512 KiB given to `zxh_update` in pieces.
+512 KiB given to `zxh_update` in pieces, timed with the 64-bit hashes. `zxh128` shares the update
+function and differs only in the final step, as XXH3-128 does with XXH3-64: on 3C5000L, each pair is
+within 1 %.
 
-![Streaming throughput of zxh64 and XXH3-64 by piece size, on four CPUs](images/bench-stream.svg)
+![Streaming throughput of zxhash and XXH3, 64 and 128-bit, by piece size, on four CPUs](images/bench-stream.svg)
 
 GB/s, higher is better, zxhash / XXH3-64:
 
@@ -216,8 +220,6 @@ GB/s, higher is better, zxhash / XXH3-64:
 
 Apple M3, median of the runs. "Chained" feeds each hash into the next seed; "independent" does not
 wait.
-
-![Nanoseconds per hash of zxh64, XXH3-64 and rapidhash on short keys, Apple M3](images/bench-short.svg)
 
 ns per hash, lower is better:
 

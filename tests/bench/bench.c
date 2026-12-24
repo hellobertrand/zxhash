@@ -203,6 +203,8 @@ static void print_backend(const char* name) {
  * streaming functions of XXH3 are used in the same one. */
 uint64_t stream_zxh(const uint8_t* p, size_t total, size_t size);
 uint64_t stream_xxh3(const uint8_t* p, size_t total, size_t size);
+uint64_t stream_zxh128(const uint8_t* p, size_t total, size_t size);
+uint64_t stream_xxh128(const uint8_t* p, size_t total, size_t size);
 
 #define NOINLINE __attribute__((noinline))
 #define RUNS 21
@@ -253,7 +255,7 @@ static int cmp(const void* a, const void* b) {
 }
 
 /* The functions measured: the 64-bit hashes first, zxhash before the others in each group. */
-enum { ZXH64, XXH3 = 3, ZXH128 = 5, MEMCPY = 8 };
+enum { ZXH64, XXH3 = 3, ZXH128 = 5, XXH3_128 = 7, MEMCPY = 8 };
 static const char* names[NF] = {"zxh64",  "rapidhash",   "lanehash", "XXH3-64", "XXH64",
                                 "zxh128", "lanehash128", "XXH3-128", "memcpy"};
 
@@ -388,22 +390,34 @@ static void measure(results* x, const uint8_t* buf, size_t set, size_t size) {
 
 /* 512 KB given to the streaming functions in pieces of `size` bytes */
 static void measure_stream(results* x, const uint8_t* buf, size_t size) {
-    static uint64_t (*const f[2])(const uint8_t*, size_t, size_t) = {stream_zxh, stream_xxh3};
-    static double g[2][RUNS];
+    static uint64_t (*const f[4])(const uint8_t*, size_t, size_t) = {stream_zxh, stream_xxh3,
+                                                                     stream_zxh128, stream_xxh128};
+    static const int column[4] = {ZXH64, XXH3, ZXH128, XXH3_128};
+    static double g[4][RUNS];
     static volatile uint64_t sink;
     const size_t total = 512U << 10;
     double* const m = add(x, size)->m;
     int r, t, i;
     for (r = 0; r < RUNS; r++)
-        for (t = 0; t < 2; t++) {
+        for (t = 0; t < 4; t++) {
             const double t0 = now();
             for (i = 0; i < 32; i++) sink ^= f[t](buf, total, size);
             g[t][r] = 32.0 * (double)total / (now() - t0) / 1e9;
         }
-    for (t = 0; t < 2; t++) {
+    for (t = 0; t < 4; t++) {
         qsort(g[t], RUNS, sizeof(double), cmp);
-        m[t ? XXH3 : ZXH64] = g[t][RUNS / 2];
+        m[column[t]] = g[t][RUNS / 2];
     }
+}
+
+/* Streaming speeds of zxhash (function `first`) and of XXH3 (function `xxh`), the only two
+ * measured: XXH3 goes next to zxhash. Call it last, it renames a column. */
+static void report_stream(results* x, int first, int xxh) {
+    int i;
+    printf("\n### Speed, streaming 512 KB given in pieces\n\n");
+    for (i = 0; i < x->n; i++) x->r[i].m[first + 1] = x->r[i].m[xxh];
+    names[first + 1] = names[xxh];
+    speeds("piece", x, first, first + 2, 0);
 }
 
 /* Summary then speeds of zxhash (function `first`) and of the others up to last - 1. */
@@ -415,10 +429,8 @@ static void report(const results* l1, const results* l2, const results* mem, con
     summary_row("L1", l1, 2048, 32768, first, last);
     summary_row("L2", l2, 4096, 2U << 20, first, last);
     summary_row("Memory", mem, 4096, 2U << 20, first, last);
-    if (stream) {
-        summary_row("Streaming", stream, 64, 1024, first, last);
-        summary_row("Streaming", stream, 4096, 65536, first, last);
-    }
+    summary_row("Streaming", stream, 64, 1024, first, last);
+    summary_row("Streaming", stream, 4096, 65536, first, last);
     title("L1 cache (32 KB", 1);
     speeds("chunk", l1, first, last, 1);
     title("L2 cache (2 MB", 2);
@@ -463,13 +475,10 @@ int main(void) {
 
     printf("\n## 64-bit hashes\n");
     report(&l1, &l2, &mem, &stream, ZXH64, ZXH128);
-    printf("\n### Speed, streaming 512 KB given in pieces\n\n");
-    /* only two of the functions: XXH3 goes next to zxh64 */
-    for (i = 0; i < (size_t)stream.n; i++) stream.r[i].m[1] = stream.r[i].m[XXH3];
-    names[1] = names[XXH3];
-    speeds("piece", &stream, ZXH64, 2, 0);
+    report_stream(&stream, ZXH64, XXH3);
 
     printf("\n## 128-bit hashes\n");
-    report(&l1, &l2, &mem, NULL, ZXH128, MEMCPY);
+    report(&l1, &l2, &mem, &stream, ZXH128, MEMCPY);
+    report_stream(&stream, ZXH128, XXH3_128);
     return 0;
 }
