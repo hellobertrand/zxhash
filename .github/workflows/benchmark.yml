@@ -7,13 +7,22 @@ on:
     paths:
       - 'src/**'
       - 'tests/bench/**'
+      - 'cmake/zxhashBench.cmake'
+      - '.github/workflows/benchmark.yml'
+  pull_request:
+    branches: [ main, 'release/**' ]
+    paths:
+      - 'src/**'
+      - 'tests/bench/**'
+      - 'cmake/zxhashBench.cmake'
+      - '.github/workflows/benchmark.yml'
 
 permissions:
   contents: read
 
 concurrency:
   cancel-in-progress: true
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
 
 jobs:
   bench:
