@@ -15,7 +15,7 @@ zxh128_t hh = zxh128(data, size, seed);   /* hh.lo, hh.hi */
 | `uint64_t zxh64(const void* p, size_t len, uint64_t seed)` | 64-bit checksum |
 | `uint32_t zxh32(const void* p, size_t len, uint64_t seed)` | `h ^ (h >> 32)` of `zxh64`, truncated to 32 bits |
 | `zxh128_t zxh128(const void* p, size_t len, uint64_t seed)` | `lo` is `zxh64`, `hi` a second reduction of the same state |
-| `const char* zxh_backend(void)` | `"avx512"`, `"avx2"`, `"sse2"`, `"neon"`, `"rvv"`, `"wasm-simd128"` or `"scalar"` |
+| `const char* zxh_backend(void)` | `"avx512"`, `"avx2"`, `"sse2"`, `"neon"`, `"rvv"`, `"lasx"`, `"lsx"`, `"wasm-simd128"` or `"scalar"` |
 
 - `p` needs no alignment, and may be `NULL` when `len` is 0. Nothing is read outside `len` bytes.
 - Any `seed` is valid; use 0 if you need none.
@@ -61,11 +61,12 @@ a result.
 | `ZXH_SCALAR` | No SIMD. For code that may not touch vector registers, such as a kernel; much slower on long inputs |
 | `ZXH_NO_INT128` | Do not use `unsigned __int128` |
 | `ZXH_MEMCPY(dst, src, n)` | Your own `memcpy`. Default: `__builtin_memcpy` with GCC and Clang, else `memcpy` |
-| `ZXH_PREFETCH` | Software prefetch distance in bytes, 0 for none. Default: 3072 with AVX-512, 0 elsewhere |
+| `ZXH_PREFETCH` | Software prefetch distance in bytes, 0 for none. Default: 3072 with AVX-512, 1024 with LASX and LSX, 0 elsewhere |
 
 The backend follows the compiler flags: `-mavx2`, `-mavx512f`, `-march=native`, `/arch:AVX2`.
-Without any, x86-64 gets SSE2 and AArch64 gets NEON. To choose at run time,
-see below.
+Without any, x86-64 gets SSE2 and AArch64 gets NEON. LoongArch gets LSX if the compiler enables it,
+as GCC 14 does by default; else `-mlsx`. LASX, about twice faster, needs `-mlasx`. To choose at
+run time, see below.
 
 RISC-V gets the scalar backend, which runs on any 64-bit CPU. The RVV backend needs the vector
 extension, version 1.0: `-march=rv64gcv`. It then uses 128 bits of the registers. When every target
