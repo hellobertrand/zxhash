@@ -9,6 +9,7 @@
 # have one source. Python 3 standard library only: `make charts`, or
 # `python3 tests/bench/charts.py [repo root]`.
 
+import math
 import os
 import re
 import sys
@@ -35,10 +36,10 @@ MACHINES = [
     ("EPYC 7B13", "AMD Zen 3", "AVX2"),
 ]
 
-# Much slower CPUs, drawn below the others: the same, then the top and the step of their own scale.
-SLOWER = [
-    ("Loongson 3C5000L", "Loongson 3C5000L", "LASX", 30, 10),
-    ("SpacemiT X60", "SpacemiT X60", "RVV", 3, 1),
+# Drawn below the others, in wider panels.
+MACHINES_BELOW = [
+    ("Loongson 3C5000L", "Loongson 3C5000L", "LASX"),
+    ("SpacemiT X60", "SpacemiT X60", "RVV"),
 ]
 
 STYLE = (
@@ -47,15 +48,15 @@ STYLE = (
     ".pt{font-size:15px;font-weight:600}.pa{font-size:13px;font-weight:400}.ax{font-size:12px}"
     ".b{font-weight:600}.lg{font-size:13px}.num{font-variant-numeric:tabular-nums}"
     ".grid,.axis{stroke-width:1}.bg{fill:#ffffff}text{fill:#1f2328}.mu{fill:#656d76}"
-    ".grid{stroke:#e6e8eb}.axis{stroke:#afb8c1}"
-    ".s0{fill:#1f97d8}.s1{fill:#dd4f05}.s2{fill:#e2aa12}.s3{fill:#601dd0}.s4{fill:#f12b93}"
-    ".k0{stroke:#1f97d8}.k1{stroke:#dd4f05}"
+    ".grid{stroke:#e6e8eb}.axis{stroke:#afb8c1}.win{fill:#ede9fe}.lose{fill:#eaeef2}"
+    ".s0{fill:#7c3aed}.s1{fill:#dd4f05}.s2{fill:#e2aa12}.s3{fill:#1f97d8}.s4{fill:#f12b93}"
+    ".k0{stroke:#7c3aed}.k1{stroke:#dd4f05}"
     ".ln{fill:none;stroke-width:2;stroke-linejoin:round}"
     ".ring{stroke:#ffffff;stroke-width:2}"
     "@media (prefers-color-scheme:dark){.bg{fill:#0d1117}text{fill:#e6edf3}.mu{fill:#8d96a0}"
-    ".grid{stroke:#21262d}.axis{stroke:#3d444d}"
-    ".s0{fill:#1f9ad3}.s1{fill:#c94a08}.s2{fill:#b59a26}.s3{fill:#7a4df0}.s4{fill:#f43096}"
-    ".k0{stroke:#1f9ad3}.k1{stroke:#c94a08}"
+    ".grid{stroke:#21262d}.axis{stroke:#3d444d}.win{fill:#3b2a75}.lose{fill:#2a3038}"
+    ".s0{fill:#8b5cf6}.s1{fill:#c94a08}.s2{fill:#b59a26}.s3{fill:#1f9ad3}.s4{fill:#f43096}"
+    ".k0{stroke:#8b5cf6}.k1{stroke:#c94a08}"
     ".ring{stroke:#0d1117}}"
     ".m{text-anchor:middle}.e{text-anchor:end}</style>"
 )
@@ -135,16 +136,50 @@ def legend(x, y, names, labels=None):
     return out
 
 
-def y_axis(x0, x1, base, top, vmax, step, unit="GB/s"):
-    out = []
-    for v in range(0, vmax + 1, step):
-        y = base - (base - top) * v / vmax
-        out.append(f'<path class="grid" d="M{x0} {fmt(round(y, 1))}H{x1}"/>')
-        out.append(f'<text x="{x0 - 6}" y="{fmt(round(y + 4, 1))}" class="mu num e">{v}</text>')
-    out.append(f'<path class="axis" d="M{x0} {base}H{x1}"/>')
-    mid = (base + top) / 2
-    out.append(f'<text class="ax mu m" transform="translate({x0 - 44} {mid}) rotate(-90)">{unit}</text>')
-    return out
+def pill(cx, y, ratio, note=""):
+    """Speed of zxhash over that of the fastest other hash; gray unless zxhash is ahead."""
+    text = f"×{ratio:.2f}{note}"
+    w = 44 if not note else round(6.3 * len(text)) + 16
+    cls = "win" if round(ratio, 2) > 1 else "lose"
+    return (
+        f'<rect class="{cls}" x="{fmt(round(cx - w / 2, 1))}" y="{y}" width="{w}" height="18" rx="9"/>'
+        f'<text x="{fmt(round(cx, 1))}" y="{y + 13}" class="b num m">{text}</text>'
+    )
+
+
+def panel(box, name, simd, highest):
+    """Title, grid and axis of one CPU, on its own scale. Returns them, and the pixels per GB/s."""
+    x, top, w, h = box
+    need = highest * h / (h - 40)  # room for the pill and the value
+    step = next(v for v in (0.5, 1, 2, 4, 5, 10, 20, 25, 50) if need / v <= 7)
+    ticks = math.ceil(need / step)
+    base = top + h
+    b = [f'<text x="{x}" y="{top - 14}" class="pt">{name} <tspan class="pa mu">{simd}</tspan></text>']
+    for i in range(ticks + 1):
+        y = fmt(round(base - h * i / ticks, 1))
+        b.append(f'<path class="{"grid" if i else "axis"}" d="M{x} {y}h{w}"/>')
+        b.append(f'<text x="{x - 6}" y="{fmt(round(base - h * i / ticks + 4, 1))}" '
+                 f'class="mu num e">{fmt(i * step)}</text>')
+    return b, h / (ticks * step)
+
+
+def boxes(top, h, below_h, below_gap):
+    """(machine, box) for every CPU: four in the first row, then two."""
+    out = [(m, (54 + 230 * i, top, 196, h)) for i, m in enumerate(MACHINES)]
+    below = top + h + below_gap
+    return out + [(m, (54 + 460 * i, below, 426, below_h)) for i, m in enumerate(MACHINES_BELOW)]
+
+
+def heading(title, note, right):
+    return [
+        f'<text x="40" y="48" class="t">{title}</text>',
+        f'<text x="40" y="74" class="st mu">{note}</text>',
+        f'<text x="940" y="108" class="st mu e">{right}</text>',
+    ]
+
+
+def unit(top, h):
+    return f'<text class="ax mu m" transform="translate(20 {fmt(top + h / 2)}) rotate(-90)">GB/s</text>'
 
 
 def svg(w, h, label, body):
@@ -155,168 +190,134 @@ def svg(w, h, label, body):
     )
 
 
-def l2_bars(data, names, machines, box, bw, gap):
-    """Bars of 512 KiB chunks in L2 for `machines`, in box = (x0, x1, base, top, vmax, step)."""
-    x0, x1, base, top, vmax, step = box
-    row = "512 KiB, L2"
-    group = len(names) * bw + (len(names) - 1) * gap
-    slot = (x1 - x0) / len(machines)
-    b = y_axis(x0, x1, base, top, vmax, step)
-    scale = (base - top) / vmax
-    for m, (prefix, name, simd) in enumerate(machines):
-        vals = machine_rows(data, prefix)[row]
-        gx = x0 + slot * m + (slot - group) / 2
-        for i, hname in enumerate(names):
-            x = gx + i * (bw + gap)
-            h = vals[hname] * scale
-            b.append(bar(round(x, 1), base, bw, round(h, 1), f"s{COLORS[hname]}"))
-            if i == 0:
-                b.append(
-                    f'<text x="{fmt(round(x + bw / 2, 1))}" y="{fmt(round(base - h - 6, 1))}" '
-                    f'class="num b m">{vals[hname]:.1f}</text>'
-                )
-        cx = fmt(round(x0 + slot * m + slot / 2, 1))
-        b.append(f'<text x="{cx}" y="{base + 22}" class="pt m">{name}</text>')
-        b.append(f'<text x="{cx}" y="{base + 40}" class="pa mu m">{simd}</text>')
-    return b
+RIGHT = "one core · median · make bench · zxhash 0.1.0"
 
 
-def levels_bars(data, names, machines, box, bw, gap, ggap):
-    """Bars of L1, L2 and DRAM for `machines`, one panel each, in box as for l2_bars."""
-    x0, x1, base, top, vmax, step = box
-    rows = [("512 bytes, L1", "L1"), ("64 KiB, L2", "L2"), ("2 MiB, DRAM", "DRAM")]
-    group = len(names) * bw + (len(names) - 1) * gap
-    panel = (x1 - x0) / len(machines)
-    b = y_axis(x0, x1, base, top, vmax, step)
-    scale = (base - top) / vmax
-    inner = len(rows) * group + (len(rows) - 1) * ggap
-    for m, (prefix, name, simd) in enumerate(machines):
-        mrows = machine_rows(data, prefix)
-        px = x0 + panel * m
-        if m:
-            b.append(f'<path class="axis" d="M{fmt(round(px, 1))} {top}V{base}"/>')
-        gx0 = px + (panel - inner) / 2
-        for r, (row, short) in enumerate(rows):
-            gx = gx0 + r * (group + ggap)
-            for i, hname in enumerate(names):
-                h = round(mrows[row][hname] * scale, 1)
-                b.append(bar(round(gx + i * (bw + gap), 1), base, bw, h,
-                             f"s{COLORS[hname]}"))
-            # zxhash's value, above its bar and the next one, which the label overhangs
-            v = mrows[row][names[0]]
-            y = base - max(v, mrows[row][names[1]]) * scale - 5
-            b.append(f'<text x="{fmt(round(gx + bw / 2, 1))}" y="{fmt(round(y, 1))}" '
-                     f'class="num b m" style="font-size:10px">{v:.1f}</text>')
-            cx = fmt(round(gx + group / 2, 1))
-            b.append(f'<text x="{cx}" y="{base + 16}" class="mu m">{short}</text>')
-        cx = fmt(round(px + panel / 2, 1))
-        b.append(f'<text x="{cx}" y="{base + 40}" class="pt m">{name}</text>')
-        b.append(f'<text x="{cx}" y="{base + 58}" class="pa mu m">{simd}</text>')
-    return b
-
-
-def two_rows(data, title, note, names, bars, sizes, base, label):
-    """MACHINES on one scale, and below them SLOWER, each on its own."""
-    low_top = base + 130
-    low_base = low_top + 160
-    b = [
-        f'<text x="40" y="48" class="t">{title}</text>',
-        f'<text x="40" y="74" class="st mu">{note} One core, median GB/s, higher is better.</text>',
-    ]
-    b += legend(42, 110, names)
-    b.append('<text x="920" y="110" class="st mu e">make bench · zxhash 0.1.0</text>')
-    b += bars(data, names, MACHINES, (64, 930, base, 150, 140, 20), *sizes)
-    b.append(f'<text x="40" y="{low_top - 26}" class="st mu">Slower CPUs, each on its own scale:</text>')
-    for x0, (prefix, name, simd, vmax, step) in zip((64, 532), SLOWER):
-        box = (x0, x0 + 398, low_base, low_top, vmax, step)
-        b += bars(data, names, [(prefix, name, simd)], box, *sizes)
-    return svg(960, low_base + 80, label, b)
-
-
-def chart_l2(data, title, names):
+def chart_l2(data, names):
     """README: 512 KiB chunks in L2."""
-    sizes = (22, 3) if len(names) > 3 else (34, 4)
+    row = "512 KiB, L2"
+    top, h, below_h, below_gap = 172, 220, 160, 62
+    ratios = []
+    body = [unit(top, h), unit(top + h + below_gap, below_h)]
+    for (prefix, name, simd), box in boxes(top, h, below_h, below_gap):
+        vals = machine_rows(data, prefix)[row]
+        x0, y0, w, ph = box
+        b, scale = panel(box, name, simd, max(vals[n] for n in names))
+        body += b
+        bw, gap = min(34, (w - 16) // len(names) - 2), 2
+        gx = x0 + (w - len(names) * (bw + gap) + gap) / 2
+        for i, n in enumerate(names):
+            x = round(gx + i * (bw + gap), 1)
+            body.append(bar(x, y0 + ph, bw, round(vals[n] * scale, 1), f"s{COLORS[n]}"))
+        body.append(f'<text x="{fmt(round(gx + bw / 2, 1))}" '
+                    f'y="{fmt(round(y0 + ph - vals[names[0]] * scale - 6, 1))}" '
+                    f'class="num b m">{vals[names[0]]:.1f}</text>')
+        best = max(names[1:], key=vals.get)
+        body.append(pill(x0 + w / 2, y0 + 4, vals[names[0]] / vals[best], f" vs {best}"))
+        ratios.append(vals[names[0]] / vals[names[1]])
+    title = f"{min(ratios):.1f} to {max(ratios):.1f} times the speed of {names[1]} on long inputs"
+    note = "512 KiB chunks in the L2 cache, each CPU on its own scale. Pills: against the fastest other hash."
     label = (
-        f"Throughput of {', '.join(names[:-1])} and {names[-1]} on 512 KiB chunks in L2 "
-        "cache, on Apple M3, Neoverse V2, AMD Zen 5 and AMD Zen 3, then on Loongson 3C5000L and "
-        "SpacemiT X60, each on its own scale"
+        f"Throughput of {', '.join(names[:-1])} and {names[-1]} on 512 KiB chunks in L2 cache, on "
+        "Apple M3, Neoverse V2, AMD Zen 5, AMD Zen 3, Loongson 3C5000L and SpacemiT X60"
     )
-    return two_rows(data, title, "512 KiB chunks in the L2 cache.", names, l2_bars, sizes, 440, label)
+    height = top + h + below_gap + below_h + 28
+    return svg(960, height, label, heading(title, note, RIGHT) + legend(42, 108, names) + body)
 
 
-def chart_levels(data, title, names):
-    """BENCHMARKS: L1, L2 and DRAM side by side, one panel per machine."""
-    sizes = (8, 2, 10) if len(names) > 3 else (12, 2, 14)
-    label = (
-        f"Throughput of {', '.join(names[:-1])} and {names[-1]} with data in L1, in L2 "
-        "and in main memory, on four CPUs, then on Loongson 3C5000L and SpacemiT X60, each on its "
-        "own scale"
+def chart_levels(data, names):
+    """BENCHMARKS: L1, L2 and DRAM side by side."""
+    rows = [("512 bytes, L1", "L1"), ("64 KiB, L2", "L2"), ("2 MiB, DRAM", "DRAM")]
+    top, h, below_h, below_gap = 172, 220, 160, 78
+    body = [unit(top, h), unit(top + h + below_gap, below_h)]
+    for (prefix, name, simd), box in boxes(top, h, below_h, below_gap):
+        mrows = machine_rows(data, prefix)
+        x0, y0, w, ph = box
+        b, scale = panel(box, name, simd, max(mrows[r][n] for r, _ in rows for n in names))
+        body += b
+        slot = w / len(rows)
+        bw, gap = min(18, int((slot - 10) // len(names)) - 2), 2
+        for g, (r, short) in enumerate(rows):
+            vals = mrows[r]
+            cx = x0 + slot * (g + 0.5)
+            gx = cx - (len(names) * (bw + gap) - gap) / 2
+            for i, n in enumerate(names):
+                x = round(gx + i * (bw + gap), 1)
+                body.append(bar(x, y0 + ph, bw, round(vals[n] * scale, 1), f"s{COLORS[n]}"))
+            # above its bar and the next one, which the label overhangs
+            y = y0 + ph - max(vals[names[0]], vals[names[1]]) * scale - 5
+            body.append(f'<text x="{fmt(round(gx + bw / 2, 1))}" y="{fmt(round(y, 1))}" '
+                        f'class="num b m">{vals[names[0]]:.1f}</text>')
+            body.append(pill(cx, y0 + 4, vals[names[0]] / max(vals[n] for n in names[1:])))
+            body.append(f'<text x="{fmt(round(cx, 1))}" y="{y0 + ph + 17}" class="b m">{short}</text>')
+    title = f"Where {names[0]} leads, and where it does not"
+    note = (
+        "512-byte chunks in L1, 64 KiB in L2, 2 MiB in main memory (DRAM), each CPU on its own scale. "
+        "Pills: against the fastest other hash."
     )
-    note = "512-byte chunks in L1, 64 KiB chunks in L2, 2 MiB chunks in main memory (DRAM)."
-    return two_rows(data, title, note, names, levels_bars, sizes, 420, label)
+    label = (
+        f"Throughput of {', '.join(names[:-1])} and {names[-1]} with data in L1, in L2 and in main "
+        "memory, on six CPUs"
+    )
+    height = top + h + below_gap + below_h + 40
+    return svg(960, height, label, heading(title, note, RIGHT) + legend(42, 108, names) + body)
 
 
 def chart_stream(stream):
     """BENCHMARKS: 512 KiB given to the streaming API in pieces, one panel per machine."""
-    W, H = 960, 480
-    x0, x1, base, top, vmax, step = 64, 930, 400, 150, 140, 20
-    panel = (x1 - x0) / len(MACHINES)
-    b = [
-        '<text x="40" y="48" class="t">Streaming</text>',
-        '<text x="40" y="74" class="st mu">512 KiB given to the update function in pieces of 64 '
-        "bytes to 64 KiB. One core, median GB/s, higher is better.</text>",
-    ]
-    # The 128-bit hashes share the update function: their curves are the same.
-    b += legend(42, 110, ["zxh64", "XXH3-64"], labels=["zxh64, zxh128", "XXH3-64, XXH3-128"])
-    b.append('<text x="920" y="110" class="st mu e">make bench · zxhash 0.1.0</text>')
-    b += y_axis(x0, x1, base, top, vmax, step)
-    scale = (base - top) / vmax
-    for m, (prefix, name, simd) in enumerate(MACHINES):
+    top, h = 172, 240
+    body = [unit(top, h)]
+    ahead = None  # the first piece from which zxhash leads on every CPU
+    for i, (_, name, simd) in enumerate(MACHINES):
         col = next((c for c in stream if c.split(" (")[0] in name), None)
         if col is None:
             sys.exit(f"charts.py: no streaming column for {name}")
         rows = stream[col]
-        px = x0 + panel * m
-        if m:
-            b.append(f'<path class="axis" d="M{fmt(round(px, 1))} {top}V{base}"/>')
-        pad = 18
-        dx = (panel - 2 * pad) / (len(rows) - 1)
-        xs = [px + pad + dx * i for i in range(len(rows))]
-        for k, hname in ((1, "XXH3-64"), (0, "zxh64")):  # zxh64 drawn last, on top
-            c = COLORS[hname]
-            pts = [(x, base - v[k] * scale) for x, v in zip(xs, rows.values())]
-            d = "M" + "L".join(f"{fmt(round(x, 1))} {fmt(round(y, 1))}" for x, y in pts)
-            b.append(f'<path class="ln k{c}" d="{d}"/>')
-            for x, y in pts:
-                b.append(f'<circle class="s{c} ring" cx="{fmt(round(x, 1))}" '
-                         f'cy="{fmt(round(y, 1))}" r="4.5"/>')
-        last = list(rows.values())[-1][0]
-        b.append(f'<text x="{fmt(round(xs[-1], 1))}" y="{fmt(round(base - last * scale - 10, 1))}" '
-                 f'class="num b m">{last:.1f}</text>')
-        for x, piece in zip(xs, rows):
-            short = piece.replace(" bytes", "").replace(" KiB", "K")
-            b.append(f'<text x="{fmt(round(x, 1))}" y="{base + 16}" class="mu num m">{short}</text>')
-        cx = fmt(round(px + panel / 2, 1))
+        pieces = list(rows)
+        lead = len(pieces)
+        while lead and rows[pieces[lead - 1]][0] > rows[pieces[lead - 1]][1]:
+            lead -= 1
+        ahead = lead if ahead is None else max(ahead, lead)
+        x0, w = 54 + 230 * i, 196
         note = f"{simd}, {col.split('(', 1)[1].rstrip(')')}" if "(" in col else simd
-        b.append(f'<text x="{cx}" y="{base + 40}" class="pt m">{name}</text>')
-        b.append(f'<text x="{cx}" y="{base + 58}" class="pa mu m">{note}</text>')
+        b, scale = panel((x0, top, w, h), name, note, max(max(v) for v in rows.values()))
+        body += b
+        xs = [x0 + 14 + (w - 28) * k / (len(pieces) - 1) for k in range(len(pieces))]
+        for k, hname in ((1, "XXH3-64"), (0, "zxh64")):  # zxhash drawn last, on top
+            c = COLORS[hname]
+            pts = [(round(x, 1), round(top + h - v[k] * scale, 1)) for x, v in zip(xs, rows.values())]
+            body.append(f'<path class="ln k{c}" d="M' + "L".join(f"{fmt(x)} {fmt(y)}" for x, y in pts)
+                        + '"/>')
+            body += [f'<circle class="s{c} ring" cx="{fmt(x)}" cy="{fmt(y)}" r="4.5"/>' for x, y in pts]
+        last = rows[pieces[-1]]
+        body.append(f'<text x="{fmt(round(xs[-1], 1))}" '
+                    f'y="{fmt(round(top + h - last[0] * scale - 10, 1))}" class="num b m">{last[0]:.1f}</text>')
+        body.append(pill(x0 + w / 2, top + 4, last[0] / last[1], " at 64 KiB"))
+        for x, piece in zip(xs, pieces):
+            short = piece.replace(" bytes", "").replace(" KiB", "K")
+            body.append(f'<text x="{fmt(round(x, 1))}" y="{top + h + 17}" class="mu num m">{short}</text>')
+    title = "Streaming"
+    if ahead < len(pieces):
+        title += f": faster than XXH3 from {pieces[ahead]} pieces on these four CPUs"
+    note = "512 KiB given to the update function in pieces, by size of the piece, each CPU on its own scale."
     label = (
-        "Streaming throughput of zxhash and XXH3, 64 and 128-bit, when 512 KiB are given in pieces of 64 bytes "
-        "to 64 KiB, on four CPUs"
+        "Streaming throughput of zxhash and XXH3, 64 and 128-bit, when 512 KiB are given in pieces "
+        "of 64 bytes to 64 KiB, on four CPUs"
     )
-    return svg(W, H, label, b)
+    # The 128-bit hashes share the update function: their curves are the same.
+    keys = legend(42, 108, ["zxh64", "XXH3-64"], labels=["zxh64, zxh128", "XXH3-64, XXH3-128"])
+    return svg(960, top + h + 40, label, heading(title, note, RIGHT) + keys + body)
 
 
 def main():
     data, stream = parse(), parse_stream()
     names128 = ["zxh128", "XXH3-128", "lanehash128"]
+    names64 = ["zxh64", "XXH3-64", "rapidhash", "lanehash"]
     charts = {
-        "bench-l2.svg": chart_l2(data, "Throughput on long inputs, 64-bit hashes",
-                                 ["zxh64", "XXH3-64", "rapidhash", "lanehash", "XXH64"]),
-        "bench-l2-128.svg": chart_l2(data, "Throughput on long inputs, 128-bit hashes", names128),
-        "bench-levels.svg": chart_levels(data, "Where the data sits, 64-bit hashes",
-                                         ["zxh64", "XXH3-64", "rapidhash", "lanehash"]),
-        "bench-levels-128.svg": chart_levels(data, "Where the data sits, 128-bit hashes", names128),
+        "bench-l2.svg": chart_l2(data, names64 + ["XXH64"]),
+        "bench-l2-128.svg": chart_l2(data, names128),
+        "bench-levels.svg": chart_levels(data, names64),
+        "bench-levels-128.svg": chart_levels(data, names128),
         "bench-stream.svg": chart_stream(stream),
     }
     for name, content in charts.items():
