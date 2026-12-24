@@ -24,8 +24,10 @@ if(ZXH_BUILD_CLI AND NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     endif()
 
     if(ZXH_BUILD_TESTS)
+        # The test runs cmake, which runs zxhsum: CTest does not add these to zxhsum itself.
+        set(zxhsum_launcher ${CMAKE_TEST_LAUNCHER} ${CMAKE_CROSSCOMPILING_EMULATOR})
         add_test(NAME zxhsum COMMAND ${CMAKE_COMMAND}
-            "-DZXHSUM=$<TARGET_FILE:zxhsum>" "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
+            "-DZXHSUM=$<TARGET_FILE:zxhsum>" "-DEMULATOR=${zxhsum_launcher}"
             "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/zxhsum-test"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/zxhsum.cmake")
         set_tests_properties(zxhsum PROPERTIES LABELS quick)
