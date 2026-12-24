@@ -27,7 +27,6 @@ MACHINES = [
     ("Apple M3", "Apple M3", "NEON"),
     ("Neoverse V2", "Neoverse V2", "NEON"),
     ("EPYC 9B45", "AMD Zen 5", "AVX-512"),
-    ("Xeon Platinum 8581C", "Emerald Rapids", "AVX-512"),
     ("EPYC 7B13", "AMD Zen 3", "AVX2"),
 ]
 
@@ -68,7 +67,8 @@ def parse():
             if cells[0] == "chunk, data":
                 cols = cells[1:]
             elif cols and not set(cells[0]) <= set("-:"):
-                data.setdefault(machine, {})[cells[0]] = dict(zip(cols, map(num, cells[1:])))
+                row = data.setdefault(machine, {}).setdefault(cells[0], {})
+                row.update(zip(cols, map(num, cells[1:])))
     return data
 
 
@@ -203,7 +203,7 @@ def chart_l2(data):
         b.append(f'<text x="{cx}" y="{base + 40}" class="pa mu m">{simd}</text>')
     label = (
         "Throughput of zxh64, XXH3-64, rapidhash, lanehash and XXH64 on 512 KiB chunks in L2 "
-        "cache, on Apple M3, Neoverse V2, AMD Zen 5, Emerald Rapids and AMD Zen 3"
+        "cache, on Apple M3, Neoverse V2, AMD Zen 5 and AMD Zen 3"
     )
     return svg(W, H, label, b)
 
@@ -253,7 +253,7 @@ def chart_levels(data):
         b.append(f'<text x="{cx}" y="{base + 58}" class="pa mu m">{simd}</text>')
     label = (
         "Throughput of zxh64, XXH3-64, rapidhash and lanehash with data in L1, in L2 "
-        "and in main memory, on five CPUs"
+        "and in main memory, on four CPUs"
     )
     return svg(W, H, label, b)
 
@@ -359,7 +359,7 @@ def chart_stream(stream):
         b.append(f'<text x="{cx}" y="{base + 58}" class="pa mu m">{note}</text>')
     label = (
         "Streaming throughput of zxh64 and XXH3-64 when 512 KiB are given in pieces of 64 bytes "
-        "to 64 KiB, on five CPUs"
+        "to 64 KiB, on four CPUs"
     )
     return svg(W, H, label, b)
 

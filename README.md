@@ -39,19 +39,29 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 
 <p align="center">
   <a href="docs/images/bench-l2.svg">
-    <img src="docs/images/bench-l2.svg" alt="Throughput on 512 KiB chunks in L2: zxh64 is fastest on Apple M3, Neoverse V2, AMD Zen 5 and Emerald Rapids, and level with lanehash on AMD Zen 3" width="100%">
+    <img src="docs/images/bench-l2.svg" alt="Throughput on 512 KiB chunks in L2: zxh64 is fastest on Apple M3, Neoverse V2 and AMD Zen 5, and level with lanehash on AMD Zen 3" width="100%">
   </a>
 </p>
 
-512 KiB chunks of data in the CPU's L2 cache, one core, median GB/s:
+512 KiB chunks of data in the CPU's L2 cache, one core, median GB/s, the fastest hash in bold.
 
-| Machine | **zxh64** | **zxh128** | rapidhash | lanehash | XXH3-64 | XXH64 | XXH3-128 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Apple M3 (NEON) | **105.8** | **106.5** | 57.5 | 29.7 | 45.0 | 16.7 | 44.8 |
-| Neoverse V2 (NEON) | **54.8** | **53.5** | 33.0 | 24.5 | 28.8 | 16.1 | 28.7 |
-| EPYC 9B45, Zen 5 (AVX-512) | **123.9** | **123.6** | 40.3 | 111.1 | 92.4 | 23.0 | 93.7 |
-| Xeon 8581C, Emerald Rapids (AVX-512) | **68.8** | **66.3** | 32.7 | 68.5 | 54.4 | 15.3 | 54.6 |
-| EPYC 7B13, Zen 3 (AVX2) | **66.5** | **65.4** | 24.2 | **66.4** | 54.7 | 10.1 | 54.6 |
+64-bit hashes:
+
+| Machine | zxh64 | rapidhash | lanehash | XXH3-64 | XXH64 |
+|---|---:|---:|---:|---:|---:|
+| Apple M3 (NEON) | **108.9** | 58.2 | 30.0 | 45.0 | 16.8 |
+| Neoverse V2 (NEON) | **49.5** | 30.7 | 23.5 | 28.1 | 15.6 |
+| EPYC 9B45, Zen 5 (AVX-512) | **122.2** | 40.4 | 109.7 | 92.8 | 23.0 |
+| EPYC 7B13, Zen 3 (AVX2) | **66.6** | 24.2 | 66.2 | 54.3 | 10.1 |
+
+128-bit hashes:
+
+| Machine | zxh128 | lanehash128 | XXH3-128 |
+|---|---:|---:|---:|
+| Apple M3 (NEON) | **108.9** | 29.9 | 45.0 |
+| Neoverse V2 (NEON) | **47.5** | 23.6 | 28.1 |
+| EPYC 9B45, Zen 5 (AVX-512) | **122.7** | 109.3 | 92.1 |
+| EPYC 7B13, Zen 3 (AVX2) | **65.9** | 65.7 | 54.6 |
 
 Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
