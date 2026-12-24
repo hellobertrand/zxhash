@@ -1,7 +1,7 @@
 # Benchmarks
 
 Median GB/s from `make bench`, version 0.1.0: one core, `-march=native`, each hash seeding the next.
-Compiled with clang 21 on Apple M3 and GCC 14.4 on the other machines.
+Compiled with clang 21 on Apple M3, GCC 14.2 on SpacemiT X60 and GCC 14.4 on the other machines.
 
 Each row says where the data sits. L1 and L2 are the first two levels of the CPU cache: L1 is the
 smallest and fastest, L2 larger and a little slower, both close to the core. "L1" rows walk through
@@ -125,6 +125,35 @@ This CPU has 1 MiB of L2, so these rows also read L3. lanehash varies between ru
 
 L2 rows vary between runs: at 512 KiB, 66 to 72 GB/s for zxh64 and 66 to 73 for lanehash.
 
+### SpacemiT X60 (RVV, 256-bit)
+
+64-bit hashes, GB/s, higher is better:
+
+| chunk, data | zxh64 | rapidhash | lanehash | XXH3-64 | XXH64 |
+|---|---:|---:|---:|---:|---:|
+| 512 bytes, L1 | **1.4** | 1.2 | 0.3 | 1.1 | 1.3 |
+| 32 KiB, L1 | **3.1** | 1.4 | 0.5 | 1.4 | 1.7 |
+| 4 KiB, L2 | **2.3** | 1.4 | 0.5 | 1.4 | 1.6 |
+| 64 KiB, L2 | **2.4** | 1.4 | 0.5 | 1.4 | 1.7 |
+| 512 KiB, L2 | **2.3** | 1.4 | 0.5 | 1.4 | 1.7 |
+| 2 MiB, L2 | **2.4** | 1.4 | 0.5 | 1.4 | 1.7 |
+| 2 MiB, DRAM | **2.2** | 1.4 | 0.5 | 1.4 | 1.7 |
+
+128-bit hashes, GB/s, higher is better:
+
+| chunk, data | zxh128 | lanehash128 | XXH3-128 |
+|---|---:|---:|---:|
+| 512 bytes, L1 | **1.4** | 0.3 | 1.0 |
+| 32 KiB, L1 | **3.1** | 0.5 | 1.4 |
+| 4 KiB, L2 | **2.3** | 0.5 | 1.3 |
+| 64 KiB, L2 | **2.5** | 0.5 | 1.4 |
+| 512 KiB, L2 | **2.3** | 0.5 | 1.4 |
+| 2 MiB, L2 | **2.3** | 0.5 | 1.4 |
+| 2 MiB, DRAM | **2.3** | 0.5 | 1.4 |
+
+Built with `-march=rv64gcv_zba_zbb_zvl256b`: GCC 14 has no `-march=native` on RISC-V. This machine
+is shared: L2 and DRAM rows vary by about 20 % between runs.
+
 ## Where it does not win
 
 - **Up to about 1 KiB**: often behind rapidhash or XXH3. At 512 bytes, zxh64 takes 17 % more time
@@ -147,14 +176,14 @@ L2 rows vary between runs: at 512 KiB, 66 to 72 GB/s for zxh64 and 66 to 73 for 
 
 GB/s, higher is better, zxhash / XXH3-64:
 
-| piece | Apple M3 (GCC 15.2) | Neoverse V2 | Zen 5 | Zen 3 |
-|---|---:|---:|---:|---:|
-| 64 bytes | **16.3** / 13.4 | 9.9 / **11.1** | **24.2** / 19.5 | **11.5** / 9.3 |
-| 256 bytes | **22.4** / 21.7 | **16.4** / 15.1 | **29.4** / 23.8 | **19.4** / 19.0 |
-| 1 KiB | **34.4** / 33.4 | **23.5** / 22.5 | 40.2 / **52.2** | 28.1 / **35.4** |
-| 4 KiB | **70.2** / 40.9 | **40.0** / 27.6 | **95.4** / 75.7 | **50.9** / 48.0 |
-| 16 KiB | **94.8** / 43.5 | **49.0** / 29.3 | **114.8** / 85.8 | **62.4** / 52.7 |
-| 64 KiB | **104.9** / 44.2 | **51.8** / 29.6 | **122.5** / 89.2 | **65.8** / 54.6 |
+| piece | Apple M3 (GCC 15.2) | Neoverse V2 | Zen 5 | Zen 3 | SpacemiT X60 |
+|---|---:|---:|---:|---:|---:|
+| 64 bytes | **16.3** / 13.4 | 9.9 / **11.1** | **24.2** / 19.5 | **11.5** / 9.3 | **0.9** / 0.6 |
+| 256 bytes | **22.4** / 21.7 | **16.4** / 15.1 | **29.4** / 23.8 | **19.4** / 19.0 | **1.2** / 0.8 |
+| 1 KiB | **34.4** / 33.4 | **23.5** / 22.5 | 40.2 / **52.2** | 28.1 / **35.4** | **1.4** / 1.1 |
+| 4 KiB | **70.2** / 40.9 | **40.0** / 27.6 | **95.4** / 75.7 | **50.9** / 48.0 | **2.0** / 1.3 |
+| 16 KiB | **94.8** / 43.5 | **49.0** / 29.3 | **114.8** / 85.8 | **62.4** / 52.7 | **2.3** / 1.4 |
+| 64 KiB | **104.9** / 44.2 | **51.8** / 29.6 | **122.5** / 89.2 | **65.8** / 54.6 | **2.3** / 1.4 |
 
 ## Short keys
 
