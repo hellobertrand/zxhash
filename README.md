@@ -70,7 +70,7 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 | Neoverse V2 (NEON) | **47.5** | 23.6 | 28.1 |
 | EPYC 9B45, Zen 5 (AVX-512) | **122.7** | 109.3 | 92.1 |
 | EPYC 7B13, Zen 3 (AVX2) | **65.9** | 65.7 | 54.6 |
-| Loongson 3C5000L (LASX) | **25.1** | 12.7 | 16.5 |
+| Loongson 3C5000L (LASX) | **25.1** | 12.7 | 16.3 |
 | SpacemiT X60 (RVV) | **2.3** | 0.5 | 1.4 |
 
 Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).

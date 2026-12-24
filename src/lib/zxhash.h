@@ -15,59 +15,11 @@
  * time: AVX-512F, AVX2, SSE2, NEON, RVV, LASX, LSX, wasm SIMD128, scalar (ZXH_SCALAR forces
  * scalar, ZXH_NO_INT128 avoids unsigned __int128).
  *
- * NOT a cryptographic hash, and not a general-purpose one: it detects accidental
- * corruption, it does not resist somebody who builds collisions.
+ * NOT a cryptographic hash: it detects accidental corruption, not attacks.
  *
- * Definition; the results may change before version 1.0. All words are little-endian,
- * K = the 52 words of zxh_k.
- *   fold(a, b) = low ^ high half of the 128-bit product a * b
- *   G = 0x9E3779B97F4A7C15, that is 2^64 / golden ratio: odd, so no two lengths share a
- *       product, and it spreads neighbouring lengths over the whole word
- *   len <= 192 : a pair s = (0, 0) absorbs 16-byte pieces. Piece i, two words u and v:
- *                  a = u ^ (K[2i] + seed), b = v ^ (K[2i+1] + seed), (lo, hi) = a * b,
- *                  s0 ^= lo ^ a, s1 += hi ^ b
- *                len <= 16: one piece 0 made of the two words read in zxh_short;
- *                len <= 128: pieces 0, 2, 4, 6 from the start and 23, 3, 5, 7 from the
- *                end going back, one of each per 32 bytes or part of it;
- *                else pieces 0, 1, 2... before the last 16 bytes, which are piece 23.
- *                result = fold((s0 + len * G) ^ K[50], s1 ^ (K[51] + seed))
- *   len <= 640 : four pairs (x, y) = (K[2i] + seed, K[2i+1] + seed) take 64-byte blocks, 16
- *                bytes u, v each: a = u ^ x, b = v ^ y, (x, y) = a * b, both halves. First the
- *                block at 0, after which x ^= a, y += b; then those at 64, 128... that start
- *                before len - 64; then the last 64 bytes, which may overlap. s = (0, 0)
- *                absorbs, as above, a = x ^ K[2i+8], b = y ^ K[2i+9]; same result
- *   len >  640 : 48 lanes a[i] = K[i] + seed; every 384-byte stride before the last one, then
- *                the last 384 bytes (they may overlap), go through the step below; the six
- *                rows are joined into 16 lanes j[i]; s = (0, 0) absorbs, as above,
- *                a = j[2i] ^ K[2i+1], b = j[2i+1] ^ K[2i] for i = 0 to 7; same result
- * zxh128: lo = the result above, that is zxh64; hi = the same with K[48], K[49] instead of
- *         K[50], K[51].
- *
- * Step: x = a ^ stride, cut in six rows of eight lanes (64 bytes), taken as three pairs
- * (X, Y); (X', Y') is the next pair, the first one following the last. For k = 0, 2, 4, 6,
- * with lo/hi the 32-bit halves of a lane:
- *   aX[k] = Y'[k] + lo(X[k+1]) * lo(Y[k+1])   aX[k+1] = Y'[k+1] + hi(X[k+1]) * hi(Y[k+1])
- *   aY[k] = X'[k] + lo(X[k])   * lo(Y[k])     aY[k+1] = X'[k+1] + hi(X[k])   * hi(Y[k])
- * Join: the three pairs become one, (sum of the Y rows, sum of the X rows), to which are added
- * the products of X0 with Y1, X1 with Y2 and X2 with Y0, placed as in the step.
- *
- * The step is one widening multiply per 16 bytes and no shuffle on NEON. Every lane is also
- * added, once, to a product it is not part of, so a zero factor cannot erase the other one.
- * The choice of the added row matters: with X[k] + lo(X[k]) * lo(Y[k]), or any cycle of
- * such lanes, low halves only ever multiply themselves, drift to zero and stay there on
- * constant data; two flipped bits can then cancel.
- *
- * Why 384 bytes of state: 256 leave a wide AVX-512 core waiting on latency, 512 no longer
- * fit in the registers of NEON and AVX2.
- *
- * Why another loop from 193 to 640 bytes: setting up, joining and reducing 48 lanes costs more
- * than it saves there. Its products are not added to their factors, except in the first block: a
- * public constant could make a factor zero there when the seed is known, and erase the other one.
- * Later the factors depend on the data before them, and one is zero by accident only, with a
- * probability of about 2^-64.
- *
- * Inspired by lanehash (parallel 32x32->64 lanes, overlapping last read) and
- * rapidhash (64x64->128 multiply-fold).
+ * Definition: docs/SPECIFICATION.md in https://github.com/hellobertrand/zxhash.
+ * Results may change before version 1.0.
+ * Inspired by lanehash and rapidhash.
  */
 #ifndef ZXHASH_H
 #define ZXHASH_H
@@ -128,8 +80,7 @@
 #include <intrin.h>
 #endif
 
-/* The builtin stays a plain load under -ffreestanding and -fno-builtin, as in kernels, where
- * memcpy would become a function call for every word read. */
+/* The builtin stays a plain load under -ffreestanding, as in kernels. */
 #if !defined(ZXH_MEMCPY)
 #if defined(__GNUC__) || defined(__clang__)
 #define ZXH_MEMCPY(dst, src, n) __builtin_memcpy((dst), (src), (n))
@@ -150,10 +101,9 @@
 #define ZXH_NOINLINE static
 #endif
 
-/* Bytes per step of the main loop, and the longest inputs that do not use it. Part of the
- * definition: other values give other results. */
+/* Part of the definition: other values give other results. */
 #define ZXH_STRIDE 384
-#define ZXH_LANES (ZXH_STRIDE / 8)       /* 64-bit words in the state */
+#define ZXH_LANES (ZXH_STRIDE / 8)       /* 64-bit words of state */
 #define ZXH_SHORT_MAX 192                /* longest input of zxh_short */
 #define ZXH_MID_MAX 640                  /* longest input of zxh_mid, at most 2 * ZXH_STRIDE */
 #define ZXH_JOINED 16                    /* 64-bit words left once the rows are joined */
@@ -224,21 +174,20 @@ ZXH_INLINE uint64_t zxh_fold(uint64_t a, uint64_t b) {
     return lo ^ hi;
 }
 
-/* Hides from the compiler where x comes from. On keys and sums it stops the scalar mixing from
- * being turned into vector code, where moves between the two register files cost far more than
- * they save. On the address of zxh_k it makes the keys be loaded, not rebuilt 16 bits at a time. */
-#if (defined(__x86_64__) || defined(__aarch64__)) && defined(__GNUC__)
+/* Hides where x comes from, so that the compiler neither vectorizes the scalar mixing nor rebuilds
+ * the keys 16 bits at a time: both are slower. */
+#if (defined(__x86_64__) || defined(__aarch64__) || defined(__loongarch64)) && defined(__GNUC__)
 #define ZXH_HIDE(x) __asm__("" : "+r"(x))
 #else
 #define ZXH_HIDE(x) ((void)0)
 #endif
 
-/* Mixes two words into the running pair s. The words are added to their own product, so
- * that one of them being equal to its key does not erase the other. */
+/* Mixes two words into the pair s. Adding them to their own product keeps a zero factor from
+ * erasing the other one. */
 ZXH_INLINE void zxh_absorb(uint64_t s[2], uint64_t a, uint64_t b) {
     uint64_t lo, hi;
     zxh_mul(a, b, &lo, &hi);
-    s[0] ^= lo ^ a; /* not +: AArch64 would fuse it into a slower madd */
+    s[0] ^= lo ^ a; /* not +: slower madd on AArch64 */
     s[1] += hi ^ b;
     ZXH_HIDE(s[0]);
     ZXH_HIDE(s[1]);
@@ -259,7 +208,7 @@ typedef struct {
     uint64_t hi; /**< High half. */
 } zxh128_t;
 
-/* From the pair s to the result. k is zxh_k. */
+/* From the pair s to the result; k is zxh_k. */
 ZXH_INLINE uint64_t zxh_end64(const uint64_t s[2], const uint64_t* k, uint64_t len, uint64_t seed) {
     return zxh_fold((s[0] + len * ZXH_GOLDEN) ^ k[50], s[1] ^ (k[51] + seed));
 }
@@ -271,8 +220,7 @@ ZXH_INLINE zxh128_t zxh_end128(const uint64_t s[2], const uint64_t* k, uint64_t 
     return h;
 }
 
-/* len <= ZXH_SHORT_MAX. Keeps both halves of the products up to the last fold, which then needs no
- * further mixing. */
+/* len <= ZXH_SHORT_MAX */
 ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, size_t len,
                           uint64_t seed) {
     if (len <= 16) {
@@ -321,8 +269,7 @@ ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, si
     }
 }
 
-/* ZXH_SHORT_MAX < len <= ZXH_MID_MAX. Four chains hide the latency of the multiplier, and their
- * state fits in the registers of x86-64. */
+/* ZXH_SHORT_MAX < len <= ZXH_MID_MAX. Four chains hide the latency of the multiplier. */
 #define ZXH_CHAIN(i)                                        \
     {                                                       \
         const uint64_t a = zxh_le64(p + 16 * i) ^ x##i;     \
@@ -369,9 +316,8 @@ ZXH_INLINE void zxh_mid(uint64_t s[2], const uint64_t* k, const uint8_t* p, size
     zxh_absorb(s, x3 ^ k[14], y3 ^ k[15]);
 }
 
-/* Vector layer: zxh_v holds ZXH_W bytes. ZXH_LO / ZXH_HI(a, x, y) add to the 64-bit lanes
- * of a the products of the 32-bit words in the low / high 64 bits of each 128-bit piece of
- * x and y. */
+/* Vector layer: zxh_v holds ZXH_W bytes. ZXH_LO / ZXH_HI(a, x, y) add to a the products of the
+ * 32-bit words in the low / high 64 bits of each 128-bit piece of x and y. */
 #if defined(ZXH_AVX512)
 typedef __m512i zxh_v;
 #define ZXH_W 64
@@ -441,8 +387,7 @@ typedef __m256i zxh_v;
 #define ZXH_SET1(x) __lasx_xvreplgr2vr_d((long int)(x))
 #define ZXH_ADD(a, b) __lasx_xvadd_d((a), (b))
 #define ZXH_XOR(a, b) __lasx_xvxor_v((a), (b))
-/* The products of the even and of the odd words serve both macros: the compiler computes them once.
- * On 3C5000L with LSX, faster than spreading the words first to use vmaddwev. */
+/* The compiler computes the even and odd products once for both macros. */
 #define ZXH_LO(a, x, y) \
     ZXH_ADD(a, __lasx_xvilvl_d(__lasx_xvmulwod_d_wu((x), (y)), __lasx_xvmulwev_d_wu((x), (y))))
 #define ZXH_HI(a, x, y) \
@@ -460,8 +405,7 @@ typedef __m128i zxh_v;
 #define ZXH_HI(a, x, y) \
     ZXH_ADD(a, __lsx_vilvh_d(__lsx_vmulwod_d_wu((x), (y)), __lsx_vmulwev_d_wu((x), (y))))
 #elif defined(ZXH_RVV)
-/* ZXH_W is the register size the compiler was promised (zvl256b, zvl512b), at least 128 bits. On
- * wider registers the rest stays unused: slower than it could be, same result. */
+/* ZXH_W is the register size promised to the compiler; wider registers are only partly used. */
 typedef vuint64m1_t zxh_v;
 #if __riscv_v_min_vlen >= 512
 #define ZXH_W 64
@@ -498,8 +442,8 @@ typedef vuint64m1_t zxh_v;
 #endif
 
 #if defined(ZXH_W)
-/* One named variable per register: gcc keeps an array of them in memory. ZXH_COLS lists
- * the registers at the same place in the six 64-byte rows. */
+/* One named variable per register: gcc keeps an array in memory. ZXH_COLS lists the registers at
+ * the same place in the six 64-byte rows. */
 /* clang-format off */
 #  if ZXH_W == 64
 #    define ZXH_REGS(F) F(0) F(1) F(2) F(3) F(4) F(5)
@@ -517,13 +461,14 @@ typedef vuint64m1_t zxh_v;
 #  define ZXH_GET(i) zxh_v v##i = ZXH_LOAD((const uint8_t*)a + ZXH_W * i);
 #  define ZXH_PUT(i) ZXH_STORE((uint8_t*)a + ZXH_W * i, v##i);
 #  define ZXH_IN(i) ZXH_XOR(v##i, ZXH_LOAD(p + ZXH_W * i))
-/* The three pairs do not depend on each other. On Arm and RISC-V, fewer spills when they are
- * written last to first; on x86 that order gains nothing. */
+/* The three pairs are independent. Last to first gives fewer spills on Arm and RISC-V. */
 #  if defined(__aarch64__) || defined(ZXH_RVV)
 #    define ZXH_ORDER(P, Q, R) R Q P
 #  else
 #    define ZXH_ORDER(P, Q, R) P Q R
 #  endif
+/* Each product is added to a row of the next pair. With its own row, constant data would drive low
+ * halves to zero, where two flipped bits can cancel. */
 #  define ZXH_STEP(a, b, c, d, e, f)                                      \
       {                                                                   \
           const zxh_v x0 = ZXH_IN(a), y0 = ZXH_IN(b), x1 = ZXH_IN(c);     \
@@ -577,8 +522,7 @@ ZXH_INLINE void zxh_join(uint64_t* j, const uint64_t* a) {
 }
 #endif
 
-/* Software prefetch distance in bytes, 0 for none. Speed only, the hash does not depend on it.
- * A prefetch past the end of the input is harmless, it never faults. */
+/* Software prefetch distance in bytes, 0 for none. Speed only: it never faults. */
 #if !defined(ZXH_PREFETCH)
 #if defined(__AVX512F__)
 #define ZXH_PREFETCH 1024 * 3
@@ -658,10 +602,8 @@ ZXH_NOINLINE zxh128_t zxh_mid128(const uint8_t* p, size_t len, uint64_t seed) {
     return zxh_end128(s, k, len, seed);
 }
 
-/* Out of line for the same reason.
- * gcc's first scheduling pass mixes the columns, runs out of registers and spills. With the
- * order above, turning it off takes Neoverse V2 from 44 to 54 GB/s on 512 KiB of data, and
- * SpacemiT X60 (RVV, 256 bits) from 2.2 to 3.1 GB/s on 32 KiB. */
+/* Out of line for the same reason. gcc's first scheduling pass causes spills: without it, 44 to
+ * 54 GB/s on Neoverse V2, 2.2 to 3.1 on SpacemiT X60. */
 #if (defined(__aarch64__) || defined(ZXH_RVV)) && defined(__GNUC__) && !defined(__clang__)
 #define ZXH_NOSCHED __attribute__((optimize("no-schedule-insns")))
 #else
@@ -702,13 +644,11 @@ static inline uint64_t zxh64(const void* p, size_t len, uint64_t seed) {
 }
 
 /**
- * @brief 128-bit checksum: zxh64() plus a second reduction of the same 128-bit state.
- *
- * For fewer accidental collisions among many inputs. It is no harder to attack than zxh64().
+ * @brief 128-bit checksum, for fewer accidental collisions. No harder to attack than zxh64().
  * @param p    Data; may be NULL when @p len is 0.
  * @param len  Size in bytes.
  * @param seed Any value.
- * @return Both halves of the checksum.
+ * @return Both halves of the checksum; the low one is zxh64().
  */
 static inline zxh128_t zxh128(const void* p, size_t len, uint64_t seed) {
     const uint64_t* k = zxh_k;
@@ -738,16 +678,11 @@ static inline uint32_t zxh32(const void* p, size_t len, uint64_t seed) {
  * @defgroup streaming Streaming
  * @brief The same checksums for data that arrives in pieces.
  *
- * zxh_init(), any number of zxh_update(), then a digest. The result is that of the one-shot
- * function on the whole data, however it was cut. When the data is already in memory, the
- * one-shot function is faster.
+ * zxh_init(), any number of zxh_update(), then a digest. When the data is already in memory, the
+ * one-shot functions are faster.
  * @{
  */
-/**
- * @brief Streaming state, about 1.2 KB. The caller owns it: no allocation, nothing to free.
- *
- * It holds no pointer, so a plain copy continues independently. The fields are private.
- */
+/** @brief Streaming state, about 1.2 KB. No allocation; may be copied. The fields are private. */
 typedef struct {
     uint64_t a[ZXH_LANES];       /**< Lanes, every stride but the pending one absorbed. */
     uint8_t buf[2 * ZXH_STRIDE]; /**< The last stride absorbed, then the pending bytes. */
@@ -755,8 +690,7 @@ typedef struct {
     uint64_t seed;               /**< Seed given to zxh_init(). */
 } zxh_state_t;
 
-/* Pending bytes, 1 to ZXH_STRIDE once there is data: a full stride waits for the byte that
- * follows it, because the last one is not absorbed the same way. */
+/* Pending bytes. A full stride waits for the next byte: the last one is absorbed differently. */
 ZXH_INLINE size_t zxh_pending(const zxh_state_t* st) {
     return st->len ? (size_t)((st->len - 1) % ZXH_STRIDE) + 1 : 0;
 }
@@ -830,7 +764,7 @@ static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
         ZXH_MEMCPY(next + n, p, len);
         return;
     }
-    if (n) { /* completes the pending stride, which at least one byte now follows */
+    if (n) { /* completes the pending stride */
         ZXH_MEMCPY(next + n, p, room);
         p += room;
         len -= room;
