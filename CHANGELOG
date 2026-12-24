@@ -1,0 +1,31 @@
+Unreleased
+api: Add LASX and LSX backends for LoongArch (#18)
+api: Add RVV backend for RISC-V (#16)
+api: Adds optional run-time CPU dispatch for x86-64 (#5)
+api: Add ZXH_MEMCPY override macro
+api: Add streaming API
+api: Add zxh checksum library with tests and bench
+fix: Drop automatic SVE prefetch default
+perf: Add mid-size loop for 193-640 byte inputs (#15)
+perf: Advance pointers in mid-size hash loop (#12)
+build: Output markdown and upload artifacts (#8)
+build: Avoid -march=native AVX10 warnings (#11)
+build: Expand multiarch matrix for full coverage (#10)
+build: Add ClusterFuzzLite fuzzing workflow
+build: Add GitHub Actions CI/CD and community files
+build: Migrate to CMake build system
+doc: Clarify hash terminology and add benchmarks
+doc: Credit splitmix64 for constants
+doc: Add fuzzing and quality badges
+doc: Run SMHasher3 with --extra, add results
+doc: Add script to generate benchmark charts
+doc: Tighten README and refresh benchmarks
+doc: Update testing status
+doc: Add Emerald Rapids benchmarks
+doc: Freeze zxh128 results
+doc: Add zxh128 benchmark results
+doc: Add API, install, spec, and bench docs
+misc: Add SMHasher3 integration for zxhash
+misc: Initial commit
+
+
