@@ -7,13 +7,22 @@ on:
     paths:
       - 'src/**'
       - 'tests/bench/**'
+      - 'cmake/zxhashBench.cmake'
+      - '.github/workflows/benchmark.yml'
+  pull_request:
+    branches: [ main, 'release/**' ]
+    paths:
+      - 'src/**'
+      - 'tests/bench/**'
+      - 'cmake/zxhashBench.cmake'
+      - '.github/workflows/benchmark.yml'
 
 permissions:
   contents: read
 
 concurrency:
   cancel-in-progress: true
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
 
 jobs:
   bench:
@@ -32,11 +41,19 @@ jobs:
       # Downloads the other hashes from their official repositories, see cmake/zxhashBench.cmake.
       # Shared runners are noisy: these figures show trends, not records.
       - name: Run
+        shell: bash # with pipefail: a failed benchmark must fail the job
+        env:
+          REPORT: benchmark-${{ matrix.os }}.md
         run: |
           make bench | tee benchmark.txt
-          {
-            echo "### Benchmark (${{ matrix.os }})"
-            echo '```'
-            grep -A100 '^zxhash benchmark' benchmark.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          # The report starts after the build output. Its title gets the name of the runner.
+          sed -n '/^# zxhash benchmark/,$p' benchmark.txt |
+            sed '1s/$/ (${{ matrix.os }})/' > "$REPORT"
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-${{ matrix.os }}
+          path: benchmark-${{ matrix.os }}.md
+          if-no-files-found: error

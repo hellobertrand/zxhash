@@ -9,7 +9,7 @@
 | `security.yml` | push, PR | CodeQL |
 | `fuzzing.yml` | PR (sources), weekly | ClusterFuzzLite: SIMD, scalar and streaming results must agree, under ASan and UBSan |
 | `coverage.yml` | push, PR (sources) | lcov report, uploaded to Codecov (needs the `CODECOV_TOKEN` secret) |
-| `benchmark.yml` | push (sources), manual | Speed against rapidhash, lanehash and xxHash, in the job summary |
+| `benchmark.yml` | push (sources), manual | Speed against rapidhash, lanehash and xxHash, as Markdown in the job summary and as artifacts |
 | `changelog.yml` | push to `bump/**` and `release/**`, manual | Generates `CHANGELOG` with git-cliff, as an artifact |
 | `scorecard.yml` | weekly, push to main | OSSF Scorecard |
 
