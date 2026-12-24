@@ -67,9 +67,10 @@ The backend follows the compiler flags: `-mavx2`, `-mavx512f`, `-march=native`, 
 Without any, x86-64 gets SSE2 and AArch64 gets NEON. To choose at run time,
 see below.
 
-RISC-V needs the vector extension, version 1.0: `-march=rv64gcv`. That build uses 128 bits of the
-registers. When every target CPU has wider ones, say so: `-march=rv64gcv_zvl256b`, or `zvl512b`.
-A CPU with narrower registers than promised gives wrong results.
+RISC-V gets the scalar backend, which runs on any 64-bit CPU. The RVV backend needs the vector
+extension, version 1.0: `-march=rv64gcv`. It then uses 128 bits of the registers. When every target
+CPU has wider ones, say so: `-march=rv64gcv_zvl256b`, or `zvl512b`. A CPU with narrower registers
+than promised gives wrong results.
 
 `ZXH_VERSION_MAJOR`, `ZXH_VERSION_MINOR`, `ZXH_VERSION_PATCH` and `ZXH_VERSION_NUMBER`
 (for example 100 for 0.1.0) give the version.

@@ -94,8 +94,7 @@ In bold, the fastest hash of each row.
 | 2 MiB, L2 | **114.3** | 104.1 | 87.5 |
 | 2 MiB, DRAM | 45.2 | **45.9** | 44.1 |
 
-This CPU has 1 MiB of L2, so these rows also read L3. lanehash varies between runs, from 110 to
-129 GB/s at 512 KiB.
+This CPU has 1 MiB of L2, so these rows also read L3.
 
 ### EPYC 7B13 (Zen 3, AVX2)
 
@@ -123,8 +122,6 @@ This CPU has 1 MiB of L2, so these rows also read L3. lanehash varies between ru
 | 2 MiB, L2 | **66.0** | 65.6 | 55.5 |
 | 2 MiB, DRAM | 25.3 | **26.4** | 25.7 |
 
-L2 rows vary between runs: at 512 KiB, 66 to 72 GB/s for zxh64 and 66 to 73 for lanehash.
-
 ### SpacemiT X60 (RVV, 256-bit)
 
 64-bit hashes, GB/s, higher is better:
@@ -151,8 +148,7 @@ L2 rows vary between runs: at 512 KiB, 66 to 72 GB/s for zxh64 and 66 to 73 for 
 | 2 MiB, L2 | **2.3** | 0.5 | 1.4 |
 | 2 MiB, DRAM | **2.3** | 0.5 | 1.4 |
 
-Built with `-march=rv64gcv_zba_zbb_zvl256b`: GCC 14 has no `-march=native` on RISC-V. This machine
-is shared: L2 and DRAM rows vary by about 20 % between runs.
+Built with `-march=rv64gcv_zba_zbb_zvl256b`: GCC 14 has no `-march=native` on RISC-V.
 
 ## Where it does not win
 
