@@ -36,22 +36,26 @@ static void zxhash_128_hi_fn(const void* in, const size_t len, const seed_t seed
     put64(zxh128(in, len, (uint64_t)seed).hi, out, 0);
 }
 
-/* Most tests use short keys, which never reach the main loop. These variants put them, after
- * their length + 1, at the start of a zeroed buffer that does. */
+/* Most tests use short keys, which never reach the loops. These variants put them, after their
+ * length + 1, at the start of a zeroed buffer that does: .mid the loop for 193 to 640 bytes, .pad
+ * the main one. */
+template <size_t N>
 static zxh128_t padded(const void* in, size_t len, uint64_t seed) {
-    uint8_t b[776] = {0};
+    uint8_t b[N] = {0};
     if (len > sizeof b - 8) return zxh128(in, len, seed);
     PUT_U64<false>(COND_BSWAP((uint64_t)len + 1, isBE()), b, 0);
     if (len) memcpy(b + 8, in, len);
     return zxh128(b, sizeof b, seed);
 }
 
-static void zxhash_64_pad_fn(const void* in, const size_t len, const seed_t seed, void* out) {
-    put64(padded(in, len, (uint64_t)seed).lo, out, 0);
+template <size_t N>
+static void zxhash_64_padded_fn(const void* in, const size_t len, const seed_t seed, void* out) {
+    put64(padded<N>(in, len, (uint64_t)seed).lo, out, 0);
 }
 
-static void zxhash_128_pad_fn(const void* in, const size_t len, const seed_t seed, void* out) {
-    const zxh128_t h = padded(in, len, (uint64_t)seed);
+template <size_t N>
+static void zxhash_128_padded_fn(const void* in, const size_t len, const seed_t seed, void* out) {
+    const zxh128_t h = padded<N>(in, len, (uint64_t)seed);
     put64(h.lo, out, 0);
     put64(h.hi, out, 8);
 }
@@ -75,9 +79,11 @@ REGISTER_FAMILY(zxhash,
        $.hashfn_bswap    = FN                                 \
      )
 
-ZXHASH_ENTRY(zxhash_64, "zxh64", 64, 0xFE94C44B, zxhash_64_fn);
-ZXHASH_ENTRY(zxhash_32, "zxh32", 32, 0x01F94B4D, zxhash_32_fn);
-ZXHASH_ENTRY(zxhash_128, "zxh128", 128, 0x53249555, zxhash_128_fn);
-ZXHASH_ENTRY(zxhash_128__hi, "zxh128, high half", 64, 0x3B8E9776, zxhash_128_hi_fn);
-ZXHASH_ENTRY(zxhash_64__pad, "zxh64, short keys padded to the main loop", 64, 0x46EFB6E5, zxhash_64_pad_fn);
-ZXHASH_ENTRY(zxhash_128__pad, "zxh128, short keys padded to the main loop", 128, 0x6A3D3E9B, zxhash_128_pad_fn);
+ZXHASH_ENTRY(zxhash_64, "zxh64", 64, 0xBE01DCB7, zxhash_64_fn);
+ZXHASH_ENTRY(zxhash_32, "zxh32", 32, 0x5F493F1B, zxhash_32_fn);
+ZXHASH_ENTRY(zxhash_128, "zxh128", 128, 0x0C30A1EE, zxhash_128_fn);
+ZXHASH_ENTRY(zxhash_128__hi, "zxh128, high half", 64, 0x57A5D69F, zxhash_128_hi_fn);
+ZXHASH_ENTRY(zxhash_64__pad, "zxh64, short keys padded to the main loop", 64, 0x46EFB6E5, zxhash_64_padded_fn<776>);
+ZXHASH_ENTRY(zxhash_128__pad, "zxh128, short keys padded to the main loop", 128, 0x6A3D3E9B, zxhash_128_padded_fn<776>);
+ZXHASH_ENTRY(zxhash_64__mid, "zxh64, short keys padded to 328 bytes", 64, 0xD81071A9, zxhash_64_padded_fn<328>);
+ZXHASH_ENTRY(zxhash_128__mid, "zxh128, short keys padded to 328 bytes", 128, 0x2ECF1F69, zxhash_128_padded_fn<328>);

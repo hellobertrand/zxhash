@@ -198,7 +198,7 @@ uint64_t stream_xxh3(const uint8_t* p, size_t total, size_t size);
 
 #define NOINLINE __attribute__((noinline))
 #define RUNS 21
-#define NF 8
+#define NF 9
 typedef uint64_t (*fn)(const void*, size_t, uint64_t);
 static uint8_t* sinkbuf;
 
@@ -211,6 +211,11 @@ static NOINLINE uint64_t f_rapid(const void* p, size_t n, uint64_t s) {
     return rapidhash_withSeed(p, n, s);
 }
 static NOINLINE uint64_t f_lane(const void* p, size_t n, uint64_t s) { return lanehash64(p, n, s); }
+static NOINLINE uint64_t f_lane128(const void* p, size_t n, uint64_t s) {
+    uint64_t h[2];
+    lanehash128(p, n, s, h);
+    return h[0] ^ h[1];
+}
 static NOINLINE uint64_t f_zxh(const void* p, size_t n, uint64_t s) { return zxh64(p, n, s); }
 
 /* XXH3 without its seed: a seed would make it derive a new 192-byte secret on every call. The
@@ -240,9 +245,9 @@ static int cmp(const void* a, const void* b) {
 }
 
 /* The functions measured: the 64-bit hashes first, zxhash before the others in each group. */
-enum { ZXH64, XXH3 = 3, ZXH128 = 5, MEMCPY = 7 };
-static const char* names[NF] = {"zxh64", "rapidhash", "lanehash", "XXH3-64",
-                                "XXH64", "zxh128",    "XXH3-128", "memcpy"};
+enum { ZXH64, XXH3 = 3, ZXH128 = 5, MEMCPY = 8 };
+static const char* names[NF] = {"zxh64",  "rapidhash",   "lanehash", "XXH3-64", "XXH64",
+                                "zxh128", "lanehash128", "XXH3-128", "memcpy"};
 
 /* Median speeds for each size of chunk, 0 if not measured. */
 typedef struct {
@@ -271,11 +276,11 @@ static void header(const char* column, const char* before, int first, int last, 
     for (t = first; t < last; t++) {
         char cell[32];
         snprintf(cell, sizeof cell, "%s%s", before, names[t]);
-        printf(" %12s |", cell);
+        printf(" %14s |", cell);
     }
-    if (memcpy_too) printf(" %12s |", names[MEMCPY]);
+    if (memcpy_too) printf(" %14s |", names[MEMCPY]);
     printf("\n|:-------------------------|");
-    for (t = first; t < last + memcpy_too; t++) printf("-------------:|");
+    for (t = first; t < last + memcpy_too; t++) printf("---------------:|");
     printf("\n");
 }
 
@@ -302,7 +307,7 @@ static void summary_row(const char* where, const results* x, size_t from, size_t
             const double v = 100 * (exp(sum / n) - 1);
             snprintf(cell, sizeof cell, "%+.0f %%", v > -0.5 && v < 0.5 ? 0.0 : v);
         }
-        printf(" %12s |", cell);
+        printf(" %14s |", cell);
     }
     printf("\n");
 }
@@ -320,9 +325,9 @@ static void speeds(const char* column, const results* x, int first, int last, in
         printf("| %-24s |", size_text(x->r[i].size, cell, sizeof cell));
         for (t = first; t < last; t++) {
             snprintf(cell, sizeof cell, m[t] >= best ? "**%.1f**" : "%.1f", m[t]);
-            printf(" %12s |", cell);
+            printf(" %14s |", cell);
         }
-        if (memcpy_too) printf(" %12.1f |", m[MEMCPY]);
+        if (memcpy_too) printf(" %14.1f |", m[MEMCPY]);
         printf("\n");
     }
 }
@@ -348,7 +353,8 @@ static result* add(results* x, size_t size) {
 /* Speed on chunks of `size` bytes taken in turn from a working set of `set`. */
 static void measure(results* x, const uint8_t* buf, size_t set, size_t size) {
     /* in the order of names[] */
-    static const fn f[NF] = {f_zxh, f_rapid, f_lane, f_xxh3, f_xxh64, f_zxh128, f_xxh128, f_memcpy};
+    static const fn f[NF] = {f_zxh,    f_rapid,   f_lane,   f_xxh3,  f_xxh64,
+                             f_zxh128, f_lane128, f_xxh128, f_memcpy};
     double* const m = add(x, size)->m;
     static double g[NF][RUNS];
     static volatile uint64_t sink;

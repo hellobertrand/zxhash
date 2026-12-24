@@ -16,7 +16,8 @@ REV=45f870d # revision the published results come from
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=$ROOT/build-smhasher
 SRC=$WORK/smhasher3
-[ $# -gt 0 ] || set -- zxhash-64 zxhash-32 zxhash-128 zxhash-128.hi zxhash-64.pad zxhash-128.pad
+[ $# -gt 0 ] || set -- zxhash-64 zxhash-32 zxhash-128 zxhash-128.hi zxhash-64.pad zxhash-128.pad \
+    zxhash-64.mid zxhash-128.mid
 
 mkdir -p "$WORK/logs"
 [ -d "$SRC" ] || git clone -q https://gitlab.com/fwojcik/smhasher3.git "$SRC"

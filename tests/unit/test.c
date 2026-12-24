@@ -115,6 +115,28 @@ static zxh128_t r_short(const uint8_t* p, size_t n, uint64_t seed) {
         }
     return r_end(s0, s1, n, seed);
 }
+static zxh128_t r_mid(const uint8_t* p, size_t n, uint64_t seed) {
+    uint64_t x[8], s0 = 0, s1 = 0, lo, hi;
+    size_t at, i;
+    for (i = 0; i < 8; i++) x[i] = zxh_k[i] + seed;
+    for (at = 0;; at = at + 64 < n - 64 ? at + 64 : n - 64) {
+        for (i = 0; i < 8; i += 2) {
+            const uint64_t a = r_rd(p + at + 8 * i, 8) ^ x[i];
+            const uint64_t b = r_rd(p + at + 8 * i + 8, 8) ^ x[i + 1];
+            r_mul(a, b, &lo, &hi);
+            x[i] = at ? lo : lo ^ a;
+            x[i + 1] = at ? hi : hi + b;
+        }
+        if (at == n - 64) break;
+    }
+    for (i = 0; i < 8; i += 2) {
+        const uint64_t a = x[i] ^ zxh_k[i + 8], b = x[i + 1] ^ zxh_k[i + 9];
+        r_mul(a, b, &lo, &hi);
+        s0 ^= lo ^ a;
+        s1 += hi ^ b;
+    }
+    return r_end(s0, s1, n, seed);
+}
 static void r_step(uint64_t a[48], const uint8_t* p) {
     const uint64_t m = 0xFFFFFFFFU;
     uint64_t x[6][8];
@@ -132,7 +154,8 @@ static zxh128_t ref128(const uint8_t* p, size_t n, uint64_t seed) {
     const uint64_t m = 0xFFFFFFFFU;
     uint64_t a[48], j[16], s0 = 0, s1 = 0;
     size_t i, q;
-    if (n <= 384) return r_short(p, n, seed);
+    if (n <= 192) return r_short(p, n, seed);
+    if (n <= 640) return r_mid(p, n, seed);
     for (i = 0; i < 48; i++) a[i] = K[i] + seed;
     for (i = 0; i < (n - 1) / 384; i++) r_step(a, p + 384 * i);
     r_step(a, p + n - 384);
@@ -251,7 +274,7 @@ static uint64_t kat(void) {
     return acc;
 }
 /* zxh64 chained over lengths 0 to 1100; update it only when the definition changes */
-#define KAT 0x07EE267E9E95BBE5ULL
+#define KAT 0x6F7DDDFF2D48FF4CULL
 
 static uint64_t kat128(void) {
     uint8_t b[1100];
@@ -262,13 +285,14 @@ static uint64_t kat128(void) {
     return h.lo ^ h.hi;
 }
 /* zxh128 chained the same way through lo ^ hi; same rule */
-#define KAT128 0xE9AA2758AA051A7FULL
+#define KAT128 0xDE053BEF338466F5ULL
 
 /* ---- corruption: each half of the 128-bit value must change (lo is zxh64) ---- */
 static int differ(zxh128_t x, zxh128_t y) { return x.lo != y.lo && x.hi != y.hi; }
 static void t_corruption(void) {
-    static const size_t lens[] = {1,   3,   4,   7,   8,   9,   16,  17,   31,   48,   100,
-                                  255, 256, 257, 384, 385, 768, 769, 1024, 1500, 4096, 5000};
+    static const size_t lens[] = {1,   3,   4,   7,   8,   9,    16,   17,   31,
+                                  48,  100, 192, 193, 255, 256,  257,  384,  385,
+                                  512, 640, 641, 768, 769, 1024, 1500, 4096, 5000};
     static uint8_t a[8192], b[8192];
     size_t l, i, j, r;
     int kind;
@@ -343,7 +367,7 @@ static void t_corruption(void) {
 
 /* ---- a public constant planted in any word must not hide a change elsewhere ---- */
 static void t_planted(void) {
-    static const size_t lens[] = {16, 24, 32, 64, 384, 385, 768, 1024};
+    static const size_t lens[] = {16, 24, 32, 64, 192, 193, 384, 640, 641, 768, 1024};
     uint8_t a[1024], b[1024];
     size_t l, at, c, v;
     int t;
@@ -473,11 +497,11 @@ static void t_birthday_1024(void) { birthday(1024); }
 static void t_birthday_4096(void) { birthday(4096); }
 
 static void t_avalanche(void) {
-    static const size_t lens[] = {8, 16, 40, 384, 385, 1024};
+    static const size_t lens[] = {8, 16, 40, 192, 193, 384, 640, 641, 1024};
     enum { T = 3000 };
     static int cnt[1024 * 8][128];
     size_t l, i;
-    for (l = 0; l < 6; l++) {
+    for (l = 0; l < sizeof lens / sizeof *lens; l++) {
         const size_t n = lens[l];
         double worst = 0;
         uint8_t b[1024];
@@ -517,8 +541,11 @@ static void t_known_answers(void) {
         {0, 0xDB58C89DA514B48DULL, 0x8D2C5EC385471948ULL},
         {3, 0x8AEC2D1CD868E86AULL, 0x5D1E4C45CDAF0CC9ULL},
         {16, 0x8EB2C37FDE5FDA93ULL, 0x79D0AAE8F4D444DBULL},
-        {384, 0x34D74BC970C14CA5ULL, 0x354215DC6B2E5BF9ULL},
-        {385, 0x34C596F27FD4E3D3ULL, 0xEFDC3994F34492BEULL},
+        {192, 0x60FBAB9CD4E02EF8ULL, 0x32E2741E3B1CFDF9ULL},
+        {193, 0x3C43D6E2135A9010ULL, 0x88F1CC60E16F7014ULL},
+        {384, 0xD1E21A955E79E868ULL, 0x636CF046DB057033ULL},
+        {640, 0x52A24F1216EBC07EULL, 0x4B45144DA0761248ULL},
+        {641, 0xF9B221D24D431C9EULL, 0x37281C72A89CBFE5ULL},
         {4096, 0x437ED128A55760B2ULL, 0x86190A3B90172965ULL},
     };
     uint8_t b[4096];
