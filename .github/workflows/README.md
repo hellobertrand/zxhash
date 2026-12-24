@@ -3,7 +3,7 @@
 | Workflow | Triggers | What it checks |
 |---|---|---|
 | `build.yml` | push, PR | Linux, macOS and Windows (MSVC), x86_64 and arm64, every test; the installed CMake package; WebAssembly |
-| `multiarch.yml` | push, PR | Every supported Ubuntu, Windows and macOS image (x86_64, i386, arm64), and riscv64 on a RISE runner; 18 configurations under QEMU, big-endian included; SSE2, AVX2, AVX-512 and APX under Intel SDE; warnings are errors |
+| `multiarch.yml` | push, PR | Every supported Ubuntu, Windows and macOS image (x86_64, i386, arm64); 18 configurations under QEMU, big-endian included; SSE2, AVX2, AVX-512 and APX under Intel SDE; warnings are errors |
 | `multicomp.yml` | push, PR | Clang 12 to 23, GCC 9 to 16, MinGW; warnings are errors |
 | `quality.yml` | push, PR | clang-format, Cppcheck, Clang Static Analyzer, Valgrind, ASCII, integer suffixes, SPDX headers |
 | `security.yml` | push, PR | CodeQL |

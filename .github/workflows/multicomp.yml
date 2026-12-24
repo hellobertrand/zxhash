@@ -74,7 +74,7 @@ jobs:
   # GCC 9–16 on Ubuntu
   # ===========================================================================
   gcc:
-    name: "GCC ${{ matrix.version }}${{ matrix.label }}"
+    name: "GCC ${{ matrix.version }}"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -91,9 +91,8 @@ jobs:
           - { os: ubuntu-24.04, version: 14 }
           # Ubuntu 26.04 preinstalls GCC 13, 14, 15; GCC 16 lives in universe.
           - { os: ubuntu-26.04, version: 15 }
-          - { os: ubuntu-26.04, version: 16, needs_install: true }
-          # GCC 15+ defaults to C23.
-          - { os: ubuntu-26.04, version: 16, needs_install: true, c_std: 23, label: " (c23)" }
+          # C23, the default since GCC 15; the other jobs build as C99.
+          - { os: ubuntu-26.04, version: 16, needs_install: true, c_std: 23 }
 
     steps:
       - name: Checkout Repository
