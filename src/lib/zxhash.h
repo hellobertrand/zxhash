@@ -311,6 +311,10 @@ typedef __m512i zxh_v;
     ZXH_ADD(a, _mm512_mul_epu32(_mm512_unpacklo_epi32(x, x), _mm512_unpacklo_epi32(y, y)))
 #define ZXH_HI(a, x, y) \
     ZXH_ADD(a, _mm512_mul_epu32(_mm512_unpackhi_epi32(x, x), _mm512_unpackhi_epi32(y, y)))
+#define ZXH_MUL_LO32(x, y) _mm512_mul_epu32(x, y)
+#define ZXH_MUL_HI32(x, y) _mm512_mul_epu32(_mm512_srli_epi64(x, 32), _mm512_srli_epi64(y, 32))
+#define ZXH_EVEN(a, b) _mm512_unpacklo_epi64(a, b)
+#define ZXH_ODD(a, b) _mm512_unpackhi_epi64(a, b)
 #elif defined(ZXH_AVX2)
 typedef __m256i zxh_v;
 #define ZXH_W 32
@@ -323,6 +327,10 @@ typedef __m256i zxh_v;
     ZXH_ADD(a, _mm256_mul_epu32(_mm256_unpacklo_epi32(x, x), _mm256_unpacklo_epi32(y, y)))
 #define ZXH_HI(a, x, y) \
     ZXH_ADD(a, _mm256_mul_epu32(_mm256_unpackhi_epi32(x, x), _mm256_unpackhi_epi32(y, y)))
+#define ZXH_MUL_LO32(x, y) _mm256_mul_epu32(x, y)
+#define ZXH_MUL_HI32(x, y) _mm256_mul_epu32(_mm256_srli_epi64(x, 32), _mm256_srli_epi64(y, 32))
+#define ZXH_EVEN(a, b) _mm256_unpacklo_epi64(a, b)
+#define ZXH_ODD(a, b) _mm256_unpackhi_epi64(a, b)
 #elif defined(ZXH_SSE2)
 typedef __m128i zxh_v;
 #define ZXH_W 16
@@ -389,13 +397,26 @@ typedef v128_t zxh_v;
 #  else
 #    define ZXH_ORDER(P, Q, R) P Q R
 #  endif
+/* AVX2 and AVX-512: two shifts and two shuffles instead of four shuffles. SSE2 would need
+ * more moves. */
+#  if defined(ZXH_MUL_LO32)
+#    define ZXH_MIX(vx, vy, x, y, nx, ny)            \
+        {                                            \
+            const zxh_v lo = ZXH_MUL_LO32(x, y);     \
+            const zxh_v hi = ZXH_MUL_HI32(x, y);     \
+            vx = ZXH_ADD(ny, ZXH_ODD(lo, hi));       \
+            vy = ZXH_ADD(nx, ZXH_EVEN(lo, hi));      \
+        }
+#  else
+#    define ZXH_MIX(vx, vy, x, y, nx, ny) vx = ZXH_HI(ny, x, y); vy = ZXH_LO(nx, x, y);
+#  endif
 #  define ZXH_STEP(a, b, c, d, e, f)                                      \
       {                                                                   \
           const zxh_v x0 = ZXH_IN(a), y0 = ZXH_IN(b), x1 = ZXH_IN(c);     \
           const zxh_v y1 = ZXH_IN(d), x2 = ZXH_IN(e), y2 = ZXH_IN(f);     \
-          ZXH_ORDER(v##a = ZXH_HI(y1, x0, y0); v##b = ZXH_LO(x1, x0, y0); \
-                    , v##c = ZXH_HI(y2, x1, y1); v##d = ZXH_LO(x2, x1, y1); \
-                    , v##e = ZXH_HI(y0, x2, y2); v##f = ZXH_LO(x0, x2, y2);) \
+          ZXH_ORDER(ZXH_MIX(v##a, v##b, x0, y0, x1, y1),                  \
+                    ZXH_MIX(v##c, v##d, x1, y1, x2, y2),                  \
+                    ZXH_MIX(v##e, v##f, x2, y2, x0, y0))                  \
       }
 #  define ZXH_JOIN(a, b, c, d, e, f)                                      \
       {                                                                   \
@@ -750,6 +771,11 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_HIDE
 #undef ZXH_NOSCHED
 #undef ZXH_FETCH
+#undef ZXH_MUL_LO32
+#undef ZXH_MUL_HI32
+#undef ZXH_EVEN
+#undef ZXH_ODD
+#undef ZXH_MIX
 #undef ZXH_STEP
 #undef ZXH_W
 
