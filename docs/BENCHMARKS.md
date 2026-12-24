@@ -141,7 +141,7 @@ ns per hash, lower is better:
 
 ## 128-bit results
 
-Apple M3, clang 21, median of the runs. Above 384 bytes, `zxh128` shares the main loop of `zxh64`.
+Apple M3, clang 21, median of the runs. Above 192 bytes, `zxh128` shares the loops of `zxh64`.
 
 ns per hash, lower is better:
 

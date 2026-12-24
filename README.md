@@ -62,14 +62,14 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
 ## Quality
 
 - **[SMHasher3](https://gitlab.com/fwojcik/smhasher3)**: 252 / 252 for `zxh64`, `zxh32`,
-  `zxh128`, its high half alone, and `zxh64` and `zxh128` with short keys padded to reach the main
-  loop. All tests but speed, with `--extra`. Reproduce with `tests/smhasher3/run.sh`.
+  `zxh128`, its high half alone, and `zxh64` and `zxh128` with short keys padded to reach each
+  of the two loops. All tests but speed, with `--extra`. Reproduce with `tests/smhasher3/run.sh`.
 
   | SMHasher3 name | Hash | Verification value |
   |:---|:---|:---|
-  | `zxhash-64` | `zxh64` | `0xFE94C44B` |
-  | `zxhash-32` | `zxh32` | `0x01F94B4D` |
-  | `zxhash-128` | `zxh128` | `0x53249555` |
+  | `zxhash-64` | `zxh64` | `0xBE01DCB7` |
+  | `zxhash-32` | `zxh32` | `0x5F493F1B` |
+  | `zxhash-128` | `zxh128` | `0x0C30A1EE` |
 
 - **`make test`** compares every backend with a reference implementation and checks corruption,
   collisions and avalanche.

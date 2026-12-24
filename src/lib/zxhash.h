@@ -23,7 +23,7 @@
  *   fold(a, b) = low ^ high half of the 128-bit product a * b
  *   G = 0x9E3779B97F4A7C15, that is 2^64 / golden ratio: odd, so no two lengths share a
  *       product, and it spreads neighbouring lengths over the whole word
- *   len <= 384 : a pair s = (0, 0) absorbs 16-byte pieces. Piece i, two words u and v:
+ *   len <= 192 : a pair s = (0, 0) absorbs 16-byte pieces. Piece i, two words u and v:
  *                  a = u ^ (K[2i] + seed), b = v ^ (K[2i+1] + seed), (lo, hi) = a * b,
  *                  s0 ^= lo ^ a, s1 += hi ^ b
  *                len <= 16: one piece 0 made of the two words read in zxh_short;
@@ -31,7 +31,12 @@
  *                end going back, one of each per 32 bytes or part of it;
  *                else pieces 0, 1, 2... before the last 16 bytes, which are piece 23.
  *                result = fold((s0 + len * G) ^ K[50], s1 ^ (K[51] + seed))
- *   len >  384 : 48 lanes a[i] = K[i] + seed; every 384-byte stride before the last one, then
+ *   len <= 640 : four pairs (x, y) = (K[2i] + seed, K[2i+1] + seed) take 64-byte blocks, 16
+ *                bytes u, v each: a = u ^ x, b = v ^ y, (x, y) = a * b, both halves. First the
+ *                block at 0, after which x ^= a, y += b; then those at 64, 128... that start
+ *                before len - 64; then the last 64 bytes, which may overlap. s = (0, 0)
+ *                absorbs, as above, a = x ^ K[2i+8], b = y ^ K[2i+9]; same result
+ *   len >  640 : 48 lanes a[i] = K[i] + seed; every 384-byte stride before the last one, then
  *                the last 384 bytes (they may overlap), go through the step below; the six
  *                rows are joined into 16 lanes j[i]; s = (0, 0) absorbs, as above,
  *                a = j[2i] ^ K[2i+1], b = j[2i+1] ^ K[2i] for i = 0 to 7; same result
@@ -54,6 +59,12 @@
  *
  * Why 384 bytes of state: 256 leave a wide AVX-512 core waiting on latency, 512 no longer
  * fit in the registers of NEON and AVX2.
+ *
+ * Why another loop from 193 to 640 bytes: setting up, joining and reducing 48 lanes costs more
+ * than it saves there. Its products are not added to their factors, except in the first block: a
+ * public constant could make a factor zero there when the seed is known, and erase the other one.
+ * Later the factors depend on the data before them, and one is zero by accident only, with a
+ * probability of about 2^-64.
  *
  * Inspired by lanehash (parallel 32x32->64 lanes, overlapping last read) and
  * rapidhash (64x64->128 multiply-fold).
@@ -127,10 +138,12 @@
 #define ZXH_NOINLINE static
 #endif
 
-/* Bytes per step of the main loop, and the longest input that does not use it. Part of the
- * definition: another value gives other results. */
+/* Bytes per step of the main loop, and the longest inputs that do not use it. Part of the
+ * definition: other values give other results. */
 #define ZXH_STRIDE 384
 #define ZXH_LANES (ZXH_STRIDE / 8)       /* 64-bit words in the state */
+#define ZXH_SHORT_MAX 192                /* longest input of zxh_short */
+#define ZXH_MID_MAX 640                  /* longest input of zxh_mid, at most 2 * ZXH_STRIDE */
 #define ZXH_JOINED 16                    /* 64-bit words left once the rows are joined */
 #define ZXH_GOLDEN 0x9E3779B97F4A7C15ULL /* 2^64 / golden ratio, for the length */
 
@@ -246,7 +259,7 @@ ZXH_INLINE zxh128_t zxh_end128(const uint64_t s[2], const uint64_t* k, uint64_t 
     return h;
 }
 
-/* len <= ZXH_STRIDE. Keeps both halves of the products up to the last fold, which then needs no
+/* len <= ZXH_SHORT_MAX. Keeps both halves of the products up to the last fold, which then needs no
  * further mixing. */
 ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, size_t len,
                           uint64_t seed) {
@@ -294,6 +307,54 @@ ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, si
         }
         zxh_piece(s, e - 16, k0, 23, seed);
     }
+}
+
+/* ZXH_SHORT_MAX < len <= ZXH_MID_MAX. Four chains hide the latency of the multiplier, and their
+ * state fits in the registers of x86-64. */
+#define ZXH_CHAIN(i)                                        \
+    {                                                       \
+        const uint64_t a = zxh_le64(p + 16 * i) ^ x##i;     \
+        const uint64_t b = zxh_le64(p + 16 * i + 8) ^ y##i; \
+        zxh_mul(a, b, &x##i, &y##i);                        \
+        ZXH_HIDE(x##i);                                     \
+        ZXH_HIDE(y##i);                                     \
+    }
+#define ZXH_CHAIN_FIRST(i)                                       \
+    uint64_t x##i = k[2 * i] + seed, y##i = k[2 * i + 1] + seed; \
+    {                                                            \
+        const uint64_t a = zxh_le64(p + 16 * i) ^ x##i;          \
+        const uint64_t b = zxh_le64(p + 16 * i + 8) ^ y##i;      \
+        zxh_mul(a, b, &x##i, &y##i);                             \
+        x##i ^= a;                                               \
+        y##i += b;                                               \
+        ZXH_HIDE(x##i);                                          \
+        ZXH_HIDE(y##i);                                          \
+    }
+ZXH_INLINE void zxh_mid(uint64_t s[2], const uint64_t* k, const uint8_t* p, size_t len,
+                        uint64_t seed) {
+    const uint8_t* const last = p + len - 64;
+    ZXH_CHAIN_FIRST(0)
+    ZXH_CHAIN_FIRST(1)
+    ZXH_CHAIN_FIRST(2)
+    ZXH_CHAIN_FIRST(3)
+    p += 64;
+    do {
+        ZXH_CHAIN(0)
+        ZXH_CHAIN(1)
+        ZXH_CHAIN(2)
+        ZXH_CHAIN(3)
+        p += 64;
+        ZXH_HIDE(p);
+    } while (p < last);
+    p = last;
+    ZXH_CHAIN(0)
+    ZXH_CHAIN(1)
+    ZXH_CHAIN(2)
+    ZXH_CHAIN(3)
+    zxh_absorb(s, x0 ^ k[8], y0 ^ k[9]);
+    zxh_absorb(s, x1 ^ k[10], y1 ^ k[11]);
+    zxh_absorb(s, x2 ^ k[12], y2 ^ k[13]);
+    zxh_absorb(s, x3 ^ k[14], y3 ^ k[15]);
 }
 
 /* Vector layer: zxh_v holds ZXH_W bytes. ZXH_LO / ZXH_HI(a, x, y) add to the 64-bit lanes
@@ -474,7 +535,7 @@ ZXH_INLINE void zxh_reduce(uint64_t s[2], const uint64_t j[ZXH_JOINED]) {
     for (i = 0; i < ZXH_JOINED; i += 2) zxh_absorb(s, j[i] ^ k[i + 1], j[i + 1] ^ k[i]);
 }
 
-/* len > ZXH_STRIDE. */
+/* len > ZXH_MID_MAX. */
 ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t seed) {
     const uint8_t* const last = p + len - ZXH_STRIDE;
     uint64_t j[ZXH_JOINED];
@@ -505,7 +566,23 @@ ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t s
     zxh_reduce(s, j);
 }
 
-/* Out of line, so that short calls do not save registers for the main loop.
+/* Out of line, so that short calls do not save registers for the loops. */
+ZXH_NOINLINE uint64_t zxh_mid64(const uint8_t* p, size_t len, uint64_t seed) {
+    const uint64_t* k = zxh_k;
+    uint64_t s[2] = {0, 0};
+    ZXH_HIDE(k);
+    zxh_mid(s, k, p, len, seed);
+    return zxh_end64(s, k, len, seed);
+}
+ZXH_NOINLINE zxh128_t zxh_mid128(const uint8_t* p, size_t len, uint64_t seed) {
+    const uint64_t* k = zxh_k;
+    uint64_t s[2] = {0, 0};
+    ZXH_HIDE(k);
+    zxh_mid(s, k, p, len, seed);
+    return zxh_end128(s, k, len, seed);
+}
+
+/* Out of line for the same reason.
  * gcc's first scheduling pass mixes the columns, runs out of registers and spills. With the
  * order above, turning it off takes Neoverse V2 from 44 to 54 GB/s on 512 KiB of data. */
 #if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__)
@@ -538,11 +615,12 @@ ZXH_NOSCHED ZXH_NOINLINE zxh128_t zxh_long128(const uint8_t* p, size_t len, uint
 static inline uint64_t zxh64(const void* p, size_t len, uint64_t seed) {
     const uint64_t* k = zxh_k;
     uint64_t s[2] = {0, 0};
-    if (len <= ZXH_STRIDE) { /* first: short keys then fall through */
+    if (len <= ZXH_SHORT_MAX) { /* first: short keys then fall through */
         ZXH_HIDE(k);
         zxh_short(s, k, (const uint8_t*)p, len, seed);
         return zxh_end64(s, k, len, seed);
     }
+    if (len <= ZXH_MID_MAX) return zxh_mid64((const uint8_t*)p, len, seed);
     return zxh_long64((const uint8_t*)p, len, seed);
 }
 
@@ -558,11 +636,12 @@ static inline uint64_t zxh64(const void* p, size_t len, uint64_t seed) {
 static inline zxh128_t zxh128(const void* p, size_t len, uint64_t seed) {
     const uint64_t* k = zxh_k;
     uint64_t s[2] = {0, 0};
-    if (len <= ZXH_STRIDE) { /* first: short keys then fall through */
+    if (len <= ZXH_SHORT_MAX) { /* first: short keys then fall through */
         ZXH_HIDE(k);
         zxh_short(s, k, (const uint8_t*)p, len, seed);
         return zxh_end128(s, k, len, seed);
     }
+    if (len <= ZXH_MID_MAX) return zxh_mid128((const uint8_t*)p, len, seed);
     return zxh_long128((const uint8_t*)p, len, seed);
 }
 
@@ -623,8 +702,11 @@ ZXH_NOSCHED ZXH_NOINLINE void zxh_strides(uint64_t* a, const uint8_t* p, size_t 
 /* The pair s for everything received so far. */
 ZXH_NOINLINE void zxh_finish(uint64_t s[2], const zxh_state_t* st) {
     const size_t n = zxh_pending(st);
-    if (st->len <= ZXH_STRIDE) {
+    if (st->len <= ZXH_SHORT_MAX) {
         zxh_short(s, zxh_k, st->buf + ZXH_STRIDE, n, st->seed);
+    } else if (st->len <= ZXH_MID_MAX) { /* buf still holds everything, the pending bytes last */
+        const size_t len = (size_t)st->len;
+        zxh_mid(s, zxh_k, st->buf + ZXH_STRIDE + n - len, len, st->seed);
     } else {
         const uint8_t* const p = st->buf + n; /* the last ZXH_STRIDE bytes received */
         uint64_t j[ZXH_JOINED];
@@ -729,6 +811,10 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_STRIDE
 #undef ZXH_LANES
 #undef ZXH_JOINED
+#undef ZXH_SHORT_MAX
+#undef ZXH_MID_MAX
+#undef ZXH_CHAIN
+#undef ZXH_CHAIN_FIRST
 #undef ZXH_GOLDEN
 #undef ZXH_MEMCPY
 #undef ZXH_LOAD
