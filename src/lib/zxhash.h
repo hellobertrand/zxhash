@@ -269,26 +269,21 @@ ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, si
     }
 }
 
-/* ZXH_SHORT_MAX < len <= ZXH_MID_MAX. Four chains hide the latency of the multiplier. */
+/* ZXH_SHORT_MAX < len <= ZXH_MID_MAX. Four chains hide the latency of the multiplier. Each block XORs
+ * a and b back into the product, so that a zero factor cannot erase the chain. */
 #define ZXH_CHAIN(i)                                        \
     {                                                       \
         const uint64_t a = zxh_le64(p + 16 * i) ^ x##i;     \
         const uint64_t b = zxh_le64(p + 16 * i + 8) ^ y##i; \
         zxh_mul(a, b, &x##i, &y##i);                        \
+        x##i ^= a;                                          \
+        y##i ^= b;                                          \
         ZXH_HIDE(x##i);                                     \
         ZXH_HIDE(y##i);                                     \
     }
 #define ZXH_CHAIN_FIRST(i)                                       \
     uint64_t x##i = k[2 * i] + seed, y##i = k[2 * i + 1] + seed; \
-    {                                                            \
-        const uint64_t a = zxh_le64(p + 16 * i) ^ x##i;          \
-        const uint64_t b = zxh_le64(p + 16 * i + 8) ^ y##i;      \
-        zxh_mul(a, b, &x##i, &y##i);                             \
-        x##i ^= a;                                               \
-        y##i += b;                                               \
-        ZXH_HIDE(x##i);                                          \
-        ZXH_HIDE(y##i);                                          \
-    }
+    ZXH_CHAIN(i)
 ZXH_INLINE void zxh_mid(uint64_t s[2], const uint64_t* k, const uint8_t* p, size_t len,
                         uint64_t seed) {
     const uint8_t* const last = p + len - 64;
