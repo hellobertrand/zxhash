@@ -394,9 +394,8 @@ static void t_planted(void) {
                 }
 }
 
-/* ---- a factor of 0, 1, 2 or -1 in a product must not hide the other factor, nor what the chain
- * read before ---- */
-/* Pair (x, y) of chain c before the block at offset `at`. */
+/* ---- a factor of 0, 1, 2 or -1 must not hide the other one, nor the previous blocks ---- */
+/* Chain c before the block at offset `at`. */
 static void r_chain(const uint8_t* p, size_t at, size_t c, uint64_t seed, uint64_t* x,
                     uint64_t* y) {
     size_t o;
@@ -421,7 +420,6 @@ static void t_factors(void) {
     int t;
     for (l = 0; l < sizeof lens / sizeof *lens; l++) {
         const size_t n = lens[l];
-        /* first piece only up to 192 bytes, then every piece of every full block */
         for (at = 0; at + 16 <= (n <= 192 ? 16 : n - 64); at += 16)
             for (f = 0; f < sizeof factors / sizeof *factors; f++)
                 for (side = 0; side < 2; side++)
@@ -432,12 +430,12 @@ static void t_factors(void) {
                         fill(p, n);
                         r_chain(p, block, c, seed, &s[0], &s[1]);
                         put_le64(p + at + 8 * side, factors[f] ^ s[side]);
-                        memcpy(q, p, n); /* the other factor changes */
-                        q[at + 8 * !side + rnd() % 8] ^= (uint8_t)(1 + rnd() % 255);
+                        memcpy(q, p, n);
+                        fill(q + at + 8 * !side, 8);
                         check(differ(zxh128(p, n, seed), zxh128(q, n, seed)), "factor", n, at);
                         if (!block) continue;
-                        memcpy(q, p, n); /* the previous block changes, the factor stays */
-                        q[at - 64 + rnd() % 16] ^= (uint8_t)(1 + rnd() % 255);
+                        memcpy(q, p, n);
+                        fill(q + at - 64, 16);
                         r_chain(q, block, c, seed, &s[0], &s[1]);
                         put_le64(q + at + 8 * side, factors[f] ^ s[side]);
                         check(differ(zxh128(p, n, seed), zxh128(q, n, seed)), "chain", n, at);
