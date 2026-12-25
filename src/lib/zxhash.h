@@ -182,12 +182,12 @@ ZXH_INLINE uint64_t zxh_fold(uint64_t a, uint64_t b) {
 #define ZXH_HIDE(x) ((void)0)
 #endif
 
-/* Mixes two words into the pair s. Adding them to their own product keeps a zero factor from
- * erasing the other one. */
+/* Mixes two words into the pair s. Combining them with their own product keeps a factor of 0 or 1
+ * from erasing the other one: with b = 1 the low half is a, which lo ^ a would cancel. */
 ZXH_INLINE void zxh_absorb(uint64_t s[2], uint64_t a, uint64_t b) {
     uint64_t lo, hi;
     zxh_mul(a, b, &lo, &hi);
-    s[0] ^= lo ^ a; /* not +: slower madd on AArch64 */
+    s[0] ^= lo + a;
     s[1] += hi ^ b;
     ZXH_HIDE(s[0]);
     ZXH_HIDE(s[1]);
@@ -270,13 +270,14 @@ ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, si
 }
 
 /* ZXH_SHORT_MAX < len <= ZXH_MID_MAX. Four chains hide the latency of the multiplier. Each block
- * XORs a and b back into the product, so that a zero factor cannot erase the chain. */
+ * puts a and b back into the product, so that a factor of 0 or 1 cannot erase the chain: with b = 1
+ * the low half is a, which x ^= a would cancel. */
 #define ZXH_CHAIN(i)                                        \
     {                                                       \
         const uint64_t a = zxh_le64(p + 16 * i) ^ x##i;     \
         const uint64_t b = zxh_le64(p + 16 * i + 8) ^ y##i; \
         zxh_mul(a, b, &x##i, &y##i);                        \
-        x##i ^= a;                                          \
+        x##i += a;                                          \
         y##i ^= b;                                          \
         ZXH_HIDE(x##i);                                     \
         ZXH_HIDE(y##i);                                     \
@@ -547,7 +548,15 @@ ZXH_INLINE void zxh_reduce(uint64_t s[2], const uint64_t j[ZXH_JOINED]) {
     const uint64_t* k = zxh_k;
     int i;
     ZXH_HIDE(k);
-    for (i = 0; i < ZXH_JOINED; i += 2) zxh_absorb(s, j[i] ^ k[i + 1], j[i + 1] ^ k[i]);
+    for (i = 0; i < ZXH_JOINED; i += 2) { /* as zxh_absorb, but with lo ^ a */
+        const uint64_t a = j[i] ^ k[i + 1], b = j[i + 1] ^ k[i];
+        uint64_t lo, hi;
+        zxh_mul(a, b, &lo, &hi);
+        s[0] ^= lo ^ a; /* not +: slower madd on AArch64 */
+        s[1] += hi ^ b;
+        ZXH_HIDE(s[0]);
+        ZXH_HIDE(s[1]);
+    }
 }
 
 /* len > ZXH_MID_MAX. */

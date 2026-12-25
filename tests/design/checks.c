@@ -348,31 +348,39 @@ static void seeds(void) {
         }
 }
 
-/* ---------- 6. 193 to 640 bytes: a word equal to a chain must not erase it ---------- */
+/* ---------- 6. 193 to 640 bytes: a factor of 0 or 1 must not erase a chain ---------- */
+static int cmp64(const void* x, const void* y) {
+    const uint64_t a = *(const uint64_t*)x, b = *(const uint64_t*)y;
+    return (a > b) - (a < b);
+}
 static void mid(void) {
-    uint8_t p[256], q[256];
-    for (int i = 0; i < 256; i++) p[i] = (uint8_t)(i * 7 + 1);
-    int same = 0;
-    for (int t = 0; t < 1000; t++) {
-        uint64_t u, v, lo, hi, a, b;
-        memcpy(q, p, 256);
-        for (int i = 0; i < 16; i++) q[i] ^= (uint8_t)(t ? t + i : 0);  /* first piece of chain 0 */
-        for (int i = 0; i < 8; i++) q[72 + i] ^= (uint8_t)(t * 37 + i); /* second word, block 1 */
-        memcpy(&u, q, 8);
-        memcpy(&v, q + 8, 8);
-        a = u ^ zxh_k[0];
-        b = v ^ zxh_k[1];
-        zxh_mul(a, b, &lo, &hi);
-        lo ^= a;                /* chain 0 after the first block, seed 0 */
-        memcpy(q + 64, &lo, 8); /* first word of block 1 equal to it */
-        if (!t) memcpy(p, q, 256);
-        same += zxh64(q, 256, 0) == zxh64(p, 256, 0);
-    }
-    printf(
-        "len 256, seed 0: %d of 1000 inputs that differ in bytes 0-15 and 72-79 give the same "
-        "zxh64 "
-        "(1: only the first itself; 1000 without the fix)\n",
-        same);
+    enum { N = 1000 };
+    static uint64_t h[N];
+    for (int side = 0; side < 2; side++)
+        for (uint64_t f = 0; f < 2; f++) {
+            int distinct = 1;
+            for (int t = 0; t < N; t++) {
+                uint8_t q[256];
+                uint64_t u, v, x, y, w;
+                for (int i = 0; i < 256; i++) q[i] = (uint8_t)(i * 7 + 1);
+                q[0] ^= (uint8_t)t; /* first piece of chain 0 */
+                q[1] ^= (uint8_t)(t >> 8);
+                memcpy(&u, q, 8);
+                memcpy(&v, q + 8, 8);
+                u ^= zxh_k[0];
+                v ^= zxh_k[1];
+                zxh_mul(u, v, &x, &y);
+                x += u; /* chain 0 after the first block, seed 0 */
+                y ^= v;
+                w = f ^ (side ? y : x); /* this factor of block 1 is f */
+                memcpy(q + 64 + 8 * side, &w, 8);
+                h[t] = zxh64(q, 256, 0);
+            }
+            qsort(h, N, sizeof *h, cmp64);
+            for (int t = 1; t < N; t++) distinct += h[t] != h[t - 1];
+            printf("len 256, seed 0, factor %c = %d in block 1: %d different zxh64 for %d inputs\n",
+                   side ? 'b' : 'a', (int)f, distinct, N);
+        }
 }
 
 int main(int argc, char** argv) {
