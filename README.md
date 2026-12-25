@@ -87,9 +87,9 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
 
   | SMHasher3 name | Hash | Verification value |
   |:---|:---|:---|
-  | `zxhash-64` | `zxh64` | `0xECA92424` |
-  | `zxhash-32` | `zxh32` | `0xFC3E523D` |
-  | `zxhash-128` | `zxh128` | `0xF603E389` |
+  | `zxhash-64` | `zxh64` | `0x1C735394` |
+  | `zxhash-32` | `zxh32` | `0x39368384` |
+  | `zxhash-128` | `zxh128` | `0x6A64839B` |
 
 - **`make test`** compares every backend with a reference implementation and checks corruption,
   collisions and avalanche.

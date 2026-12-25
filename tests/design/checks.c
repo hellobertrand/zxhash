@@ -348,7 +348,8 @@ static void seeds(void) {
         }
 }
 
-/* ---------- 6. 193 to 640 bytes: a factor of 0 or 1 must not erase a chain ---------- */
+/* ---------- 6. 193 to 640 bytes: inputs built so that a factor erases a chain, see Known
+ * weaknesses ---------- */
 static int cmp64(const void* x, const void* y) {
     const uint64_t a = *(const uint64_t*)x, b = *(const uint64_t*)y;
     return (a > b) - (a < b);
@@ -367,7 +368,7 @@ static void mid(void) {
                 u = zxh_le64(q) ^ zxh_k[0];
                 v = zxh_le64(q + 8) ^ zxh_k[1];
                 zxh_mul(u, v, &x, &y);
-                w = f ^ (side ? y ^ v : x + u); /* makes factor a or b of block 1 equal to f */
+                w = f ^ (side ? y + v : x ^ u); /* makes factor a or b of block 1 equal to f */
                 for (int i = 0; i < 8; i++) q[64 + 8 * side + i] = (uint8_t)(w >> 8 * i);
                 h[t] = zxh64(q, 256, 0);
             }

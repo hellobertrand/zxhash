@@ -72,7 +72,7 @@ static uint64_t r_fold(uint64_t a, uint64_t b) {
     return lo ^ hi;
 }
 static zxh128_t r_end(uint64_t s0, uint64_t s1, size_t n, uint64_t seed) {
-    const uint64_t t = s0 + n * 0x9E3779B97F4A7C15ULL;
+    const uint64_t t = s0 + (n <= 192 ? n : n * 0x9E3779B97F4A7C15ULL);
     zxh128_t h;
     h.lo = r_fold(t ^ zxh_k[50], s1 ^ (zxh_k[51] + seed));
     h.hi = r_fold(t ^ zxh_k[48], s1 ^ (zxh_k[49] + seed));
@@ -124,15 +124,15 @@ static zxh128_t r_mid(const uint8_t* p, size_t n, uint64_t seed) {
             const uint64_t a = r_rd(p + at + 8 * i, 8) ^ x[i];
             const uint64_t b = r_rd(p + at + 8 * i + 8, 8) ^ x[i + 1];
             r_mul(a, b, &lo, &hi);
-            x[i] = lo + a;
-            x[i + 1] = hi ^ b;
+            x[i] = at ? lo : lo ^ a;
+            x[i + 1] = at ? hi : hi + b;
         }
         if (at == n - 64) break;
     }
     for (i = 0; i < 8; i += 2) {
         const uint64_t a = x[i] ^ zxh_k[i + 8], b = x[i + 1] ^ zxh_k[i + 9];
         r_mul(a, b, &lo, &hi);
-        s0 ^= lo + a;
+        s0 ^= lo ^ a;
         s1 += hi ^ b;
     }
     return r_end(s0, s1, n, seed);
@@ -274,7 +274,7 @@ static uint64_t kat(void) {
     return acc;
 }
 /* zxh64 chained over lengths 0 to 1100; update it only when the definition changes */
-#define KAT 0x1AA40AF2FC969150ULL
+#define KAT 0x69C3556A043BDFF2ULL
 
 static uint64_t kat128(void) {
     uint8_t b[1100];
@@ -285,7 +285,7 @@ static uint64_t kat128(void) {
     return h.lo ^ h.hi;
 }
 /* zxh128 chained the same way through lo ^ hi; same rule */
-#define KAT128 0xAE362B82FD760368ULL
+#define KAT128 0x34B492CA4CDEED25ULL
 
 /* ---- corruption: each half of the 128-bit value must change (lo is zxh64) ---- */
 static int differ(zxh128_t x, zxh128_t y) { return x.lo != y.lo && x.hi != y.hi; }
@@ -394,53 +394,29 @@ static void t_planted(void) {
                 }
 }
 
-/* ---- a factor of 0, 1, 2 or -1 must not hide the other one, nor the previous blocks ---- */
-/* Chain c before the block at offset `at`. */
-static void r_chain(const uint8_t* p, size_t at, size_t c, uint64_t seed, uint64_t* x,
-                    uint64_t* y) {
-    size_t o;
-    *x = zxh_k[2 * c] + seed;
-    *y = zxh_k[2 * c + 1] + seed;
-    for (o = 0; o < at; o += 64) {
-        const uint64_t a = r_rd(p + o + 16 * c, 8) ^ *x, b = r_rd(p + o + 16 * c + 8, 8) ^ *y;
-        r_mul(a, b, x, y);
-        *x += a;
-        *y ^= b;
-    }
-}
+/* ---- a factor of 0, 1, 2 or -1 must not hide the other one ---- */
 static void put_le64(uint8_t* p, uint64_t w) {
     int i;
     for (i = 0; i < 8; i++) p[i] = (uint8_t)(w >> (8 * i));
 }
 static void t_factors(void) {
-    static const size_t lens[] = {16, 32, 128, 192, 256, 640};
+    static const size_t lens[] = {16, 17, 32, 64, 128, 192};
     static const uint64_t factors[] = {0, 1, 2, ~0ULL};
-    uint8_t p[640], q[640];
-    size_t l, at, f, side;
+    uint8_t p[192], q[192];
+    size_t l, f, side;
     int t;
-    for (l = 0; l < sizeof lens / sizeof *lens; l++) {
-        const size_t n = lens[l];
-        for (at = 0; at + 16 <= (n <= 192 ? 16 : n - 64); at += 16)
-            for (f = 0; f < sizeof factors / sizeof *factors; f++)
-                for (side = 0; side < 2; side++)
-                    for (t = 0; t < 100; t++) {
-                        const size_t block = at / 64 * 64, c = at % 64 / 16;
-                        const uint64_t seed = t & 1 ? rnd() : 0;
-                        uint64_t s[2];
-                        fill(p, n);
-                        r_chain(p, block, c, seed, &s[0], &s[1]);
-                        put_le64(p + at + 8 * side, factors[f] ^ s[side]);
-                        memcpy(q, p, n);
-                        fill(q + at + 8 * !side, 8);
-                        check(differ(zxh128(p, n, seed), zxh128(q, n, seed)), "factor", n, at);
-                        if (!block) continue;
-                        memcpy(q, p, n);
-                        fill(q + at - 64, 16);
-                        r_chain(q, block, c, seed, &s[0], &s[1]);
-                        put_le64(q + at + 8 * side, factors[f] ^ s[side]);
-                        check(differ(zxh128(p, n, seed), zxh128(q, n, seed)), "chain", n, at);
-                    }
-    }
+    for (l = 0; l < sizeof lens / sizeof *lens; l++)
+        for (f = 0; f < sizeof factors / sizeof *factors; f++)
+            for (side = 0; side < 2; side++)
+                for (t = 0; t < 1000; t++) {
+                    const size_t n = lens[l];
+                    const uint64_t seed = t & 1 ? rnd() : 0;
+                    fill(p, n);
+                    put_le64(p + 8 * side, factors[f] ^ (zxh_k[side] + seed));
+                    memcpy(q, p, n);
+                    fill(q + 8 * !side, 8);
+                    check(differ(zxh128(p, n, seed), zxh128(q, n, seed)), "factor", n, f);
+                }
 }
 
 /* ---- zxh32: as many collisions as chance among near-identical inputs ---- */
@@ -588,12 +564,12 @@ static void t_known_answers(void) {
         uint64_t lo, hi;
     } v[] = {
         {0, 0x97807AAF2A5B714BULL, 0xAF9BA525D7254A17ULL},
-        {3, 0x1B06025EEFE8C497ULL, 0x8D37567D734C8AB5ULL},
-        {16, 0x328C7B3E69F4AF45ULL, 0xC818F7BDA45FF5A4ULL},
-        {192, 0x18ACAE7A7C1E6328ULL, 0x1E3F1FA5DB9D58A0ULL},
-        {193, 0x77F19B15D309F195ULL, 0xF21FA1DFACDF932AULL},
-        {384, 0x3AA83EC256601083ULL, 0x0E339C528F6E551BULL},
-        {640, 0xB9F2CA7292C74691ULL, 0xA00B3599872D0BCDULL},
+        {3, 0xF73236A010C58B3DULL, 0x1CC5CF96FF490AC6ULL},
+        {16, 0x7853CBD75D285F18ULL, 0xA2AF2FAAB0B724A3ULL},
+        {192, 0x31A8274076143068ULL, 0x1C149CA7E4617105ULL},
+        {193, 0x3C43D6E2135A9010ULL, 0x88F1CC60E16F7014ULL},
+        {384, 0xD1E21A955E79E868ULL, 0x636CF046DB057033ULL},
+        {640, 0x52A24F1216EBC07EULL, 0x4B45144DA0761248ULL},
         {641, 0xF9B221D24D431C9EULL, 0x37281C72A89CBFE5ULL},
         {4096, 0x437ED128A55760B2ULL, 0x86190A3B90172965ULL},
     };

@@ -182,8 +182,19 @@ ZXH_INLINE uint64_t zxh_fold(uint64_t a, uint64_t b) {
 #define ZXH_HIDE(x) ((void)0)
 #endif
 
-/* Mixes two words into the pair s. lo + a, not lo ^ a, which is 0 when b = 1. */
+/* Mixes two words into the pair s. Adding them to their own product keeps a zero factor from
+ * erasing the other one. */
 ZXH_INLINE void zxh_absorb(uint64_t s[2], uint64_t a, uint64_t b) {
+    uint64_t lo, hi;
+    zxh_mul(a, b, &lo, &hi);
+    s[0] ^= lo ^ a; /* not +: slower madd on AArch64 */
+    s[1] += hi ^ b;
+    ZXH_HIDE(s[0]);
+    ZXH_HIDE(s[1]);
+}
+
+/* zxh_absorb for the words of the input: lo + a, as lo ^ a is 0 when b = 1. */
+ZXH_INLINE void zxh_absorb_short(uint64_t s[2], uint64_t a, uint64_t b) {
     uint64_t lo, hi;
     zxh_mul(a, b, &lo, &hi);
     s[0] ^= lo + a;
@@ -198,7 +209,7 @@ ZXH_INLINE void zxh_piece(uint64_t s[2], const uint8_t* p, const uint64_t* k, si
     uint64_t ka = k[2 * i] + seed, kb = k[2 * i + 1] + seed;
     ZXH_HIDE(ka);
     ZXH_HIDE(kb);
-    zxh_absorb(s, zxh_le64(p) ^ ka, zxh_le64(p + 8) ^ kb);
+    zxh_absorb_short(s, zxh_le64(p) ^ ka, zxh_le64(p + 8) ^ kb);
 }
 
 /** @brief 128-bit result. */
@@ -207,15 +218,18 @@ typedef struct {
     uint64_t hi; /**< High half. */
 } zxh128_t;
 
+/* The length as it enters the result. The product would slow short keys down. */
+ZXH_INLINE uint64_t zxh_len(uint64_t len) { return len <= ZXH_SHORT_MAX ? len : len * ZXH_GOLDEN; }
+
 /* From the pair s to the result; k is zxh_k. */
 ZXH_INLINE uint64_t zxh_end64(const uint64_t s[2], const uint64_t* k, uint64_t len, uint64_t seed) {
-    return zxh_fold((s[0] + len * ZXH_GOLDEN) ^ k[50], s[1] ^ (k[51] + seed));
+    return zxh_fold((s[0] + zxh_len(len)) ^ k[50], s[1] ^ (k[51] + seed));
 }
 ZXH_INLINE zxh128_t zxh_end128(const uint64_t s[2], const uint64_t* k, uint64_t len,
                                uint64_t seed) {
     zxh128_t h;
     h.lo = zxh_end64(s, k, len, seed);
-    h.hi = zxh_fold((s[0] + len * ZXH_GOLDEN) ^ k[48], s[1] ^ (k[49] + seed));
+    h.hi = zxh_fold((s[0] + zxh_len(len)) ^ k[48], s[1] ^ (k[49] + seed));
     return h;
 }
 
@@ -224,32 +238,35 @@ ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, si
                           uint64_t seed) {
     if (len <= 16) {
         uint64_t a = 0, b = 0;
-        if (len >= 8) {
-            a = zxh_le64(p);
-            b = zxh_le64(p + len - 8);
-        } else if (len >= 4) {
-            a = zxh_le32(p);
-            b = zxh_le32(p + len - 4);
+        if (len >= 4) {
+            if (len >= 8) {
+                a = zxh_le64(p);
+                b = zxh_le64(p + len - 8);
+            } else {
+                a = zxh_le32(p);
+                b = zxh_le32(p + len - 4);
+            }
         } else if (len > 0) {
             a = (uint64_t)p[0] | ((uint64_t)p[len >> 1] << 8) | ((uint64_t)p[len - 1] << 16);
         }
-        zxh_absorb(s, a ^ (k[0] + seed), b ^ (k[1] + seed));
+        zxh_absorb_short(s, a ^ (k[0] + seed), b ^ (k[1] + seed));
+    } else if (len <= 32) { /* apart: saves a jump */
+        zxh_piece(s, p, k, 0, seed);
+        zxh_piece(s, p + len - 16, k, 23, seed);
     } else {
         const uint8_t* const e = p + len;
         const uint64_t* const k0 = k;
         if (len <= 128) { /* from both ends */
-            if (len > 32) {
-                if (len > 64) {
-                    if (len > 96) {
-                        zxh_piece(s, p + 48, k, 6, seed);
-                        zxh_piece(s, e - 64, k, 7, seed);
-                    }
-                    zxh_piece(s, p + 32, k, 4, seed);
-                    zxh_piece(s, e - 48, k, 5, seed);
+            if (len > 64) {
+                if (len > 96) {
+                    zxh_piece(s, p + 48, k, 6, seed);
+                    zxh_piece(s, e - 64, k, 7, seed);
                 }
-                zxh_piece(s, p + 16, k, 2, seed);
-                zxh_piece(s, e - 32, k, 3, seed);
+                zxh_piece(s, p + 32, k, 4, seed);
+                zxh_piece(s, e - 48, k, 5, seed);
             }
+            zxh_piece(s, p + 16, k, 2, seed);
+            zxh_piece(s, e - 32, k, 3, seed);
             zxh_piece(s, p, k, 0, seed);
         } else {
             do {
@@ -268,21 +285,26 @@ ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, si
     }
 }
 
-/* ZXH_SHORT_MAX < len <= ZXH_MID_MAX. Four chains hide the latency of the multiplier; a and b are
- * put back so that a factor of 0 or 1 cannot erase them. */
+/* ZXH_SHORT_MAX < len <= ZXH_MID_MAX. Four chains hide the latency of the multiplier. */
 #define ZXH_CHAIN(i)                                        \
     {                                                       \
         const uint64_t a = zxh_le64(p + 16 * i) ^ x##i;     \
         const uint64_t b = zxh_le64(p + 16 * i + 8) ^ y##i; \
         zxh_mul(a, b, &x##i, &y##i);                        \
-        x##i += a;                                          \
-        y##i ^= b;                                          \
         ZXH_HIDE(x##i);                                     \
         ZXH_HIDE(y##i);                                     \
     }
 #define ZXH_CHAIN_FIRST(i)                                       \
     uint64_t x##i = k[2 * i] + seed, y##i = k[2 * i + 1] + seed; \
-    ZXH_CHAIN(i)
+    {                                                            \
+        const uint64_t a = zxh_le64(p + 16 * i) ^ x##i;          \
+        const uint64_t b = zxh_le64(p + 16 * i + 8) ^ y##i;      \
+        zxh_mul(a, b, &x##i, &y##i);                             \
+        x##i ^= a;                                               \
+        y##i += b;                                               \
+        ZXH_HIDE(x##i);                                          \
+        ZXH_HIDE(y##i);                                          \
+    }
 ZXH_INLINE void zxh_mid(uint64_t s[2], const uint64_t* k, const uint8_t* p, size_t len,
                         uint64_t seed) {
     const uint8_t* const last = p + len - 64;
@@ -546,15 +568,7 @@ ZXH_INLINE void zxh_reduce(uint64_t s[2], const uint64_t j[ZXH_JOINED]) {
     const uint64_t* k = zxh_k;
     int i;
     ZXH_HIDE(k);
-    for (i = 0; i < ZXH_JOINED; i += 2) { /* as zxh_absorb, but with lo ^ a */
-        const uint64_t a = j[i] ^ k[i + 1], b = j[i + 1] ^ k[i];
-        uint64_t lo, hi;
-        zxh_mul(a, b, &lo, &hi);
-        s[0] ^= lo ^ a; /* not +: slower madd on AArch64 */
-        s[1] += hi ^ b;
-        ZXH_HIDE(s[0]);
-        ZXH_HIDE(s[1]);
-    }
+    for (i = 0; i < ZXH_JOINED; i += 2) zxh_absorb(s, j[i] ^ k[i + 1], j[i + 1] ^ k[i]);
 }
 
 /* len > ZXH_MID_MAX. */

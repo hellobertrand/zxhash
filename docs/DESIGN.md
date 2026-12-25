@@ -23,7 +23,7 @@ tables.
 | 193 to 640 bytes | mid | four chains of 64x64->128 products over 64-byte blocks |
 | more than 640 bytes | long | 48 64-bit lanes updated with 32x32->64 products, 384 bytes per stride |
 
-All paths end the same way: the length enters `s0`, then one or two 64x64->128 products fold `s`
+All paths end the same way: the length enters `s0` (multiplied by `G` above 192 bytes), then one or two 64x64->128 products fold `s`
 into the result. The long path carries the speed and most of this note.
 
 ## The long path
@@ -161,20 +161,10 @@ product, so a factor of 0 or 1 cannot erase the other. The pieces do not depend 
 does not matter: `s` is a sum of independent terms, as in the same range of XXH3.
 
 **Mid, 193 to 640 bytes.** Four chains each carry a pair `(x, y)` through 64-byte blocks:
-`a = u ^ x`, `b = v ^ y`, then `(x, y) = mul(a, b)` and `x += a`, `y ^= b`. Four chains hide the
-latency of the multiplier. Without the last two operations, a word `u` equal to the current `x` would
-make the product 0 and erase `v` and everything the chain read before; with them, the pair keeps
-`b`, which holds `y`, and `x` is the known `u`.
-
-With `b = 1` the product is `(a, 0)`: `x ^= a` would give 0 and lose `a`, while `x += a` gives `2a`
-and loses only its top bit. `checks mid` plants a factor of 0 or 1 in 1,000 inputs that differ in
-their first 16 bytes: all the results are different. The reduction of the long path still uses
-`lo ^ a`; there, the factors come from the whole state.
-
-On an Apple M3, against a mid path that puts nothing back after the first block, 256 bytes take
-about 5 % more time in throughput and 640 bytes about 15 %, with a latency from 0 to 13 % higher;
-`x ^= a` cost more, up to 27 %. The cost on x86 was only measured with `x ^= a`: on a Xeon with
-AVX-512 (Cascade Lake), 5 to 10 % from 193 to 320 bytes and 20 to 35 % from 512 to 640.
+`a = u ^ x`, `b = v ^ y`, then `(x, y) = mul(a, b)`. Four chains hide the latency of the multiplier.
+Only the first block puts `a` and `b` back, with `x ^= a` and `y += b`. Doing it in every block
+would remove the weakness [below](#known-weaknesses), but 640 bytes would take about 15 % more time
+on an Apple M3.
 
 ## The seed
 
@@ -185,7 +175,7 @@ seeds, and some bias remains for the next few strides; it is gone at 16 (see
 [Constant inputs](#constant-inputs)).
 
 This does not reach the result. All-zero inputs of 0 to 4,096 bytes under 2^20 seeds, sequential or
-random: the largest bias of the 128 output bits of `zxh128` stays between 0.0011 and 0.0017, as for a
+random: the largest bias of the 128 output bits of `zxh128` stays between 0.0010 and 0.0016, as for a
 random function (about 0.0014). SMHasher3 seed tests pass.
 
 The seed separates domains of use. It is not a secret: zxhash makes no claim of resistance to
@@ -230,6 +220,11 @@ guaranteed to be caught. With one corrupted block a day, an undetected one is ex
 the next stride can cancel any change in the one before. [API.md](API.md#what-it-is-not-for) says so.
 Without the seed, no attack is known, and none is excluded.
 
+**Erased chains from 193 to 640 bytes.** A word equal to the current `x` or `y` of its chain makes
+the product 0 and erases everything the chain read before: `checks mid` builds 1,000 inputs that
+differ in their first 16 bytes and give the same result. Such a word appears by chance about once in
+2^64 products.
+
 **Weak start under related seeds.** See [The seed](#the-seed): invisible in the results, but a reason
 not to treat the seed as a key.
 
@@ -238,7 +233,6 @@ not to treat the seed as a key.
 - A bound on differences that vanish over several strides, beyond the heuristic of one stride: for
   example, a search for differential trails on a narrower model of the step, with a SAT or MILP solver.
 - Independent review, and SMHasher3 upstream.
-- The cost of the mid path with `x += a` on x86, RISC-V, LoongArch and Arm cores other than the M3.
 
 ## Reproduce
 
