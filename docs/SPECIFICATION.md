@@ -13,9 +13,9 @@ All words are 64-bit and little-endian; arithmetic is modulo 2^64. `^` is XOR.
 ```text
 mul(a, b)      = (lo, hi), the halves of the 128-bit product a * b
 fold(a, b)     = lo ^ hi of mul(a, b)
-absorb(a, b)   : (lo, hi) = mul(a, b);  s0 ^= lo + a;  s1 += hi ^ b
+absorb(a, b)   : (lo, hi) = mul(a, b);  s0 ^= lo ^ a;  s1 += hi ^ b
 end(i)         = fold((s0 + len * G) ^ K[i], s1 ^ (K[i + 1] + seed))
-piece(i, u, v) : absorb(u ^ (K[2i] + seed), v ^ (K[2i + 1] + seed))
+piece(i, u, v) : absorb(u ^ (K[2i] + seed), v ^ (K[2i + 1] + seed)), but with lo + a for lo ^ a
 ```
 
 `s0` and `s1` start at 0. The results are:
@@ -49,7 +49,7 @@ previous block. With `u`, `v` the words at `16i` and `16i + 8` of the block:
 for i = 0..3:
   a = u ^ x[i],  b = v ^ y[i]
   (x[i], y[i]) = mul(a, b)
-  x[i] += a,  y[i] ^= b
+  first block only:  x[i] ^= a,  y[i] += b
 
 then, for i = 0..3:  absorb(x[i] ^ K[2i + 8], y[i] ^ K[2i + 9])
 ```
@@ -81,9 +81,7 @@ for k = 0, 2, 4, 6:
   j[k + 8] = sum of X(q)[k]     + lo32(X(q)[k])     * lo32(Y(n)[k])
   j[k + 9] = sum of X(q)[k + 1] + hi32(X(q)[k])     * hi32(Y(n)[k])
 
-for i = 0, 2, .. 14:                         as absorb, but with lo ^ a
-  a = j[i] ^ K[i + 1],  b = j[i + 1] ^ K[i]
-  (lo, hi) = mul(a, b);  s0 ^= lo ^ a;  s1 += hi ^ b
+for i = 0, 2, .. 14:  absorb(j[i] ^ K[i + 1], j[i + 1] ^ K[i])
 ```
 
 [`tests/unit/test.c`](../tests/unit/test.c) holds a plain, unoptimised implementation
@@ -96,7 +94,7 @@ term yet. Every such change will be announced in the release notes. Within a ver
 same on every machine and backend.
 
 `make test` checks this version with two values, which chain a function over lengths 0 to 1100:
-`0x1AA40AF2FC969150` for `zxh64` and `0xAE362B82FD760368` for `zxh128`.
+`0x7F80E6506F8DD1AA` for `zxh64` and `0xFB11FD3872A109D6` for `zxh128`.
 
 ## Reference values
 
@@ -108,8 +106,8 @@ Input byte `i` is `i mod 256`, seed 0. The low half of `zxh128` is `zxh64`.
 | 3 | `0xF4EEC6C9` | `0x1B06025EEFE8C497` | `0x8D37567D734C8AB5` |
 | 16 | `0x5B78D47B` | `0x328C7B3E69F4AF45` | `0xC818F7BDA45FF5A4` |
 | 192 | `0x64B2CD52` | `0x18ACAE7A7C1E6328` | `0x1E3F1FA5DB9D58A0` |
-| 193 | `0xA4F86A80` | `0x77F19B15D309F195` | `0xF21FA1DFACDF932A` |
-| 384 | `0x6CC82E41` | `0x3AA83EC256601083` | `0x0E339C528F6E551B` |
-| 640 | `0x2B358CE3` | `0xB9F2CA7292C74691` | `0xA00B3599872D0BCD` |
+| 193 | `0x2F1946F2` | `0x3C43D6E2135A9010` | `0x88F1CC60E16F7014` |
+| 384 | `0x8F9BF2FD` | `0xD1E21A955E79E868` | `0x636CF046DB057033` |
+| 640 | `0x44498F6C` | `0x52A24F1216EBC07E` | `0x4B45144DA0761248` |
 | 641 | `0xB4F13D4C` | `0xF9B221D24D431C9E` | `0x37281C72A89CBFE5` |
 | 4096 | `0xE629B19A` | `0x437ED128A55760B2` | `0x86190A3B90172965` |
