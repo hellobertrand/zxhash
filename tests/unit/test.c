@@ -124,8 +124,8 @@ static zxh128_t r_mid(const uint8_t* p, size_t n, uint64_t seed) {
             const uint64_t a = r_rd(p + at + 8 * i, 8) ^ x[i];
             const uint64_t b = r_rd(p + at + 8 * i + 8, 8) ^ x[i + 1];
             r_mul(a, b, &lo, &hi);
-            x[i] = at ? lo : lo ^ a;
-            x[i + 1] = at ? hi : hi + b;
+            x[i] = lo ^ a;
+            x[i + 1] = hi ^ b;
         }
         if (at == n - 64) break;
     }
@@ -274,7 +274,7 @@ static uint64_t kat(void) {
     return acc;
 }
 /* zxh64 chained over lengths 0 to 1100; update it only when the definition changes */
-#define KAT 0x6F7DDDFF2D48FF4CULL
+#define KAT 0xB192533D0348F21FULL
 
 static uint64_t kat128(void) {
     uint8_t b[1100];
@@ -285,7 +285,7 @@ static uint64_t kat128(void) {
     return h.lo ^ h.hi;
 }
 /* zxh128 chained the same way through lo ^ hi; same rule */
-#define KAT128 0xDE053BEF338466F5ULL
+#define KAT128 0x14F3BE1A994B9D8FULL
 
 /* ---- corruption: each half of the 128-bit value must change (lo is zxh64) ---- */
 static int differ(zxh128_t x, zxh128_t y) { return x.lo != y.lo && x.hi != y.hi; }
@@ -542,9 +542,9 @@ static void t_known_answers(void) {
         {3, 0x8AEC2D1CD868E86AULL, 0x5D1E4C45CDAF0CC9ULL},
         {16, 0x8EB2C37FDE5FDA93ULL, 0x79D0AAE8F4D444DBULL},
         {192, 0x60FBAB9CD4E02EF8ULL, 0x32E2741E3B1CFDF9ULL},
-        {193, 0x3C43D6E2135A9010ULL, 0x88F1CC60E16F7014ULL},
-        {384, 0xD1E21A955E79E868ULL, 0x636CF046DB057033ULL},
-        {640, 0x52A24F1216EBC07EULL, 0x4B45144DA0761248ULL},
+        {193, 0x00FF3FB3C4F9F58CULL, 0xEBA59B7B8504F446ULL},
+        {384, 0x568B49036A4BC1F2ULL, 0x668E1BFCC337508CULL},
+        {640, 0x1891EA714A36B38FULL, 0xCCD57D1E09A96479ULL},
         {641, 0xF9B221D24D431C9EULL, 0x37281C72A89CBFE5ULL},
         {4096, 0x437ED128A55760B2ULL, 0x86190A3B90172965ULL},
     };

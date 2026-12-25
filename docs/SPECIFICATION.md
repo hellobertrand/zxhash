@@ -49,7 +49,7 @@ previous block. With `u`, `v` the words at `16i` and `16i + 8` of the block:
 for i = 0..3:
   a = u ^ x[i],  b = v ^ y[i]
   (x[i], y[i]) = mul(a, b)
-  first block only:  x[i] ^= a,  y[i] += b
+  x[i] ^= a,  y[i] ^= b
 
 then, for i = 0..3:  absorb(x[i] ^ K[2i + 8], y[i] ^ K[2i + 9])
 ```
@@ -94,7 +94,7 @@ term yet. Every such change will be announced in the release notes. Within a ver
 same on every machine and backend.
 
 `make test` checks this version with two values, which chain a function over lengths 0 to 1100:
-`0x6F7DDDFF2D48FF4C` for `zxh64` and `0xDE053BEF338466F5` for `zxh128`.
+`0xB192533D0348F21F` for `zxh64` and `0x14F3BE1A994B9D8F` for `zxh128`.
 
 ## Reference values
 
@@ -106,8 +106,8 @@ Input byte `i` is `i mod 256`, seed 0. The low half of `zxh128` is `zxh64`.
 | 3 | `0x5284C576` | `0x8AEC2D1CD868E86A` | `0x5D1E4C45CDAF0CC9` |
 | 16 | `0x50ED19EC` | `0x8EB2C37FDE5FDA93` | `0x79D0AAE8F4D444DB` |
 | 192 | `0xB41B8564` | `0x60FBAB9CD4E02EF8` | `0x32E2741E3B1CFDF9` |
-| 193 | `0x2F1946F2` | `0x3C43D6E2135A9010` | `0x88F1CC60E16F7014` |
-| 384 | `0x8F9BF2FD` | `0xD1E21A955E79E868` | `0x636CF046DB057033` |
-| 640 | `0x44498F6C` | `0x52A24F1216EBC07E` | `0x4B45144DA0761248` |
+| 193 | `0xC406CA3F` | `0x00FF3FB3C4F9F58C` | `0xEBA59B7B8504F446` |
+| 384 | `0x3CC088F1` | `0x568B49036A4BC1F2` | `0x668E1BFCC337508C` |
+| 640 | `0x52A759FE` | `0x1891EA714A36B38F` | `0xCCD57D1E09A96479` |
 | 641 | `0xB4F13D4C` | `0xF9B221D24D431C9E` | `0x37281C72A89CBFE5` |
 | 4096 | `0xE629B19A` | `0x437ED128A55760B2` | `0x86190A3B90172965` |
