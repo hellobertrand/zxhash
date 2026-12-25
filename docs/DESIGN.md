@@ -166,11 +166,10 @@ latency of the multiplier. Without the last two operations, a word `u` equal to 
 make the product 0 and erase `v` and everything the chain read before; with them, the pair keeps
 `b`, which holds `y`, and `x` is the known `u`.
 
-**Why `+ a` and not `^ a`.** With `b = 1` the product is `(a, 0)`: `lo ^ a` is 0 whatever `a` is, so
-the factor 1 would erase `a` as 0 did. `lo + a` is `2a`, which loses only the top bit of `a`. On the
-other side, `a = 1` gives `(b, 0)` and `hi ^ b` keeps `b`. `checks mid` and the unit test `factors`
-plant these factors: the inputs all give different results. The reduction of the long path still uses
-`lo ^ a`; there the factors come from the whole state, not directly from the data.
+With `b = 1` the product is `(a, 0)`: `x ^= a` would give 0 and lose `a`, while `x += a` gives `2a`
+and loses only its top bit. `checks mid` plants a factor of 0 or 1 in 1,000 inputs that differ in
+their first 16 bytes: all the results are different. The reduction of the long path still uses
+`lo ^ a`; there, the factors come from the whole state.
 
 On an Apple M3, against a mid path that puts nothing back after the first block, 256 bytes take
 about 5 % more time in throughput and 640 bytes about 15 %, with a latency from 0 to 13 % higher;
@@ -186,7 +185,7 @@ seeds, and some bias remains for the next few strides; it is gone at 16 (see
 [Constant inputs](#constant-inputs)).
 
 This does not reach the result. All-zero inputs of 0 to 4,096 bytes under 2^20 seeds, sequential or
-random: the largest bias of the 128 output bits of `zxh128` stays between 0.0011 and 0.0016, as for a
+random: the largest bias of the 128 output bits of `zxh128` stays between 0.0011 and 0.0017, as for a
 random function (about 0.0014). SMHasher3 seed tests pass.
 
 The seed separates domains of use. It is not a secret: zxhash makes no claim of resistance to
@@ -214,8 +213,8 @@ What was measured, with random data:
 | 512 KiB: swapped strides and pages, zeroed and duplicated sectors, `0xFF` pages | 3,666 | 0 | 0 | 0.000001 |
 
 For the single-bit flips, `zxh128.hi` never stayed the same either, and the output bits of `zxh64`
-changed with probability 0.5 within statistical noise (largest deviation 0.0066 to 0.0092 at 4 KiB
-over four sets of data, 0.0016 at 64 KiB).
+changed with probability 0.5 within statistical noise (largest deviation 0.0092 at 4 KiB, 0.0016
+at 64 KiB).
 
 These 52 million cases rule out, with 95 % confidence, a blind spot that would let more than one
 such error in 2^24 through. They cannot tell 2^-32 from better, and say nothing beyond. That is what

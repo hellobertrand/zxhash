@@ -182,8 +182,7 @@ ZXH_INLINE uint64_t zxh_fold(uint64_t a, uint64_t b) {
 #define ZXH_HIDE(x) ((void)0)
 #endif
 
-/* Mixes two words into the pair s. Combining them with their own product keeps a factor of 0 or 1
- * from erasing the other one: with b = 1 the low half is a, which lo ^ a would cancel. */
+/* Mixes two words into the pair s. lo + a, not lo ^ a, which is 0 when b = 1. */
 ZXH_INLINE void zxh_absorb(uint64_t s[2], uint64_t a, uint64_t b) {
     uint64_t lo, hi;
     zxh_mul(a, b, &lo, &hi);
@@ -269,9 +268,8 @@ ZXH_INLINE void zxh_short(uint64_t s[2], const uint64_t* k, const uint8_t* p, si
     }
 }
 
-/* ZXH_SHORT_MAX < len <= ZXH_MID_MAX. Four chains hide the latency of the multiplier. Each block
- * puts a and b back into the product, so that a factor of 0 or 1 cannot erase the chain: with b = 1
- * the low half is a, which x ^= a would cancel. */
+/* ZXH_SHORT_MAX < len <= ZXH_MID_MAX. Four chains hide the latency of the multiplier; a and b are
+ * put back so that a factor of 0 or 1 cannot erase them. */
 #define ZXH_CHAIN(i)                                        \
     {                                                       \
         const uint64_t a = zxh_le64(p + 16 * i) ^ x##i;     \

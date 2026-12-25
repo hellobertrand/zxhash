@@ -363,17 +363,12 @@ static void mid(void) {
                 uint8_t q[256];
                 uint64_t u, v, x, y, w;
                 for (int i = 0; i < 256; i++) q[i] = (uint8_t)(i * 7 + 1);
-                q[0] ^= (uint8_t)t; /* first piece of chain 0 */
-                q[1] ^= (uint8_t)(t >> 8);
-                memcpy(&u, q, 8);
-                memcpy(&v, q + 8, 8);
-                u ^= zxh_k[0];
-                v ^= zxh_k[1];
+                for (int i = 0; i < 16; i++) q[i] ^= (uint8_t)((t + 1) * (2 * i + 1) >> i % 4);
+                u = zxh_le64(q) ^ zxh_k[0];
+                v = zxh_le64(q + 8) ^ zxh_k[1];
                 zxh_mul(u, v, &x, &y);
-                x += u; /* chain 0 after the first block, seed 0 */
-                y ^= v;
-                w = f ^ (side ? y : x); /* this factor of block 1 is f */
-                memcpy(q + 64 + 8 * side, &w, 8);
+                w = f ^ (side ? y ^ v : x + u); /* makes factor a or b of block 1 equal to f */
+                for (int i = 0; i < 8; i++) q[64 + 8 * side + i] = (uint8_t)(w >> 8 * i);
                 h[t] = zxh64(q, 256, 0);
             }
             qsort(h, N, sizeof *h, cmp64);
@@ -383,19 +378,33 @@ static void mid(void) {
         }
 }
 
+static void all_flips(void) {
+    flips_short();
+    flips(4096, 1);
+    flips(65536, 1);
+    flips(512 * 1024, 0);
+}
+
 int main(int argc, char** argv) {
-    const char* what = argc > 1 ? argv[1] : "all";
-    if (!strcmp(what, "all") || !strcmp(what, "flips")) {
-        flips_short();
-        flips(4096, 1);
-        flips(65536, 1);
-        flips(512 * 1024, 0);
+    static const struct {
+        const char* name;
+        void (*run)(void);
+    } groups[] = {{"flips", all_flips},
+                  {"errors", bursts4k},
+                  {"blocks", blocks512k},
+                  {"diffusion", diffusion},
+                  {"constant", constants},
+                  {"seeds", seeds},
+                  {"mid", mid}};
+    int ran = 0;
+    for (size_t i = 0; i < sizeof groups / sizeof *groups; i++)
+        if (argc < 2 || !strcmp(argv[1], "all") || !strcmp(argv[1], groups[i].name)) {
+            groups[i].run();
+            ran++;
+        }
+    if (!ran) {
+        fprintf(stderr, "unknown group %s\n", argv[1]);
+        return 2;
     }
-    if (!strcmp(what, "all") || !strcmp(what, "errors")) bursts4k();
-    if (!strcmp(what, "all") || !strcmp(what, "blocks")) blocks512k();
-    if (!strcmp(what, "all") || !strcmp(what, "diffusion")) diffusion();
-    if (!strcmp(what, "all") || !strcmp(what, "constant")) constants();
-    if (!strcmp(what, "all") || !strcmp(what, "seeds")) seeds();
-    if (!strcmp(what, "all") || !strcmp(what, "mid")) mid();
     return 0;
 }
