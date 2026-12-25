@@ -218,18 +218,15 @@ typedef struct {
     uint64_t hi; /**< High half. */
 } zxh128_t;
 
-/* The length as it enters the result. The product would slow short keys down. */
-ZXH_INLINE uint64_t zxh_len(uint64_t len) { return len <= ZXH_SHORT_MAX ? len : len * ZXH_GOLDEN; }
-
 /* From the pair s to the result; k is zxh_k. */
 ZXH_INLINE uint64_t zxh_end64(const uint64_t s[2], const uint64_t* k, uint64_t len, uint64_t seed) {
-    return zxh_fold((s[0] + zxh_len(len)) ^ k[50], s[1] ^ (k[51] + seed));
+    return zxh_fold((s[0] + len * ZXH_GOLDEN) ^ k[50], s[1] ^ (k[51] + seed));
 }
 ZXH_INLINE zxh128_t zxh_end128(const uint64_t s[2], const uint64_t* k, uint64_t len,
                                uint64_t seed) {
     zxh128_t h;
     h.lo = zxh_end64(s, k, len, seed);
-    h.hi = zxh_fold((s[0] + zxh_len(len)) ^ k[48], s[1] ^ (k[49] + seed));
+    h.hi = zxh_fold((s[0] + len * ZXH_GOLDEN) ^ k[48], s[1] ^ (k[49] + seed));
     return h;
 }
 

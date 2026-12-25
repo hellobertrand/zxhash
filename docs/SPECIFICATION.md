@@ -14,11 +14,11 @@ All words are 64-bit and little-endian; arithmetic is modulo 2^64. `^` is XOR.
 mul(a, b)      = (lo, hi), the halves of the 128-bit product a * b
 fold(a, b)     = lo ^ hi of mul(a, b)
 absorb(a, b)   : (lo, hi) = mul(a, b);  s0 ^= lo ^ a;  s1 += hi ^ b
-end(i)         = fold((s0 + L) ^ K[i], s1 ^ (K[i + 1] + seed))
+end(i)         = fold((s0 + len * G) ^ K[i], s1 ^ (K[i + 1] + seed))
 piece(i, u, v) : absorb(u ^ (K[2i] + seed), v ^ (K[2i + 1] + seed)), but with lo + a for lo ^ a
 ```
 
-`L` is `len` up to 192 bytes, `len * G` above. `s0` and `s1` start at 0. The results are:
+`s0` and `s1` start at 0. The results are:
 
 ```text
 zxh64  = end(50)
@@ -94,7 +94,7 @@ term yet. Every such change will be announced in the release notes. Within a ver
 same on every machine and backend.
 
 `make test` checks this version with two values, which chain a function over lengths 0 to 1100:
-`0x69C3556A043BDFF2` for `zxh64` and `0x34B492CA4CDEED25` for `zxh128`.
+`0x7F80E6506F8DD1AA` for `zxh64` and `0xFB11FD3872A109D6` for `zxh128`.
 
 ## Reference values
 
@@ -103,9 +103,9 @@ Input byte `i` is `i mod 256`, seed 0. The low half of `zxh128` is `zxh64`.
 | len | zxh32 | zxh64 | zxh128, high half |
 |---:|---|---|---|
 | 0 | `0xBDDB0BE4` | `0x97807AAF2A5B714B` | `0xAF9BA525D7254A17` |
-| 3 | `0xE7F7BD9D` | `0xF73236A010C58B3D` | `0x1CC5CF96FF490AC6` |
-| 16 | `0x257B94CF` | `0x7853CBD75D285F18` | `0xA2AF2FAAB0B724A3` |
-| 192 | `0x47BC1728` | `0x31A8274076143068` | `0x1C149CA7E4617105` |
+| 3 | `0xF4EEC6C9` | `0x1B06025EEFE8C497` | `0x8D37567D734C8AB5` |
+| 16 | `0x5B78D47B` | `0x328C7B3E69F4AF45` | `0xC818F7BDA45FF5A4` |
+| 192 | `0x64B2CD52` | `0x18ACAE7A7C1E6328` | `0x1E3F1FA5DB9D58A0` |
 | 193 | `0x2F1946F2` | `0x3C43D6E2135A9010` | `0x88F1CC60E16F7014` |
 | 384 | `0x8F9BF2FD` | `0xD1E21A955E79E868` | `0x636CF046DB057033` |
 | 640 | `0x44498F6C` | `0x52A24F1216EBC07E` | `0x4B45144DA0761248` |

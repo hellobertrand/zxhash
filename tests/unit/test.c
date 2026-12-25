@@ -72,7 +72,7 @@ static uint64_t r_fold(uint64_t a, uint64_t b) {
     return lo ^ hi;
 }
 static zxh128_t r_end(uint64_t s0, uint64_t s1, size_t n, uint64_t seed) {
-    const uint64_t t = s0 + (n <= 192 ? n : n * 0x9E3779B97F4A7C15ULL);
+    const uint64_t t = s0 + n * 0x9E3779B97F4A7C15ULL;
     zxh128_t h;
     h.lo = r_fold(t ^ zxh_k[50], s1 ^ (zxh_k[51] + seed));
     h.hi = r_fold(t ^ zxh_k[48], s1 ^ (zxh_k[49] + seed));
@@ -274,7 +274,7 @@ static uint64_t kat(void) {
     return acc;
 }
 /* zxh64 chained over lengths 0 to 1100; update it only when the definition changes */
-#define KAT 0x69C3556A043BDFF2ULL
+#define KAT 0x7F80E6506F8DD1AAULL
 
 static uint64_t kat128(void) {
     uint8_t b[1100];
@@ -285,7 +285,7 @@ static uint64_t kat128(void) {
     return h.lo ^ h.hi;
 }
 /* zxh128 chained the same way through lo ^ hi; same rule */
-#define KAT128 0x34B492CA4CDEED25ULL
+#define KAT128 0xFB11FD3872A109D6ULL
 
 /* ---- corruption: each half of the 128-bit value must change (lo is zxh64) ---- */
 static int differ(zxh128_t x, zxh128_t y) { return x.lo != y.lo && x.hi != y.hi; }
@@ -564,9 +564,9 @@ static void t_known_answers(void) {
         uint64_t lo, hi;
     } v[] = {
         {0, 0x97807AAF2A5B714BULL, 0xAF9BA525D7254A17ULL},
-        {3, 0xF73236A010C58B3DULL, 0x1CC5CF96FF490AC6ULL},
-        {16, 0x7853CBD75D285F18ULL, 0xA2AF2FAAB0B724A3ULL},
-        {192, 0x31A8274076143068ULL, 0x1C149CA7E4617105ULL},
+        {3, 0x1B06025EEFE8C497ULL, 0x8D37567D734C8AB5ULL},
+        {16, 0x328C7B3E69F4AF45ULL, 0xC818F7BDA45FF5A4ULL},
+        {192, 0x18ACAE7A7C1E6328ULL, 0x1E3F1FA5DB9D58A0ULL},
         {193, 0x3C43D6E2135A9010ULL, 0x88F1CC60E16F7014ULL},
         {384, 0xD1E21A955E79E868ULL, 0x636CF046DB057033ULL},
         {640, 0x52A24F1216EBC07EULL, 0x4B45144DA0761248ULL},

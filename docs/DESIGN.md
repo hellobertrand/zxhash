@@ -23,7 +23,7 @@ tables.
 | 193 to 640 bytes | mid | four chains of 64x64->128 products over 64-byte blocks |
 | more than 640 bytes | long | 48 64-bit lanes updated with 32x32->64 products, 384 bytes per stride |
 
-All paths end the same way: the length enters `s0` (multiplied by `G` above 192 bytes), then one or two 64x64->128 products fold `s`
+All paths end the same way: the length enters `s0`, then one or two 64x64->128 products fold `s`
 into the result. The long path carries the speed and most of this note.
 
 ## The long path
