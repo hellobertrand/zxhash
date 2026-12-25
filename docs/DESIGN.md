@@ -156,24 +156,26 @@ the same results as the one-shot ones.
 **Short, up to 192 bytes.** Every byte is read: two overlapping words from 1 to 16 bytes (three
 bytes below 4), then 16-byte pieces from both ends up to 128, then from the start up to 192, each with the last 16 bytes. Each
 piece has its own pair of keys, so moving data to another place changes the result. A piece is
-absorbed with `s0 ^= lo ^ a` and `s1 += hi ^ b`: the words `a` and `b` are added back to their
-product, so a zero factor cannot erase the other. The pieces do not depend on `s`, so their order
+absorbed with `s0 ^= lo + a` and `s1 += hi ^ b`: the words `a` and `b` are put back into their
+product, so a factor of 0 or 1 cannot erase the other. The pieces do not depend on `s`, so their order
 does not matter: `s` is a sum of independent terms, as in the same range of XXH3.
 
 **Mid, 193 to 640 bytes.** Four chains each carry a pair `(x, y)` through 64-byte blocks:
-`a = u ^ x`, `b = v ^ y`, then `(x, y) = mul(a, b)` and `x ^= a`, `y ^= b`. Four chains hide the
-latency of the multiplier. Without the last XORs, a word `u` equal to the current `x` would make the
-product 0 and erase `v` and everything the chain read before; with them, the pair keeps `b`, which
-holds `y`, and `x` is the known `u`. `checks mid` builds such inputs: they all give different
-results.
+`a = u ^ x`, `b = v ^ y`, then `(x, y) = mul(a, b)` and `x += a`, `y ^= b`. Four chains hide the
+latency of the multiplier. Without the last two operations, a word `u` equal to the current `x` would
+make the product 0 and erase `v` and everything the chain read before; with them, the pair keeps
+`b`, which holds `y`, and `x` is the known `u`.
 
-This costs one operation after each product, on the chain. On a Xeon with AVX-512 (Cascade Lake),
-the mid path is 5 to 10 % slower from 193 to 320 bytes and 20 to 35 % from 512 to 640 than without
-it. Other forms were tried: `y += b`, `x += a ^ b`, independent keyed pieces as in the short path,
-and moving the long path down. None was faster on x86. The XORs also allow the next words to be
-XORed with `a` and `b` before the product is known, which takes the operation off the chain; on x86
-the extra registers make it slower, but on Arm, with 31 registers, it may be free. Both give the same
-results.
+**Why `+ a` and not `^ a`.** With `b = 1` the product is `(a, 0)`: `lo ^ a` is 0 whatever `a` is, so
+the factor 1 would erase `a` as 0 did. `lo + a` is `2a`, which loses only the top bit of `a`. On the
+other side, `a = 1` gives `(b, 0)` and `hi ^ b` keeps `b`. `checks mid` and the unit test `factors`
+plant these factors: the inputs all give different results. The reduction of the long path still uses
+`lo ^ a`; there the factors come from the whole state, not directly from the data.
+
+On an Apple M3, against a mid path that puts nothing back after the first block, 256 bytes take
+about 5 % more time in throughput and 640 bytes about 15 %, with a latency from 0 to 13 % higher;
+`x ^= a` cost more, up to 27 %. The cost on x86 was only measured with `x ^= a`: on a Xeon with
+AVX-512 (Cascade Lake), 5 to 10 % from 193 to 320 bytes and 20 to 35 % from 512 to 640.
 
 ## The seed
 
@@ -237,7 +239,7 @@ not to treat the seed as a key.
 - A bound on differences that vanish over several strides, beyond the heuristic of one stride: for
   example, a search for differential trails on a narrower model of the step, with a SAT or MILP solver.
 - Independent review, and SMHasher3 upstream.
-- The cost of the mid path on Arm, RISC-V and LoongArch, with the XORs on the chain or before it.
+- The cost of the mid path with `x += a` on x86, RISC-V, LoongArch and Arm cores other than the M3.
 
 ## Reproduce
 
