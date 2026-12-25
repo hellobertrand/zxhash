@@ -93,21 +93,33 @@ The results of `zxh64`, `zxh32` and `zxh128` may change before version 1.0: do n
 term yet. Every such change will be announced in the release notes. Within a version, they are the
 same on every machine and backend.
 
-`make test` checks this version with two values, which chain a function over lengths 0 to 1100:
-`0x7F80E6506F8DD1AA` for `zxh64` and `0xFB11FD3872A109D6` for `zxh128`.
+`make test` checks this version with two values, which chain a function over lengths 0 to 1100: each
+result is the next seed. Input byte `i` is `(167 * i + 13) mod 256`.
+
+```text
+c = 0;  for len = 0..1100:  c = zxh64(input, len, c)                 gives 0x7F80E6506F8DD1AA
+c = 0;  for len = 0..1100:  c = lo ^ hi of zxh128(input, len, c)     gives 0xFB11FD3872A109D6
+```
 
 ## Reference values
 
-Input byte `i` is `i mod 256`, seed 0. The low half of `zxh128` is `zxh64`.
+Input byte `i` is `i mod 256`, and `G` is the [constant](#constants) `0x9E3779B97F4A7C15`. The low
+half of `zxh128` is `zxh64`.
 
-| len | zxh32 | zxh64 | zxh128, high half |
-|---:|---|---|---|
-| 0 | `0xBDDB0BE4` | `0x97807AAF2A5B714B` | `0xAF9BA525D7254A17` |
-| 3 | `0xF4EEC6C9` | `0x1B06025EEFE8C497` | `0x8D37567D734C8AB5` |
-| 16 | `0x5B78D47B` | `0x328C7B3E69F4AF45` | `0xC818F7BDA45FF5A4` |
-| 192 | `0x64B2CD52` | `0x18ACAE7A7C1E6328` | `0x1E3F1FA5DB9D58A0` |
-| 193 | `0x2F1946F2` | `0x3C43D6E2135A9010` | `0x88F1CC60E16F7014` |
-| 384 | `0x8F9BF2FD` | `0xD1E21A955E79E868` | `0x636CF046DB057033` |
-| 640 | `0x44498F6C` | `0x52A24F1216EBC07E` | `0x4B45144DA0761248` |
-| 641 | `0xB4F13D4C` | `0xF9B221D24D431C9E` | `0x37281C72A89CBFE5` |
-| 4096 | `0xE629B19A` | `0x437ED128A55760B2` | `0x86190A3B90172965` |
+| len | seed | zxh32 | zxh64 | zxh128, high half |
+|---:|:---:|---|---|---|
+| 0 | 0 | `0xBDDB0BE4` | `0x97807AAF2A5B714B` | `0xAF9BA525D7254A17` |
+| 3 | 0 | `0xF4EEC6C9` | `0x1B06025EEFE8C497` | `0x8D37567D734C8AB5` |
+| 16 | 0 | `0x5B78D47B` | `0x328C7B3E69F4AF45` | `0xC818F7BDA45FF5A4` |
+| 192 | 0 | `0x64B2CD52` | `0x18ACAE7A7C1E6328` | `0x1E3F1FA5DB9D58A0` |
+| 193 | 0 | `0x2F1946F2` | `0x3C43D6E2135A9010` | `0x88F1CC60E16F7014` |
+| 384 | 0 | `0x8F9BF2FD` | `0xD1E21A955E79E868` | `0x636CF046DB057033` |
+| 640 | 0 | `0x44498F6C` | `0x52A24F1216EBC07E` | `0x4B45144DA0761248` |
+| 641 | 0 | `0xB4F13D4C` | `0xF9B221D24D431C9E` | `0x37281C72A89CBFE5` |
+| 4096 | 0 | `0xE629B19A` | `0x437ED128A55760B2` | `0x86190A3B90172965` |
+| 2 | `G` | `0xDC6825C6` | `0x51FEDCDB8D96F91D` | `0x06105E04858A6BCE` |
+| 4 | `G` | `0x5EDBD4CE` | `0x041987CB5AC25305` | `0xDF1FDB5ADE4BD8D7` |
+| 33 | `G` | `0x90968CC1` | `0x23A42481B332A840` | `0x8AD8DA52D9C110EA` |
+| 128 | `G` | `0xE7C209D1` | `0x02E94E29E52B47F8` | `0x76D5DCA9121BF4DA` |
+| 256 | `G` | `0x0626AC67` | `0xB807B61FBE211A78` | `0x8FB1BA9425DE58F5` |
+| 768 | `G` | `0xD7F419E2` | `0xA573687E7287719C` | `0xC1FBC5132ED771CC` |

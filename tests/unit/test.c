@@ -558,20 +558,27 @@ static void t_avalanche(void) {
 }
 
 /* ---- the values published in docs/SPECIFICATION.md ---- */
+#define G 0x9E3779B97F4A7C15ULL /* a seed that uses all 64 bits */
 static void t_known_answers(void) {
     static const struct {
         size_t n;
-        uint64_t lo, hi;
+        uint64_t seed, lo, hi;
     } v[] = {
-        {0, 0x97807AAF2A5B714BULL, 0xAF9BA525D7254A17ULL},
-        {3, 0x1B06025EEFE8C497ULL, 0x8D37567D734C8AB5ULL},
-        {16, 0x328C7B3E69F4AF45ULL, 0xC818F7BDA45FF5A4ULL},
-        {192, 0x18ACAE7A7C1E6328ULL, 0x1E3F1FA5DB9D58A0ULL},
-        {193, 0x3C43D6E2135A9010ULL, 0x88F1CC60E16F7014ULL},
-        {384, 0xD1E21A955E79E868ULL, 0x636CF046DB057033ULL},
-        {640, 0x52A24F1216EBC07EULL, 0x4B45144DA0761248ULL},
-        {641, 0xF9B221D24D431C9EULL, 0x37281C72A89CBFE5ULL},
-        {4096, 0x437ED128A55760B2ULL, 0x86190A3B90172965ULL},
+        {0, 0, 0x97807AAF2A5B714BULL, 0xAF9BA525D7254A17ULL},
+        {3, 0, 0x1B06025EEFE8C497ULL, 0x8D37567D734C8AB5ULL},
+        {16, 0, 0x328C7B3E69F4AF45ULL, 0xC818F7BDA45FF5A4ULL},
+        {192, 0, 0x18ACAE7A7C1E6328ULL, 0x1E3F1FA5DB9D58A0ULL},
+        {193, 0, 0x3C43D6E2135A9010ULL, 0x88F1CC60E16F7014ULL},
+        {384, 0, 0xD1E21A955E79E868ULL, 0x636CF046DB057033ULL},
+        {640, 0, 0x52A24F1216EBC07EULL, 0x4B45144DA0761248ULL},
+        {641, 0, 0xF9B221D24D431C9EULL, 0x37281C72A89CBFE5ULL},
+        {4096, 0, 0x437ED128A55760B2ULL, 0x86190A3B90172965ULL},
+        {2, G, 0x51FEDCDB8D96F91DULL, 0x06105E04858A6BCEULL},
+        {4, G, 0x041987CB5AC25305ULL, 0xDF1FDB5ADE4BD8D7ULL},
+        {33, G, 0x23A42481B332A840ULL, 0x8AD8DA52D9C110EAULL},
+        {128, G, 0x02E94E29E52B47F8ULL, 0x76D5DCA9121BF4DAULL},
+        {256, G, 0xB807B61FBE211A78ULL, 0x8FB1BA9425DE58F5ULL},
+        {768, G, 0xA573687E7287719CULL, 0xC1FBC5132ED771CCULL},
     };
     uint8_t b[4096];
     const uint64_t k = kat(), k2 = kat128();
@@ -581,10 +588,10 @@ static void t_known_answers(void) {
     check(k2 == KAT128, "known answer, zxh128", 0, 0);
     for (i = 0; i < sizeof b; i++) b[i] = (uint8_t)i;
     for (i = 0; i < sizeof v / sizeof *v; i++) {
-        const zxh128_t h = zxh128(b, v[i].n, 0);
+        const zxh128_t h = zxh128(b, v[i].n, v[i].seed);
         if (h.lo != v[i].lo || h.hi != v[i].hi)
-            printf("  {%zu, 0x%016llXULL, 0x%016llXULL},\n", v[i].n, (unsigned long long)h.lo,
-                   (unsigned long long)h.hi);
+            printf("  {%zu, %s, 0x%016llXULL, 0x%016llXULL},\n", v[i].n, v[i].seed ? "G" : "0",
+                   (unsigned long long)h.lo, (unsigned long long)h.hi);
         check(h.lo == v[i].lo && h.hi == v[i].hi, "published value", v[i].n, 0);
     }
 }
