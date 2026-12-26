@@ -55,7 +55,7 @@ hash in bold.
 | EPYC 9B45, Zen 5 (AVX-512) | **126.7** | 40.4 | 111.2 | 97.0 | 23.0 |
 | EPYC 7B13, Zen 3 (AVX2) | **76.6** | 24.2 | 69.7 | 55.3 | 10.1 |
 | Loongson 3C5000L (LASX) | **25.5** | 13.0 | 12.8 | 15.7 | 8.7 |
-| SpacemiT X60 (RVV) | **2.3** | 1.4 | 0.5 | 1.4 | 1.7 |
+| SpacemiT X60 (RVV) | **2.2** | 1.4 | 0.5 | 1.4 | 1.7 |
 
 128-bit hashes:
 
@@ -72,9 +72,7 @@ hash in bold.
 | EPYC 9B45, Zen 5 (AVX-512) | **126.7** | 111.8 | 97.2 |
 | EPYC 7B13, Zen 3 (AVX2) | **72.8** | 68.4 | 54.2 |
 | Loongson 3C5000L (LASX) | **25.5** | 12.8 | 16.3 |
-| SpacemiT X60 (RVV) | **2.3** | 0.5 | 1.4 |
-
-SpacemiT X60 was measured before the last change of the formula.
+| SpacemiT X60 (RVV) | **2.2** | 0.5 | 1.4 |
 
 Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 

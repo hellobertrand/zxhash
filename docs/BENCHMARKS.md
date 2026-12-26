@@ -10,8 +10,8 @@ The chunks are read in turn from 2 MiB of data already in the CPU cache, except 
 lanehash is v0.5.1, which has no NEON code. xxHash is 0.8.4; XXH3 is timed without a seed,
 its fastest form for long inputs; `make bench` gives it one up to 240 bytes.
 
-SpacemiT X60 was measured before the last change of the formula,
-and so were the rows above 640 bytes of Zen 5 in the tables of short keys.
+In the tables of short keys, the rows above 640 bytes of Zen 5 were measured before the last change
+of the formula.
 
 ## Long inputs
 
@@ -107,19 +107,19 @@ In bold, the fastest hash of each row.
 
 | chunk | zxh64 | rapidhash | lanehash | XXH3-64 | XXH64 |
 |---|---:|---:|---:|---:|---:|
-| 512 bytes | **1.4** | 1.2 | 0.3 | 1.1 | 1.3 |
-| 4 KiB | **1.7** | 1.3 | 0.5 | 1.4 | 1.6 |
+| 512 bytes | **1.4** | 1.1 | 0.3 | 1.1 | 1.3 |
+| 4 KiB | **2.3** | 1.4 | 0.5 | 1.4 | 1.6 |
 | 512 KiB | **2.2** | 1.4 | 0.5 | 1.4 | 1.7 |
-| 2 MiB, from memory | **2.1** | 1.4 | 0.5 | 1.4 | 1.7 |
+| 2 MiB, from memory | **2.4** | 1.4 | 0.5 | 1.4 | 1.7 |
 
 128-bit hashes, GB/s, higher is better:
 
 | chunk | zxh128 | lanehash128 | XXH3-128 |
 |---|---:|---:|---:|
-| 512 bytes | **1.2** | 0.3 | 1.0 |
-| 4 KiB | **1.9** | 0.5 | 1.3 |
+| 512 bytes | **1.1** | 0.3 | 1.0 |
+| 4 KiB | **2.2** | 0.5 | 1.4 |
 | 512 KiB | **2.2** | 0.5 | 1.4 |
-| 2 MiB, from memory | **2.1** | 0.5 | 1.4 |
+| 2 MiB, from memory | **2.4** | 0.5 | 1.4 |
 
 Built with `-march=rv64gcv_zba_zbb_zvl256b`: GCC 14 has no `-march=native` on RISC-V.
 
@@ -144,7 +144,8 @@ Built with `-march=rv64gcv_zba_zbb_zvl256b`: GCC 14 has no `-march=native` on RI
 | 2 MiB, from memory | 7.3 | 9.7 | **10.2** |
 
 lanehash changes speed from one launch to the next, 8 or 13 GB/s at 512 KiB, and so does zxhash in
-streaming, 5 or 9 GB/s with pieces of 1 KiB: these are the fast launches. Without `-mlasx`, zxhash uses LSX: 15 GB/s there.
+streaming, 5 or 9 GB/s with pieces of 1 KiB: these are the fast launches.
+With LSX instead of LASX, zxhash is slower: 18 GB/s at 512 KiB.
 
 ## Where it does not win
 
@@ -165,10 +166,10 @@ GB/s, higher is better, zxhash / XXH3-64:
 | piece | Apple M3 (GCC 15.2) | Neoverse V2 | Zen 5 | Zen 3 | SpacemiT X60 | 3C5000L |
 |---|---:|---:|---:|---:|---:|---:|
 | 64 bytes | **15.8** / 13.5 | 10.0 / **11.0** | **20.5** / 18.3 | **11.6** / 9.1 | **0.9** / 0.6 | **2.5** / 2.0 |
-| 256 bytes | 20.3 / **21.6** | **17.0** / 15.2 | **28.3** / 23.7 | **20.6** / 18.9 | **1.3** / 0.8 | **4.8** / 3.7 |
-| 1 KiB | 30.1 / **33.4** | **26.2** / 22.5 | 38.6 / **51.7** | 29.7 / **35.6** | **1.2** / 1.1 | **9.2** / 8.6 |
-| 4 KiB | **56.7** / 40.9 | **49.4** / 27.6 | **77.2** / 75.5 | **52.7** / 47.4 | **2.2** / 1.3 | **17.9** / 13.8 |
-| 16 KiB | **71.7** / 43.1 | **63.8** / 29.2 | **118.0** / 85.0 | **68.1** / 51.0 | **2.5** / 1.4 | **23.1** / 15.9 |
+| 256 bytes | 20.3 / **21.6** | **17.0** / 15.2 | **28.3** / 23.7 | **20.6** / 18.9 | **1.4** / 0.8 | **4.8** / 3.7 |
+| 1 KiB | 30.1 / **33.4** | **26.2** / 22.5 | 38.6 / **51.7** | 29.7 / **35.6** | **1.5** / 1.1 | **9.2** / 8.6 |
+| 4 KiB | **56.7** / 40.9 | **49.4** / 27.6 | **77.2** / 75.5 | **52.7** / 47.4 | **2.5** / 1.3 | **17.9** / 13.8 |
+| 16 KiB | **71.7** / 43.1 | **63.8** / 29.2 | **118.0** / 85.0 | **68.1** / 51.0 | **2.7** / 1.4 | **23.1** / 15.9 |
 | 64 KiB | **75.6** / 44.2 | **68.8** / 29.6 | **138.1** / 88.9 | **73.0** / 52.8 | **2.3** / 1.4 | **24.5** / 16.6 |
 
 ## Short keys
