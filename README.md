@@ -84,6 +84,7 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
 - **[SMHasher3](https://gitlab.com/fwojcik/smhasher3)**: 252 / 252 for `zxh64`, `zxh32`,
   `zxh128`, its high half alone, and `zxh64` and `zxh128` with short keys padded to reach each
   of the two loops. All tests but speed, with `--extra`. Reproduce with `tests/smhasher3/run.sh`.
+  Logs, and those of rurban/smhasher: [docs/quality](docs/quality/README.md).
 
   | SMHasher3 name | Hash | Verification value |
   |:---|:---|:---|
@@ -91,6 +92,9 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
   | `zxhash-32` | `zxh32` | `0x5F493F1B` |
   | `zxhash-128` | `zxh128` | `0xC3A35EB5` |
 
+- **Known limit of `zxh64` and `zxh32`**: up to 640 bytes, if 8 bytes of input take one exact value, set
+  by the key or the internal state, a change of the 8 bytes next to them can be missed. By accident,
+  that is about 1 chance in 2^64. `zxh128` does not have it.
 - **`make test`** compares every backend with a reference implementation and checks corruption,
   collisions and avalanche.
 - **Fuzzing**: SIMD, scalar and streaming results are compared on random inputs, with address and

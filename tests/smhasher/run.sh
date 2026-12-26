@@ -34,7 +34,7 @@ if ! grep -q zxhash64_test "$SRC/main.cpp"; then
     awk '/^\{ rapidhash_test,/ {
         print "{ zxhash64_test,  64,  0xBE01DCB7, \"zxhash64\",  \"zxh64\",  GOOD, {}},"
         print "{ zxhash32_test,  32,  0x5F493F1B, \"zxhash32\",  \"zxh32\",  GOOD, {}},"
-        print "{ zxhash128_test, 128, 0x0C30A1EE, \"zxhash128\", \"zxh128\", GOOD, {}},"
+        print "{ zxhash128_test, 128, 0xC3A35EB5, \"zxhash128\", \"zxh128\", GOOD, {}},"
     } { print }' "$SRC/main.cpp" > "$WORK/main"
     cp "$WORK/main" "$SRC/main.cpp"
 fi
