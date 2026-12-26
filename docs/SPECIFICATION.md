@@ -41,20 +41,22 @@ A piece at an offset takes the two words found there. The order of the pieces do
 
 ## 192 < len <= 640
 
-Four pairs `(x[i], y[i]) = (K[2i] + seed, K[2i + 1] + seed)` go through blocks of 64 bytes: those at
-offsets 0, 64, 128.. that start before `len - 64`, then the last 64 bytes, which may overlap the
-previous block. With `u`, `v` the words at `16i` and `16i + 8` of the block:
+The state is 8 lanes, `a[i] = K[36 + i]`, and `c[i] = 0`, which only `zxh128` needs. The input is
+read in blocks of 128 bytes: those at offsets 0, 128, 256.. that start before `len - 128`, then the
+last 128 bytes, which may overlap the previous block. With `u[0..7]` and `w[0..7]` the two halves of
+a block, and `t` its number, or 35 for the last one:
 
 ```text
-for i = 0..3:
-  a = u ^ x[i],  b = v ^ y[i]
-  (x[i], y[i]) = mul(a, b)
-  first block only:  x[i] ^= a,  y[i] += b
+x[i] = u[i] ^ K[t + i],  y[i] = (w[i] ^ K[t + 8 + i]) + seed     for i = 0..7
 
-then, for i = 0..3:  absorb(x[i] ^ K[2i + 8], y[i] ^ K[2i + 9])
+for i = 0..7, with n = i ^ 1:                lo32, hi32: halves of a word
+  a[i] = (a[i] ^ (a[i] << 7)) + u[n] + (w[i] with its halves swapped)
+         + lo32(x[i]) * lo32(y[i]) + hi32(x[n]) * hi32(y[n])
+  c[i] = 2 * c[i] + hi32(a[i])
+
+then:  sum = sum of a[i] + c[i] over i = 0..7
+       for i = 0, 2, 4, 6:  absorb(a[i] ^ K[i + 17], a[i + 1] ^ K[i + 16])
 ```
-
-The words of each block are added to `sum`, those of the last block twice.
 
 ## len > 640
 
@@ -98,7 +100,7 @@ term yet. Every such change will be announced in the release notes. Within a ver
 same on every machine and backend.
 
 `make test` checks this version with two values, which chain a function over lengths 0 to 1100:
-`0x6F7DDDFF2D48FF4C` for `zxh64` and `0xE42B97FD2F0C8044` for `zxh128`.
+`0x5AD6E34D06C4A51C` for `zxh64` and `0xAED349DA8A0A1D60` for `zxh128`.
 
 ## Reference values
 
@@ -110,8 +112,8 @@ Input byte `i` is `i mod 256`, seed 0. The low half of `zxh128` is `zxh64`.
 | 3 | `0x5284C576` | `0x8AEC2D1CD868E86A` | `0x59EECC22BC76AB31` |
 | 16 | `0x50ED19EC` | `0x8EB2C37FDE5FDA93` | `0x2AF5085C5EDF5B61` |
 | 192 | `0xB41B8564` | `0x60FBAB9CD4E02EF8` | `0x4548B734BEE16D40` |
-| 193 | `0x2F1946F2` | `0x3C43D6E2135A9010` | `0xDB28F5AD4C8B3192` |
-| 384 | `0x8F9BF2FD` | `0xD1E21A955E79E868` | `0xDBA678C83DC7BC6C` |
-| 640 | `0x44498F6C` | `0x52A24F1216EBC07E` | `0x8B6E2E920D1BBE92` |
+| 193 | `0x73DF8633` | `0xBB9E2281C841A4B2` | `0xA17B5DCFD44F073F` |
+| 384 | `0x8B231490` | `0xC58C33944EAF2704` | `0x00D44676EFD51216` |
+| 640 | `0x8B593FB2` | `0xC4B629384FEF168A` | `0xB48AB3073DB9E459` |
 | 641 | `0xB4F13D4C` | `0xF9B221D24D431C9E` | `0x37281C72A89CBFE5` |
 | 4096 | `0xE629B19A` | `0x437ED128A55760B2` | `0x86190A3B90172965` |

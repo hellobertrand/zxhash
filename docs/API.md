@@ -14,7 +14,7 @@ zxh128_t hh = zxh128(data, size, seed);   /* hh.lo, hh.hi */
 |---|---|
 | `uint64_t zxh64(const void* p, size_t len, uint64_t seed)` | 64-bit checksum |
 | `uint32_t zxh32(const void* p, size_t len, uint64_t seed)` | `h ^ (h >> 32)` of `zxh64`, truncated to 32 bits |
-| `zxh128_t zxh128(const void* p, size_t len, uint64_t seed)` | `lo` is `zxh64`, `hi` a second reduction of the same state and, up to 640 bytes, of the sum of the words |
+| `zxh128_t zxh128(const void* p, size_t len, uint64_t seed)` | `lo` is `zxh64`, `hi` a second reduction of the same state and, up to 640 bytes, of a sum kept beside it |
 | `const char* zxh_backend(void)` | `"avx512"`, `"avx2"`, `"sse2"`, `"neon"`, `"rvv"`, `"lasx"`, `"lsx"`, `"wasm-simd128"` or `"scalar"` |
 
 - `p` needs no alignment, and may be `NULL` when `len` is 0. Nothing is read outside `len` bytes.

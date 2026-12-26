@@ -14,7 +14,7 @@ if(ZXH_BUILD_TESTS)
     endif()
 
     set(ZXH_QUICK_CASES known_answers reference streaming)
-    set(ZXH_FULL_CASES corruption planted factors long_runs lengths avalanche
+    set(ZXH_FULL_CASES corruption planted factors factors_mid long_runs lengths avalanche
         birthday_16 birthday_64 birthday_256 birthday_1024 birthday_4096)
 
     # zxh_add_test(<backend> [FULL] [OPTIONS <flags>...] [DEFINITIONS <macros>...])
