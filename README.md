@@ -89,7 +89,7 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
   |:---|:---|:---|
   | `zxhash-64` | `zxh64` | `0xBE01DCB7` |
   | `zxhash-32` | `zxh32` | `0x5F493F1B` |
-  | `zxhash-128` | `zxh128` | `0x0C30A1EE` |
+  | `zxhash-128` | `zxh128` | `0xC3A35EB5` |
 
 - **`make test`** compares every backend with a reference implementation and checks corruption,
   collisions and avalanche.
