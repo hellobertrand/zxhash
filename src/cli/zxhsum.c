@@ -25,12 +25,12 @@
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
+#if !defined(ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
-
-/* The release of zxhash that gave its results their present form, written with every checksum.
- * Change it only when the results change: files summed before are then reported as such, and not
- * as corrupted. */
-#define RESULTS_VERSION "v0.1"
+#else
+#include <unistd.h>
+#endif
 
 #define MAX_HEX 32
 static uint8_t buffer[1 << 18];
@@ -49,13 +49,48 @@ static void print_help(void) {
         "  -H, --hash N      Hash size in bits: 32, 64 or 128 {64}\n"
         "  -s, --seed N      Seed, decimal or 0x hexadecimal {0}\n"
         "  -c, --check       Read checksums from the files and check them\n"
-        "  -q, --quiet       With -c, do not print the files that are intact\n\n"
+        "  -q, --quiet       With -c, do not print the files that are intact\n"
+        "  -j, --json        Print one JSON object per line\n"
+        "      --color MODE  Color the results of -c: auto, always or never {auto}\n\n"
         "Special Options:\n"
         "  -V, --version     Show version information\n"
         "  -h, --help        Show this help message\n\n"
         "Exit status: 0 if all went well, 1 if a file is corrupted, unreadable or could not\n"
         "be checked, 2 if the command is wrong.\n\n"
         "It detects accidents, not attacks: use sha256sum against those.\n");
+}
+
+/* Colors, for what -c says only: the checksums are read back by -c and never have any. */
+#define RED "\033[1;31m"
+#define GREEN "\033[1;32m"
+#define YELLOW "\033[1;33m"
+#define RESET "\033[0m"
+typedef enum { COLOR_AUTO, COLOR_ALWAYS, COLOR_NEVER } color_t;
+static int color_out, color_err; /* whether stdout and stderr get colors */
+
+/* 1 if fd is a terminal that understands colors. */
+static int color_terminal(int fd) {
+#if defined(_WIN32)
+    const HANDLE h = (HANDLE)_get_osfhandle(fd);
+    DWORD mode;
+    if (h == INVALID_HANDLE_VALUE || !GetConsoleMode(h, &mode)) return 0;
+    return (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING) ||
+           SetConsoleMode(h, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+#else
+    return isatty(fd);
+#endif
+}
+
+static void color_init(color_t mode) {
+    const char* const no_color = getenv("NO_COLOR");
+    const char* const term = getenv("TERM");
+    if (mode == COLOR_NEVER) return;
+    color_out = color_terminal(1); /* on Windows, prepares the console for "always" too */
+    color_err = color_terminal(2);
+    if (mode == COLOR_ALWAYS)
+        color_out = color_err = 1;
+    else if ((no_color && *no_color) || (term && !strcmp(term, "dumb")))
+        color_out = color_err = 0;
 }
 
 /* Target architecture shown by -V. */
@@ -121,11 +156,57 @@ static void print_name(FILE* out, const char* name) {
     }
 }
 
+static int json_out; /* --json */
+
+/* Length of the UTF-8 character at s, 0 if it is not valid. */
+static int utf8_length(const unsigned char* s) {
+    const int n = *s < 0x80 ? 1 : *s < 0xC2 ? 0 : *s < 0xE0 ? 2 : *s < 0xF0 ? 3 : *s < 0xF5 ? 4 : 0;
+    int i;
+    for (i = 1; i < n; i++)
+        if ((s[i] & 0xC0) != 0x80) return 0;
+    if ((*s == 0xE0 && s[1] < 0xA0) || (*s == 0xED && s[1] > 0x9F) || (*s == 0xF0 && s[1] < 0x90) ||
+        (*s == 0xF4 && s[1] > 0x8F))
+        return 0; /* too long a form, surrogate, or above U+10FFFF */
+    return n;
+}
+
+/* A name as a JSON string. JSON is UTF-8: each byte that is not becomes U+FFFD. */
+static void print_json_name(const char* name) {
+    const unsigned char* s = (const unsigned char*)name;
+    putchar('"');
+    while (*s) {
+        const int n = utf8_length(s);
+        if (!n)
+            fputs("\\ufffd", stdout);
+        else if (*s < 0x20)
+            printf("\\u%04x", *s);
+        else {
+            if (*s == '"' || *s == '\\') putchar('\\');
+            fwrite(s, 1, (size_t)n, stdout);
+        }
+        s += n ? n : 1;
+    }
+    putchar('"');
+}
+
 /* What -c says of a file. */
-static void print_status(const char* name, const char* status) {
+typedef struct {
+    const char *color, *text, *json;
+} status_t;
+static const status_t intact = {GREEN, "OK", "ok"};
+static const status_t corrupted = {RED, "FAILED", "corrupted"};
+static const status_t unreadable = {RED, "FAILED to read", "unreadable"};
+
+static void print_status(const char* name, const status_t* status) {
+    if (json_out) {
+        fputs("{\"file\":", stdout);
+        print_json_name(name);
+        printf(",\"status\":\"%s\"}\n", status->json);
+        return;
+    }
     if (needs_escape(name)) putchar('\\');
     print_name(stdout, name);
-    printf(": %s\n", status);
+    printf(": %s%s%s\n", color_out ? status->color : "", status->text, color_out ? RESET : "");
 }
 
 static void complain(const char* name, const char* what) {
@@ -203,12 +284,19 @@ static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1]) {
     return 1;
 }
 
-/* One line per file, in columns: function, version of the results, seed, checksum, name.
- *   ZXH64   v0.1  s0  db58c89da514b48d  name */
+/* One line per file, in columns: function, seed, checksum, name.
+ *   ZXH64   s0  db58c89da514b48d  name */
 static int print_sum(const char* name, algo_t algo) {
     char hex[MAX_HEX + 1];
     if (!sum_file(name, algo, hex)) return 0;
-    printf("%sZXH%-3d  %s  s%llu  %s  ", needs_escape(name) ? "\\" : "", algo.bits, RESULTS_VERSION,
+    if (json_out) { /* the seed is a string: many readers round numbers above 2^53 */
+        fputs("{\"file\":", stdout);
+        print_json_name(name);
+        printf(",\"function\":\"ZXH%d\",\"seed\":\"%llu\",\"checksum\":\"%s\"}\n", algo.bits,
+               (unsigned long long)algo.seed, hex);
+        return 1;
+    }
+    printf("%sZXH%-3d  s%llu  %s  ", needs_escape(name) ? "\\" : "", algo.bits,
            (unsigned long long)algo.seed, hex);
     print_name(stdout, name);
     putchar('\n');
@@ -333,7 +421,6 @@ static int number(const char* s, int base, uint64_t* v, char** end) {
 
 typedef struct {
     algo_t algo;
-    int known;             /* 0 if the results are those of another version */
     char hex[MAX_HEX + 1]; /* lower case */
     char* name;
 } entry_t;
@@ -354,24 +441,19 @@ static char* column(char** p, int is_last_before_name) {
     return start;
 }
 
-/* Splits a line of print_sum, in place. The seed and the digits are not looked at when the
- * version is not ours: another one may write them differently. */
+/* Splits a line of print_sum, in place. */
 static int parse(char* line, size_t len, entry_t* e) {
     const int escaped = line[0] == '\\';
-    char *p = line + escaped, *function, *version, *seed, *hex, *end;
+    char *p = line + escaped, *function, *seed, *hex, *end;
     uint64_t v;
     if (strlen(line) != len) return 0;
-    if (!(function = column(&p, 0)) || !(version = column(&p, 0)) || !(seed = column(&p, 0)) ||
-        !(hex = column(&p, 1)) || !*p)
+    if (!(function = column(&p, 0)) || !(seed = column(&p, 0)) || !(hex = column(&p, 1)) || !*p)
         return 0;
     e->name = p;
     if (escaped && !unescape(e->name)) return 0;
     if (strncmp(function, "ZXH", 3) || !number(function + 3, 10, &v, &end) || *end) return 0;
     if (v != 32 && v != 64 && v != 128) return 0;
     e->algo.bits = (int)v;
-    if (version[0] != 'v' || !isdigit((unsigned char)version[1])) return 0;
-    e->known = !strcmp(version, RESULTS_VERSION);
-    if (!e->known) return 1;
     if (seed[0] != 's' || !number(seed + 1, 10, &e->algo.seed, &end) || *end) return 0;
     len = strlen(hex);
     if (len != (size_t)e->algo.bits / 4 || strspn(hex, "0123456789abcdefABCDEF") != len) return 0;
@@ -381,7 +463,7 @@ static int parse(char* line, size_t len, entry_t* e) {
 }
 
 typedef struct {
-    unsigned long ok, corrupted, unreadable, version, malformed;
+    unsigned long ok, corrupted, unreadable, malformed;
 } counts_t;
 
 static void check_line(char* line, size_t len, int list_is_stdin, int quiet, counts_t* n) {
@@ -389,32 +471,31 @@ static void check_line(char* line, size_t len, int list_is_stdin, int quiet, cou
     entry_t e;
     if (!parse(line, len, &e)) {
         n->malformed++;
-    } else if (!e.known) {
-        print_status(e.name, "NOT CHECKED, summed by another version of zxhash");
-        n->version++;
     } else if (list_is_stdin && !strcmp(e.name, "-")) {
         complain("-", "cannot be both the list and a file to check");
         n->unreadable++;
     } else if (!sum_file(e.name, e.algo, hex)) {
-        print_status(e.name, "FAILED to read");
+        print_status(e.name, &unreadable);
         n->unreadable++;
     } else if (strcmp(hex, e.hex)) {
-        print_status(e.name, "FAILED");
+        print_status(e.name, &corrupted);
         n->corrupted++;
     } else {
-        if (!quiet) print_status(e.name, "OK");
+        if (!quiet) print_status(e.name, &intact);
         n->ok++;
     }
 }
 
 static void warn_count(unsigned long n, const char* what) {
-    if (n) fprintf(stderr, "zxhsum: WARNING: %lu %s\n", n, what);
+    if (n)
+        fprintf(stderr, "zxhsum: %sWARNING:%s %lu %s\n", color_err ? YELLOW : "",
+                color_err ? RESET : "", n, what);
 }
 
 static int check_list(const char* name, int quiet) {
     const int from_stdin = !strcmp(name, "-");
     FILE* const f = from_stdin ? stdin : open_file(name);
-    counts_t n = {0, 0, 0, 0, 0};
+    counts_t n = {0, 0, 0, 0};
     list_t list;
     char* line = NULL;
     size_t cap = 0, len;
@@ -431,15 +512,14 @@ static int check_list(const char* name, int quiet) {
     if (!from_stdin) fclose(f);
     if (error) complain(name, "read error");
     fflush(stdout);
-    if (!error && !(n.ok + n.corrupted + n.unreadable + n.version)) {
+    if (!error && !(n.ok + n.corrupted + n.unreadable)) {
         complain(name, "no zxhsum line found");
         return 0;
     }
     warn_count(n.corrupted, "corrupted file(s)");
     warn_count(n.unreadable, "file(s) could not be read");
-    warn_count(n.version, "file(s) summed by another version of zxhash, not checked");
     warn_count(n.malformed, "line(s) not understood");
-    return !error && !(n.corrupted + n.unreadable + n.version + n.malformed);
+    return !error && !(n.corrupted + n.unreadable + n.malformed);
 }
 
 static int bad_usage(const char* what, const char* arg) {
@@ -448,16 +528,17 @@ static int bad_usage(const char* what, const char* arg) {
 }
 
 static const struct {
-    char letter;
+    char letter; /* 0 if there is only a name */
     const char* name;
     int has_value;
-} options[] = {{'H', "hash", 1},  {'s', "seed", 1},    {'c', "check", 0},
-               {'q', "quiet", 0}, {'V', "version", 0}, {'h', "help", 0}};
+} options[] = {{'H', "hash", 1},    {'s', "seed", 1}, {'c', "check", 0}, {'q', "quiet", 0},
+               {'V', "version", 0}, {'h', "help", 0}, {'j', "json", 0},  {0, "color", 1}};
 enum { OPTIONS = sizeof options / sizeof *options };
 
 typedef struct {
     algo_t algo;
     int check, quiet, algo_given;
+    color_t color;
 } settings_t;
 
 /* Returns the exit status if the program ends here, else -1. */
@@ -484,6 +565,19 @@ static int apply(settings_t* set, char letter, const char* value) {
             return -1;
         case 'q':
             set->quiet = 1;
+            return -1;
+        case 'j':
+            json_out = 1;
+            return -1;
+        case 0:
+            if (!strcmp(value, "auto"))
+                set->color = COLOR_AUTO;
+            else if (!strcmp(value, "always"))
+                set->color = COLOR_ALWAYS;
+            else if (!strcmp(value, "never"))
+                set->color = COLOR_NEVER;
+            else
+                return bad_usage("the color mode is auto, always or never, not ", value);
             return -1;
         case 'V':
             print_version();
@@ -527,7 +621,7 @@ static int parse_option(settings_t* set, int argc, char** argv, int* i) {
 }
 
 static int run(int argc, char** argv) {
-    settings_t set = {{64, 0}, 0, 0, 0};
+    settings_t set = {{64, 0}, 0, 0, 0, COLOR_AUTO};
     int files = 0, ended = 0, ok = 1, i;
     for (i = 1; i < argc; i++) { /* options may follow files, which are moved to argv[0..] */
         if (ended || argv[i][0] != '-' || !argv[i][1]) {
@@ -542,6 +636,7 @@ static int run(int argc, char** argv) {
     if (set.check && set.algo_given)
         return bad_usage("-H and -s have no use with -c: the list holds them", "");
     if (set.quiet && !set.check) return bad_usage("-q needs -c", "");
+    if (set.check) color_init(set.color);
 
     if (!files) {
         ok = set.check ? check_list("-", set.quiet) : print_sum("-", set.algo);
