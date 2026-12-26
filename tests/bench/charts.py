@@ -78,7 +78,7 @@ def parse():
             machine = None
         elif machine and line.startswith("|"):
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if cells[0] == "chunk, data":
+            if cells[0] == "chunk":
                 cols = cells[1:]
             elif cols and not set(cells[0]) <= set("-:"):
                 row = data.setdefault(machine, {}).setdefault(cells[0], {})
@@ -193,9 +193,9 @@ def svg(w, h, label, body):
 RIGHT = "one core · median · make bench · zxhash 0.1.0"
 
 
-def chart_l2(data, names):
-    """README: 512 KiB chunks in L2."""
-    row = "512 KiB, L2"
+def chart_long(data, names):
+    """README: 512 KiB chunks."""
+    row = "512 KiB"
     top, h, below_h, below_gap = 172, 220, 160, 62
     ratios = []
     body = [unit(top, h), unit(top + h + below_gap, below_h)]
@@ -216,18 +216,18 @@ def chart_l2(data, names):
         body.append(pill(x0 + w / 2, y0 + 4, vals[names[0]] / vals[best], f" vs {best}"))
         ratios.append(vals[names[0]] / vals[names[1]])
     title = f"{min(ratios):.1f} to {max(ratios):.1f} times the speed of {names[1]} on long inputs"
-    note = "512 KiB chunks in the L2 cache, each CPU on its own scale. Pills: against the fastest other hash."
+    note = "512 KiB chunks, each CPU on its own scale. Pills: against the fastest other hash."
     label = (
-        f"Throughput of {', '.join(names[:-1])} and {names[-1]} on 512 KiB chunks in L2 cache, on "
+        f"Throughput of {', '.join(names[:-1])} and {names[-1]} on 512 KiB chunks, on "
         "Apple M3, Neoverse V2, AMD Zen 5, AMD Zen 3, Loongson 3C5000L and SpacemiT X60"
     )
     height = top + h + below_gap + below_h + 28
     return svg(960, height, label, heading(title, note, RIGHT) + legend(42, 108, names) + body)
 
 
-def chart_levels(data, names):
-    """BENCHMARKS: L1, L2 and DRAM side by side."""
-    rows = [("512 bytes, L1", "L1"), ("64 KiB, L2", "L2"), ("2 MiB, DRAM", "DRAM")]
+def chart_sizes(data, names):
+    """BENCHMARKS: three sizes of chunk side by side."""
+    rows = [("512 bytes", "512 B"), ("4 KiB", "4 KiB"), ("512 KiB", "512 KiB")]
     top, h, below_h, below_gap = 172, 220, 160, 78
     body = [unit(top, h), unit(top + h + below_gap, below_h)]
     for (prefix, name, simd), box in boxes(top, h, below_h, below_gap):
@@ -251,13 +251,10 @@ def chart_levels(data, names):
             body.append(pill(cx, y0 + 4, vals[names[0]] / max(vals[n] for n in names[1:])))
             body.append(f'<text x="{fmt(round(cx, 1))}" y="{y0 + ph + 17}" class="b m">{short}</text>')
     title = f"Where {names[0]} leads, and where it does not"
-    note = (
-        "512-byte chunks in L1, 64 KiB in L2, 2 MiB in main memory (DRAM), each CPU on its own scale. "
-        "Pills: against the fastest other hash."
-    )
+    note = "By size of the chunk, each CPU on its own scale. Pills: against the fastest other hash."
     label = (
-        f"Throughput of {', '.join(names[:-1])} and {names[-1]} with data in L1, in L2 and in main "
-        "memory, on six CPUs"
+        f"Throughput of {', '.join(names[:-1])} and {names[-1]} on chunks of 512 bytes, 4 KiB "
+        "and 512 KiB, on six CPUs"
     )
     height = top + h + below_gap + below_h + 40
     return svg(960, height, label, heading(title, note, RIGHT) + legend(42, 108, names) + body)
@@ -314,10 +311,10 @@ def main():
     names128 = ["zxh128", "XXH3-128", "lanehash128"]
     names64 = ["zxh64", "XXH3-64", "rapidhash", "lanehash"]
     charts = {
-        "bench-l2.svg": chart_l2(data, names64 + ["XXH64"]),
-        "bench-l2-128.svg": chart_l2(data, names128),
-        "bench-levels.svg": chart_levels(data, names64),
-        "bench-levels-128.svg": chart_levels(data, names128),
+        "bench-long.svg": chart_long(data, names64 + ["XXH64"]),
+        "bench-long-128.svg": chart_long(data, names128),
+        "bench-sizes.svg": chart_sizes(data, names64),
+        "bench-sizes-128.svg": chart_sizes(data, names128),
         "bench-stream.svg": chart_stream(stream),
     }
     for name, content in charts.items():
