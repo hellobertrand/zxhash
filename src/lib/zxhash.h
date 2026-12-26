@@ -739,15 +739,15 @@ ZXH_NOSCHED ZXH_NOINLINE void zxh_strides(uint64_t* a, const uint8_t* p, size_t 
 #endif
 }
 
-/* The pair s for everything received so far. */
-ZXH_NOINLINE void zxh_finish(uint64_t s[3], const zxh_state_t* st) {
+/* The pair s for everything received so far, and s[2] if sum is set: only zxh128 needs it. */
+ZXH_NOINLINE void zxh_finish(uint64_t s[3], const zxh_state_t* st, int sum) {
     const size_t n = zxh_pending(st);
     if (st->len <= ZXH_SHORT_MAX) {
         zxh_short(s, zxh_k, st->buf + ZXH_STRIDE, n, st->seed);
     } else if (st->len <= ZXH_MID_MAX) { /* buf still holds everything, the pending bytes last */
         const size_t len = (size_t)st->len;
         const uint8_t* const p = st->buf + ZXH_STRIDE + n - len;
-        s[2] = zxh_sum(p, len);
+        if (sum) s[2] = zxh_sum(p, len);
         zxh_mid(s, zxh_k, p, len, st->seed);
     } else {
         const uint8_t* const p = st->buf + n; /* the last ZXH_STRIDE bytes received */
@@ -815,14 +815,14 @@ static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
 /** @brief zxh64() of the bytes received so far. More can be added afterwards. */
 static inline uint64_t zxh_digest64(const zxh_state_t* st) {
     uint64_t s[3] = {0, 0, 0};
-    zxh_finish(s, st);
+    zxh_finish(s, st, 0);
     return zxh_end64(s, zxh_k, st->len, st->seed);
 }
 
 /** @brief zxh128() of the bytes received so far. More can be added afterwards. */
 static inline zxh128_t zxh_digest128(const zxh_state_t* st) {
     uint64_t s[3] = {0, 0, 0};
-    zxh_finish(s, st);
+    zxh_finish(s, st, 1);
     return zxh_end128(s, zxh_k, st->len, st->seed);
 }
 
