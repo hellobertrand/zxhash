@@ -12,8 +12,8 @@
 
 /*
  * Tuned for data chunks of 4 KiB and more. Same result on every backend, picked at compile
- * time: AVX-512F, AVX2, SSE2, NEON, RVV, LASX, LSX, wasm SIMD128, scalar (ZXH_SCALAR forces
- * scalar, ZXH_NO_INT128 avoids unsigned __int128).
+ * time: AVX-512F, AVX2, SSE2, SVE2, NEON, RVV, LASX, LSX, wasm SIMD128, scalar (ZXH_SCALAR
+ * forces scalar, ZXH_NO_INT128 avoids unsigned __int128).
  *
  * NOT a cryptographic hash: it detects accidental corruption, not attacks.
  *
@@ -59,6 +59,9 @@
 #elif defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64)
 #define ZXH_NEON 1
 #include <arm_neon.h>
+#if defined(__ARM_FEATURE_SVE2) && defined(__aarch64__) && defined(__GNUC__)
+#define ZXH_SVE2 1 /* NEON, but for the products of the main loop */
+#endif
 #elif defined(__wasm_simd128__)
 #define ZXH_WASM 1
 #include <wasm_simd128.h>
@@ -380,7 +383,25 @@ typedef uint64x2_t zxh_v;
 #else
 #define ZXH_HI(a, x, y) vmlal_u32((a), vget_high_u32(ZXH_32(x)), vget_high_u32(ZXH_32(y)))
 #endif
-#if defined(__aarch64__) || defined(_M_ARM64)
+#if defined(ZXH_SVE2)
+/* These multiply halves of lanes, which NEON cannot. Assembly on the low 128 bits of the registers:
+ * gcc goes through memory to convert between NEON and SVE types. */
+#if defined(__clang__)
+#define ZXH_MLAL(op) op " %z0.d, %z1.s, %z2.s"
+#else
+#define ZXH_MLAL(op) op " %Z0.d, %Z1.s, %Z2.s"
+#endif
+ZXH_INLINE zxh_v zxh_evens(zxh_v a, zxh_v x, zxh_v y) {
+    __asm__(ZXH_MLAL("umlalb") : "+w"(a) : "w"(x), "w"(y));
+    return a;
+}
+ZXH_INLINE zxh_v zxh_odds(zxh_v a, zxh_v x, zxh_v y) {
+    __asm__(ZXH_MLAL("umlalt") : "+w"(a) : "w"(x), "w"(y));
+    return a;
+}
+#define ZXH_EVENS(a, x, y) zxh_evens((a), (x), (y))
+#define ZXH_ODDS(a, x, y) zxh_odds((a), (x), (y))
+#elif defined(__aarch64__) || defined(_M_ARM64)
 #define ZXH_SPLIT(lo, hi, x, y)                                               \
     const zxh_v lo = vreinterpretq_u64_u32(vuzp1q_u32(ZXH_32(x), ZXH_32(y))); \
     const zxh_v hi = vreinterpretq_u64_u32(vuzp2q_u32(ZXH_32(x), ZXH_32(y)));
@@ -894,6 +915,8 @@ static inline const char* zxh_backend(void) {
     return "avx2";
 #elif defined(ZXH_SSE2)
     return "sse2";
+#elif defined(ZXH_SVE2)
+    return "sve2";
 #elif defined(ZXH_NEON)
     return "neon";
 #elif defined(ZXH_WASM)
@@ -931,6 +954,7 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_ODD
 #undef ZXH_PICK
 #undef ZXH_MLA
+#undef ZXH_MLAL
 #undef ZXH_LO
 #undef ZXH_HI
 #undef ZXH_REGS

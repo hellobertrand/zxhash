@@ -82,9 +82,9 @@ jobs:
   #   Tier 2: Debian release architectures (x86_64, arm64 and i386 run
   #           natively in Tier 1).
   #   Tier 3: Debian ports and retired architectures.
-  # Most run the scalar backend, armhf NEON, riscv64-rvv* RVV, loong64 LSX or LASX; ppc64,
-  # s390x, sparc64, hppa, m68k and powerpc are big-endian. "quick" compares with the reference
-  # implementation, which is what an architecture can break.
+  # Most run the scalar backend, armhf NEON, arm64-sve2 SVE2, riscv64-rvv* RVV, loong64 LSX or
+  # LASX; ppc64, s390x, sparc64, hppa, m68k and powerpc are big-endian. "quick" compares with the
+  # reference implementation, which is what an architecture can break.
   # ===========================================================================
   build-cross:
     name: "Tier ${{ matrix.tier }}: ${{ matrix.name }} (qemu${{ matrix.qemu_cpu && format(' {0}', matrix.qemu_cpu) || '' }})"
@@ -103,6 +103,15 @@ jobs:
             cmake_processor: arm
             qemu_binary: qemu-arm
             qemu_cpu: cortex-a15
+          # Only the low 128 bits of the registers are used: wider ones must not change the result.
+          - name: arm64-sve2
+            tier: 2
+            cross_pkg: g++-aarch64-linux-gnu
+            cross_prefix: aarch64-linux-gnu
+            cmake_processor: aarch64
+            cmake_c_flags: "-march=armv9-a"
+            qemu_binary: qemu-aarch64
+            qemu_cpu: "max,sve256=on,sve512=on"
           - name: ppc64le
             tier: 2
             cross_pkg: g++-powerpc64le-linux-gnu

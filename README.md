@@ -19,7 +19,7 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 
 - **One C99 header**, no dependency: [`src/lib/zxhash.h`](src/lib/zxhash.h).
 - **One-shot or streaming**, with the same results: [docs/API.md](docs/API.md).
-- **Same result everywhere**: AVX-512, AVX2, SSE2, NEON, RVV, LASX, LSX, WebAssembly SIMD128 and scalar code.
+- **Same result everywhere**: AVX-512, AVX2, SSE2, SVE2, NEON, RVV, LASX, LSX, WebAssembly SIMD128 and scalar code.
 - **Specified**: [docs/SPECIFICATION.md](docs/SPECIFICATION.md). Results may change before 1.0: do
   not store them long term yet.
 
@@ -51,10 +51,10 @@ hash in bold.
 | Machine | zxh64 | rapidhash | lanehash | XXH3-64 | XXH64 |
 |---|---:|---:|---:|---:|---:|
 | Apple M3 (NEON) | **78.6** | 57.6 | 29.7 | 44.9 | 16.7 |
-| Neoverse V2 (NEON) | **42.2** | 31.7 | 24.1 | 27.9 | 15.8 |
+| Neoverse V2 (SVE2) | **53.4** | 31.9 | 24.4 | 28.3 | 16.0 |
 | EPYC 9B45, Zen 5 (AVX-512) | **126.7** | 40.4 | 111.2 | 97.0 | 23.0 |
 | EPYC 7B13, Zen 3 (AVX2) | **76.6** | 24.2 | 69.7 | 55.3 | 10.1 |
-| Loongson 3C5000L (LASX) | **25.1** | 13.0 | 12.8 | 16.2 | 8.7 |
+| Loongson 3C5000L (LASX) | **25.5** | 13.0 | 12.8 | 15.7 | 8.7 |
 | SpacemiT X60 (RVV) | **2.3** | 1.4 | 0.5 | 1.4 | 1.7 |
 
 128-bit hashes:
@@ -68,14 +68,15 @@ hash in bold.
 | Machine | zxh128 | lanehash128 | XXH3-128 |
 |---|---:|---:|---:|
 | Apple M3 (NEON) | **78.6** | 29.7 | 44.9 |
-| Neoverse V2 (NEON) | **41.3** | 23.9 | 27.9 |
+| Neoverse V2 (SVE2) | **50.8** | 24.4 | 28.4 |
 | EPYC 9B45, Zen 5 (AVX-512) | **126.7** | 111.8 | 97.2 |
 | EPYC 7B13, Zen 3 (AVX2) | **72.8** | 68.4 | 54.2 |
-| Loongson 3C5000L (LASX) | **25.1** | 12.7 | 16.3 |
+| Loongson 3C5000L (LASX) | **25.5** | 12.8 | 16.3 |
 | SpacemiT X60 (RVV) | **2.3** | 0.5 | 1.4 |
 
-Loongson 3C5000L, SpacemiT X60 and [docs/BENCHMARKS.md](docs/BENCHMARKS.md) were measured before the last
-change of the formula.
+SpacemiT X60 was measured before the last change of the formula.
+
+Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Install
 

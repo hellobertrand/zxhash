@@ -64,9 +64,9 @@ a result.
 | `ZXH_PREFETCH` | Software prefetch distance in bytes, 0 for none. Default: 3072 with AVX-512, 1024 with LASX and LSX, 0 elsewhere |
 
 The backend follows the compiler flags: `-mavx2`, `-mavx512f`, `-march=native`, `/arch:AVX2`.
-Without any, x86-64 gets SSE2 and AArch64 gets NEON. LoongArch gets LSX if the compiler enables it,
-as GCC 14 does by default; else `-mlsx`. LASX, about twice faster, needs `-mlasx`. To choose at
-run time, see below.
+Without any, x86-64 gets SSE2 and AArch64 gets NEON. SVE2, about 20 % faster on Neoverse V2, needs
+`-march=armv9-a`. LoongArch gets LSX if the compiler enables it, as GCC 14 does by default; else
+`-mlsx`. LASX, about twice faster, needs `-mlasx`. To choose at run time, see below.
 
 RISC-V gets the scalar backend, which runs on any 64-bit CPU. The RVV backend needs the vector
 extension, version 1.0: `-march=rv64gcv`. It then uses 128 bits of the registers. When every target
