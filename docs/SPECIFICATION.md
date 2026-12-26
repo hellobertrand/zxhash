@@ -67,11 +67,9 @@ previous stride, go through `step`. The length is only used at the end, so the
 x[i] = a[i] ^ word i of the stride           for i = 0..47
 X(q) = x[16q .. 16q + 7],  Y(q) = x[16q + 8 .. 16q + 15],  n = (q + 1) mod 3
 
-for q = 0..2, k = 0, 2, 4, 6:                lo32, hi32: halves of a lane
-  a[16q + k]     = Y(n)[k]     + lo32(X(q)[k + 1]) * lo32(Y(q)[k + 1])
-  a[16q + k + 1] = Y(n)[k + 1] + hi32(X(q)[k + 1]) * hi32(Y(q)[k + 1])
-  a[16q + k + 8] = X(n)[k]     + lo32(X(q)[k])     * lo32(Y(q)[k])
-  a[16q + k + 9] = X(n)[k + 1] + hi32(X(q)[k])     * hi32(Y(q)[k])
+for q = 0..2, k = 0..7:                      lo32, hi32: halves of a lane
+  a[16q + k]     = Y(n)[k] + hi32(X(q)[k]) * hi32(Y(q)[k])
+  a[16q + k + 8] = X(n)[k] + lo32(X(q)[k]) * lo32(Y(q)[k])
 ```
 
 The 48 lanes then become 16. With `X(q)`, `Y(q)` now taken from `a`, sums over `q = 0..2`:
@@ -113,5 +111,5 @@ Input byte `i` is `i mod 256`, seed 0. The low half of `zxh128` is `zxh64`.
 | 193 | `0x2F1946F2` | `0x3C43D6E2135A9010` | `0xDB28F5AD4C8B3192` |
 | 384 | `0x8F9BF2FD` | `0xD1E21A955E79E868` | `0xDBA678C83DC7BC6C` |
 | 640 | `0x44498F6C` | `0x52A24F1216EBC07E` | `0x8B6E2E920D1BBE92` |
-| 641 | `0xB4F13D4C` | `0xF9B221D24D431C9E` | `0x37281C72A89CBFE5` |
-| 4096 | `0xE629B19A` | `0x437ED128A55760B2` | `0x86190A3B90172965` |
+| 641 | `0xBAEE516A` | `0xFFEA85384504D452` | `0xCD2C3F3B985D50A6` |
+| 4096 | `0xD9E02134` | `0xC56D4B741C8D6A40` | `0xCB50A3A1F45ED12A` |
