@@ -37,13 +37,13 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 
 ## Benchmarks
 
-512 KiB chunks of data in the CPU's L2 cache, one core, median GB/s, the fastest hash in bold.
+512 KiB chunks of data already in the CPU cache, one core, median GB/s, the fastest hash in bold.
 
 64-bit hashes:
 
 <p align="center">
-  <a href="docs/images/bench-l2.svg">
-    <img src="docs/images/bench-l2.svg" alt="Throughput on 512 KiB chunks in L2: zxh64 is fastest on Apple M3, Neoverse V2, Loongson 3C5000L and SpacemiT X60, and level with lanehash on AMD Zen 5 and Zen 3" width="100%">
+  <a href="docs/images/bench-long.svg">
+    <img src="docs/images/bench-long.svg" alt="Throughput on 512 KiB chunks: zxh64 is fastest on Apple M3, Neoverse V2, Loongson 3C5000L and SpacemiT X60, and level with lanehash on AMD Zen 5 and Zen 3" width="100%">
   </a>
 </p>
 
@@ -53,14 +53,14 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 | Neoverse V2 (NEON) | **49.7** | 30.8 | 23.5 | 28.0 | 15.4 |
 | EPYC 9B45, Zen 5 (AVX-512) | 123.9 | 40.7 | **127.5** | 98.7 | 23.0 |
 | EPYC 7B13, Zen 3 (AVX2) | **68.8** | 24.0 | 68.6 | 55.1 | 10.1 |
-| Loongson 3C5000L (LASX) | **25.1** | 13.0 | 12.8 | 16.2 | 8.7 |
-| SpacemiT X60 (RVV) | **2.3** | 1.4 | 0.5 | 1.4 | 1.7 |
+| Loongson 3C5000L (LASX) | **25.1** | 13.1 | 12.8 | 16.2 | 8.8 |
+| SpacemiT X60 (RVV) | **2.2** | 1.4 | 0.5 | 1.4 | 1.7 |
 
 128-bit hashes:
 
 <p align="center">
-  <a href="docs/images/bench-l2-128.svg">
-    <img src="docs/images/bench-l2-128.svg" alt="Throughput on 512 KiB chunks in L2: zxh128 is fastest on Apple M3, Neoverse V2, Loongson 3C5000L and SpacemiT X60, and level with lanehash128 on AMD Zen 5 and Zen 3" width="100%">
+  <a href="docs/images/bench-long-128.svg">
+    <img src="docs/images/bench-long-128.svg" alt="Throughput on 512 KiB chunks: zxh128 is fastest on Apple M3, Neoverse V2, Loongson 3C5000L and SpacemiT X60, and level with lanehash128 on AMD Zen 5 and Zen 3" width="100%">
   </a>
 </p>
 
@@ -70,8 +70,8 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 | Neoverse V2 (NEON) | **47.8** | 23.6 | 27.9 |
 | EPYC 9B45, Zen 5 (AVX-512) | 123.3 | **127.6** | 98.9 |
 | EPYC 7B13, Zen 3 (AVX2) | **65.5** | 63.9 | 54.5 |
-| Loongson 3C5000L (LASX) | **25.1** | 12.7 | 16.3 |
-| SpacemiT X60 (RVV) | **2.3** | 0.5 | 1.4 |
+| Loongson 3C5000L (LASX) | **25.1** | 12.8 | 16.5 |
+| SpacemiT X60 (RVV) | **2.2** | 0.5 | 1.4 |
 
 Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
