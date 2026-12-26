@@ -37,43 +37,45 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 
 ## Benchmarks
 
-512 KiB chunks of data in the CPU's L2 cache, one core, median GB/s, the fastest hash in bold.
+Data already in the CPU cache, one core, median GB/s. The tables are for 512 KiB chunks, the fastest
+hash in bold.
 
 64-bit hashes:
 
 <p align="center">
-  <a href="docs/images/bench-l2.svg">
-    <img src="docs/images/bench-l2.svg" alt="Throughput on 512 KiB chunks in L2: zxh64 is fastest on Apple M3, Neoverse V2, AMD Zen 5, Loongson 3C5000L and SpacemiT X60, and level with lanehash on AMD Zen 3" width="100%">
+  <a href="docs/images/bench-curves.svg">
+    <img src="docs/images/bench-curves.svg" alt="Speed of zxh64, XXH3-64, rapidhash and lanehash from 1 byte to 2 MiB on Apple M3, Neoverse V2, AMD Zen 5 and AMD Zen 3" width="100%">
   </a>
 </p>
 
 | Machine | zxh64 | rapidhash | lanehash | XXH3-64 | XXH64 |
 |---|---:|---:|---:|---:|---:|
-| Apple M3 (NEON) | **108.9** | 58.2 | 30.0 | 45.0 | 16.8 |
-| Neoverse V2 (NEON) | **49.5** | 30.7 | 23.5 | 28.1 | 15.6 |
-| EPYC 9B45, Zen 5 (AVX-512) | **122.2** | 40.4 | 109.7 | 92.8 | 23.0 |
-| EPYC 7B13, Zen 3 (AVX2) | **66.6** | 24.2 | 66.2 | 54.3 | 10.1 |
+| Apple M3 (NEON) | **78.6** | 57.6 | 29.7 | 44.9 | 16.7 |
+| Neoverse V2 (NEON) | **42.2** | 31.7 | 24.1 | 27.9 | 15.8 |
+| EPYC 9B45, Zen 5 (AVX-512) | **126.7** | 40.4 | 111.2 | 97.0 | 23.0 |
+| EPYC 7B13, Zen 3 (AVX2) | **76.6** | 24.2 | 69.7 | 55.3 | 10.1 |
 | Loongson 3C5000L (LASX) | **25.1** | 13.0 | 12.8 | 16.2 | 8.7 |
 | SpacemiT X60 (RVV) | **2.3** | 1.4 | 0.5 | 1.4 | 1.7 |
 
 128-bit hashes:
 
 <p align="center">
-  <a href="docs/images/bench-l2-128.svg">
-    <img src="docs/images/bench-l2-128.svg" alt="Throughput on 512 KiB chunks in L2: zxh128 is fastest on Apple M3, Neoverse V2, AMD Zen 5, Loongson 3C5000L and SpacemiT X60, and level with lanehash128 on AMD Zen 3" width="100%">
+  <a href="docs/images/bench-curves-128.svg">
+    <img src="docs/images/bench-curves-128.svg" alt="Speed of zxh128, XXH3-128 and lanehash128 from 1 byte to 2 MiB on Apple M3, Neoverse V2, AMD Zen 5 and AMD Zen 3" width="100%">
   </a>
 </p>
 
 | Machine | zxh128 | lanehash128 | XXH3-128 |
 |---|---:|---:|---:|
-| Apple M3 (NEON) | **108.9** | 29.9 | 45.0 |
-| Neoverse V2 (NEON) | **47.5** | 23.6 | 28.1 |
-| EPYC 9B45, Zen 5 (AVX-512) | **122.7** | 109.3 | 92.1 |
-| EPYC 7B13, Zen 3 (AVX2) | **65.9** | 65.7 | 54.6 |
+| Apple M3 (NEON) | **78.6** | 29.7 | 44.9 |
+| Neoverse V2 (NEON) | **41.3** | 23.9 | 27.9 |
+| EPYC 9B45, Zen 5 (AVX-512) | **126.7** | 111.8 | 97.2 |
+| EPYC 7B13, Zen 3 (AVX2) | **72.8** | 68.4 | 54.2 |
 | Loongson 3C5000L (LASX) | **25.1** | 12.7 | 16.3 |
 | SpacemiT X60 (RVV) | **2.3** | 0.5 | 1.4 |
 
-Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+Loongson 3C5000L, SpacemiT X60 and [docs/BENCHMARKS.md](docs/BENCHMARKS.md) were measured before the last
+change of the formula.
 
 ## Install
 

@@ -228,14 +228,18 @@ static NOINLINE uint64_t f_lane128(const void* p, size_t n, uint64_t s) {
 }
 static NOINLINE uint64_t f_zxh(const void* p, size_t n, uint64_t s) { return zxh64(p, n, s); }
 
-/* XXH3 without its seed: a seed would make it derive a new 192-byte secret on every call. The
- * address depends on s instead, so that it waits for the previous hash as the others do. */
+/* XXH3 takes its seed up to 240 bytes. Above, a seed would make it derive a new 192-byte secret on
+ * every call: the address depends on s instead, so that it waits for the previous hash as the
+ * others do. Not enough for short inputs: Apple M3 seems to guess the address and does not wait. */
+#define SEEDED 240
 static volatile uint64_t nil = 0;
 static NOINLINE uint64_t f_xxh3(const void* p, size_t n, uint64_t s) {
+    if (n <= SEEDED) return XXH3_64bits_withSeed(p, n, s);
     return XXH3_64bits((const uint8_t*)p + (size_t)(s & nil), n);
 }
 static NOINLINE uint64_t f_xxh128(const void* p, size_t n, uint64_t s) {
-    const XXH128_hash_t h = XXH3_128bits((const uint8_t*)p + (size_t)(s & nil), n);
+    const XXH128_hash_t h = n <= SEEDED ? XXH3_128bits_withSeed(p, n, s)
+                                        : XXH3_128bits((const uint8_t*)p + (size_t)(s & nil), n);
     return h.low64 ^ h.high64;
 }
 static NOINLINE uint64_t f_zxh128(const void* p, size_t n, uint64_t s) {
@@ -266,7 +270,7 @@ typedef struct {
 } result;
 typedef struct {
     int n;
-    result r[16];
+    result r[22];
 } results;
 
 static const char* size_text(size_t size, char* out, size_t room) {
@@ -322,6 +326,9 @@ static void summary_row(const char* where, const results* x, size_t from, size_t
     printf("\n");
 }
 
+/* Short inputs give small numbers: they need more digits. */
+static int decimals(double v) { return v < 1 ? 3 : v < 10 ? 2 : 1; }
+
 /* The speeds of functions first to last - 1, the fastest in bold, then memcpy if asked. */
 static void speeds(const char* column, const results* x, int first, int last, int memcpy_too) {
     int t, i;
@@ -334,10 +341,10 @@ static void speeds(const char* column, const results* x, int first, int last, in
             if (m[t] > best) best = m[t];
         printf("| %-24s |", size_text(x->r[i].size, cell, sizeof cell));
         for (t = first; t < last; t++) {
-            snprintf(cell, sizeof cell, m[t] >= best ? "**%.1f**" : "%.1f", m[t]);
+            snprintf(cell, sizeof cell, m[t] >= best ? "**%.*f**" : "%.*f", decimals(m[t]), m[t]);
             printf(" %14s |", cell);
         }
-        if (memcpy_too) printf(" %14.1f |", m[MEMCPY]);
+        if (memcpy_too) printf(" %14.*f |", decimals(m[MEMCPY]), m[MEMCPY]);
         printf("\n");
     }
 }
@@ -368,7 +375,9 @@ static void measure(results* x, const uint8_t* buf, size_t set, size_t size) {
     double* const m = add(x, size)->m;
     static double g[NF][RUNS];
     static volatile uint64_t sink;
-    const size_t n = set / size, total = set > (32U << 20) ? set : (32U << 20);
+    /* 32 MB or the whole set, but no more than 512 K calls */
+    const size_t n = set / size, most = set > (32U << 20) ? set : (32U << 20);
+    const size_t total = size < 64 ? size << 19 : most;
     int r, t;
     for (r = 0; r < RUNS; r++)
         for (t = 0; t < NF; t++) { /* interleaved, so that drift hits every function */
@@ -421,26 +430,24 @@ static void report_stream(results* x, int first, int xxh) {
 }
 
 /* Summary then speeds of zxhash (function `first`) and of the others up to last - 1. */
-static void report(const results* l1, const results* l2, const results* mem, const results* stream,
-                   int first, int last) {
+static void report(const results* cache, const results* mem, const results* stream, int first,
+                   int last) {
     printf("\n### Summary: %s against the others\n\n", names[first]);
     header("data, size of the chunks", "vs ", first + 1, last, 0);
-    summary_row("L1", l1, 64, 1024, first, last);
-    summary_row("L1", l1, 2048, 32768, first, last);
-    summary_row("L2", l2, 4096, 2U << 20, first, last);
+    summary_row("Cache", cache, 1, 64, first, last);
+    summary_row("Cache", cache, 128, 2048, first, last);
+    summary_row("Cache", cache, 4096, 2U << 20, first, last);
     summary_row("Memory", mem, 4096, 2U << 20, first, last);
     summary_row("Streaming", stream, 64, 1024, first, last);
     summary_row("Streaming", stream, 4096, 65536, first, last);
-    title("L1 cache (32 KB", 1);
-    speeds("chunk", l1, first, last, 1);
-    title("L2 cache (2 MB", 2);
-    speeds("chunk", l2, first, last, 1);
+    title("the cache (2 MB", 2);
+    speeds("chunk", cache, first, last, 1);
     title("memory (512 MB", 0);
     speeds("chunk", mem, first, last, 1);
 }
 
 int main(void) {
-    static results l1, l2, mem, stream;
+    static results cache, mem, stream;
     const size_t dram = (size_t)512 << 20;
     uint8_t* buf = malloc(dram);
     const char* const cpu = cpu_name();
@@ -451,8 +458,7 @@ int main(void) {
     for (i = 0; i < dram; i++) buf[i] = (uint8_t)((i * 2654435761U) >> 13);
 
     fprintf(stderr, "Measuring ");
-    for (s = 64; s <= 32768; s *= 2) measure(&l1, buf, 32768, s);
-    for (s = 4096; s <= (2U << 20); s *= 2) measure(&l2, buf, 2U << 20, s);
+    for (s = 1; s <= (2U << 20); s *= 2) measure(&cache, buf, 2U << 20, s);
     for (s = 4096; s <= (2U << 20); s *= 8) measure(&mem, buf, dram, s);
     for (s = 64; s <= 65536; s *= 4) measure_stream(&stream, buf, s);
     fprintf(stderr, "\n\n");
@@ -474,11 +480,11 @@ int main(void) {
     printf("  Titles give the size of the data, then of the cache or memory.\n");
 
     printf("\n## 64-bit hashes\n");
-    report(&l1, &l2, &mem, &stream, ZXH64, ZXH128);
+    report(&cache, &mem, &stream, ZXH64, ZXH128);
     report_stream(&stream, ZXH64, XXH3);
 
     printf("\n## 128-bit hashes\n");
-    report(&l1, &l2, &mem, &stream, ZXH128, MEMCPY);
+    report(&cache, &mem, &stream, ZXH128, MEMCPY);
     report_stream(&stream, ZXH128, XXH3_128);
     return 0;
 }
