@@ -71,16 +71,16 @@ static uint64_t r_fold(uint64_t a, uint64_t b) {
     r_mul(a, b, &lo, &hi);
     return lo ^ hi;
 }
-static zxh128_t r_end(uint64_t s0, uint64_t s1, size_t n, uint64_t seed) {
-    const uint64_t t = s0 + n * 0x9E3779B97F4A7C15ULL;
+static zxh128_t r_end(uint64_t s0, uint64_t s1, uint64_t sum, size_t n, uint64_t seed) {
+    const uint64_t G = 0x9E3779B97F4A7C15ULL;
     zxh128_t h;
-    h.lo = r_fold(t ^ zxh_k[50], s1 ^ (zxh_k[51] + seed));
-    h.hi = r_fold(t ^ zxh_k[48], s1 ^ (zxh_k[49] + seed));
+    h.lo = r_fold((s0 + n * G) ^ zxh_k[50], s1 ^ (zxh_k[51] + seed));
+    h.hi = r_fold((s0 + (n + sum) * G) ^ zxh_k[48], s1 ^ (zxh_k[49] + seed));
     return h;
 }
 static zxh128_t r_short(const uint8_t* p, size_t n, uint64_t seed) {
     const uint64_t* K = zxh_k;
-    uint64_t s0 = 0, s1 = 0, u[24], v[24];
+    uint64_t s0 = 0, s1 = 0, sum = 0, u[24], v[24];
     int used[24] = {0};
     size_t i, m;
     if (n <= 16) {
@@ -112,14 +112,16 @@ static zxh128_t r_short(const uint8_t* p, size_t n, uint64_t seed) {
             r_mul(a, b, &lo, &hi);
             s0 ^= lo ^ a;
             s1 += hi ^ b;
+            sum += u[i] + v[i];
         }
-    return r_end(s0, s1, n, seed);
+    return r_end(s0, s1, sum, n, seed);
 }
 static zxh128_t r_mid(const uint8_t* p, size_t n, uint64_t seed) {
-    uint64_t x[8], s0 = 0, s1 = 0, lo, hi;
+    uint64_t x[8], s0 = 0, s1 = 0, sum = 0, lo, hi;
     size_t at, i;
     for (i = 0; i < 8; i++) x[i] = zxh_k[i] + seed;
     for (at = 0;; at = at + 64 < n - 64 ? at + 64 : n - 64) {
+        for (i = 0; i < 8; i++) sum += (at == n - 64 ? 2 : 1) * r_rd(p + at + 8 * i, 8);
         for (i = 0; i < 8; i += 2) {
             const uint64_t a = r_rd(p + at + 8 * i, 8) ^ x[i];
             const uint64_t b = r_rd(p + at + 8 * i + 8, 8) ^ x[i + 1];
@@ -135,7 +137,7 @@ static zxh128_t r_mid(const uint8_t* p, size_t n, uint64_t seed) {
         s0 ^= lo ^ a;
         s1 += hi ^ b;
     }
-    return r_end(s0, s1, n, seed);
+    return r_end(s0, s1, sum, n, seed);
 }
 static void r_step(uint64_t a[48], const uint8_t* p) {
     const uint64_t m = 0xFFFFFFFFU;
@@ -174,7 +176,7 @@ static zxh128_t ref128(const uint8_t* p, size_t n, uint64_t seed) {
         s0 ^= lo ^ x;
         s1 += hi ^ y;
     }
-    return r_end(s0, s1, n, seed);
+    return r_end(s0, s1, 0, n, seed);
 }
 
 static void one(const uint8_t* src, size_t n, size_t align, uint64_t seed) {
@@ -285,7 +287,7 @@ static uint64_t kat128(void) {
     return h.lo ^ h.hi;
 }
 /* zxh128 chained the same way through lo ^ hi; same rule */
-#define KAT128 0xDE053BEF338466F5ULL
+#define KAT128 0xE42B97FD2F0C8044ULL
 
 /* ---- corruption: each half of the 128-bit value must change (lo is zxh64) ---- */
 static int differ(zxh128_t x, zxh128_t y) { return x.lo != y.lo && x.hi != y.hi; }
@@ -399,6 +401,65 @@ static int cmp32(const void* x, const void* y) {
     const uint32_t a = *(const uint32_t*)x, b = *(const uint32_t*)y;
     return (a > b) - (a < b);
 }
+/* ---- zxh128: no factor may hide the other one, nor the previous blocks ---- */
+static int same128(const uint8_t* p, const uint8_t* q, size_t n, uint64_t seed) {
+    const zxh128_t x = zxh128(p, n, seed), y = zxh128(q, n, seed);
+    return x.lo == y.lo && x.hi == y.hi;
+}
+/* Chain c of the mid path, before the block at offset `at`. */
+static void r_chain(const uint8_t* p, size_t at, size_t c, uint64_t seed, uint64_t s[2]) {
+    size_t o;
+    s[0] = zxh_k[2 * c] + seed;
+    s[1] = zxh_k[2 * c + 1] + seed;
+    for (o = 0; o < at; o += 64) {
+        const uint64_t a = r_rd(p + o + 16 * c, 8) ^ s[0], b = r_rd(p + o + 16 * c + 8, 8) ^ s[1];
+        r_mul(a, b, &s[0], &s[1]);
+        if (!o) s[0] ^= a, s[1] += b;
+    }
+}
+static void put_le64(uint8_t* p, uint64_t w) {
+    int i;
+    for (i = 0; i < 8; i++) p[i] = (uint8_t)(w >> (8 * i));
+}
+static void t_factors(void) {
+    static const size_t lens[] = {16, 17, 32, 64, 128, 192, 200, 256, 584, 640};
+    static const uint64_t factors[] = {0, 1, 2, 3, ~0ULL};
+    uint8_t p[640], q[640];
+    size_t l, at, f, side, i;
+    int t;
+    for (l = 0; l < sizeof lens / sizeof *lens; l++) {
+        const size_t n = lens[l];
+        const int mid = n > 192;
+        for (at = 0; at < (mid ? n - 64 : 16); at += 16)
+            for (f = 0; f < sizeof factors / sizeof *factors; f++)
+                for (side = 0; side < 2; side++)
+                    for (t = 0; t < (mid ? 100 : 1000); t++) {
+                        const size_t block = at / 64 * 64, c = at % 64 / 16;
+                        const uint64_t seed = t & 1 ? rnd() : 0;
+                        uint64_t s[2];
+                        fill(p, n);
+                        r_chain(p, block, c, seed, s);
+                        put_le64(p + at + 8 * side, factors[f] ^ s[side]);
+                        memcpy(q, p, n);
+                        fill(q + at + 8 * !side, 8);
+                        check(!same128(p, q, n, seed), "factor", n, at);
+                        memcpy(q, p, n);
+                        for (i = 0; i < 64 && t < 20; i++) {
+                            uint8_t* const byte = q + at + 8 * !side + i / 8;
+                            *byte ^= (uint8_t)(1U << (i % 8));
+                            check(!same128(p, q, n, seed), "factor, bit", at, i);
+                            *byte ^= (uint8_t)(1U << (i % 8));
+                        }
+                        if (!block) continue;
+                        memcpy(q, p, n); /* another previous block */
+                        fill(q + at - 64, 16);
+                        r_chain(q, block, c, seed, s);
+                        put_le64(q + at + 8 * side, factors[f] ^ s[side]);
+                        check(!same128(p, q, n, seed), "chain", n, at);
+                    }
+    }
+}
+
 /* Two flips a multiple of the stride apart, deep inside constant data: finds a state
  * that decays on runs of zeros. */
 static void t_long_runs(void) {
@@ -539,12 +600,12 @@ static void t_known_answers(void) {
         uint64_t lo, hi;
     } v[] = {
         {0, 0xDB58C89DA514B48DULL, 0x8D2C5EC385471948ULL},
-        {3, 0x8AEC2D1CD868E86AULL, 0x5D1E4C45CDAF0CC9ULL},
-        {16, 0x8EB2C37FDE5FDA93ULL, 0x79D0AAE8F4D444DBULL},
-        {192, 0x60FBAB9CD4E02EF8ULL, 0x32E2741E3B1CFDF9ULL},
-        {193, 0x3C43D6E2135A9010ULL, 0x88F1CC60E16F7014ULL},
-        {384, 0xD1E21A955E79E868ULL, 0x636CF046DB057033ULL},
-        {640, 0x52A24F1216EBC07EULL, 0x4B45144DA0761248ULL},
+        {3, 0x8AEC2D1CD868E86AULL, 0x59EECC22BC76AB31ULL},
+        {16, 0x8EB2C37FDE5FDA93ULL, 0x2AF5085C5EDF5B61ULL},
+        {192, 0x60FBAB9CD4E02EF8ULL, 0x4548B734BEE16D40ULL},
+        {193, 0x3C43D6E2135A9010ULL, 0xDB28F5AD4C8B3192ULL},
+        {384, 0xD1E21A955E79E868ULL, 0xDBA678C83DC7BC6CULL},
+        {640, 0x52A24F1216EBC07EULL, 0x8B6E2E920D1BBE92ULL},
         {641, 0xF9B221D24D431C9EULL, 0x37281C72A89CBFE5ULL},
         {4096, 0x437ED128A55760B2ULL, 0x86190A3B90172965ULL},
     };
@@ -590,6 +651,7 @@ int main(int argc, char** argv) {
         {"streaming", t_streaming},
         {"corruption", t_corruption},
         {"planted", t_planted},
+        {"factors", t_factors},
         {"long_runs", t_long_runs},
         {"lengths", t_lengths},
         {"birthday_16", t_birthday_16},

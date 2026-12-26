@@ -14,16 +14,16 @@ All words are 64-bit and little-endian; arithmetic is modulo 2^64. `^` is XOR.
 mul(a, b)      = (lo, hi), the halves of the 128-bit product a * b
 fold(a, b)     = lo ^ hi of mul(a, b)
 absorb(a, b)   : (lo, hi) = mul(a, b);  s0 ^= lo ^ a;  s1 += hi ^ b
-end(i)         = fold((s0 + len * G) ^ K[i], s1 ^ (K[i + 1] + seed))
-piece(i, u, v) : absorb(u ^ (K[2i] + seed), v ^ (K[2i + 1] + seed))
+end(i, t)      = fold((s0 + (len + t) * G) ^ K[i], s1 ^ (K[i + 1] + seed))
+piece(i, u, v) : sum += u + v;  absorb(u ^ (K[2i] + seed), v ^ (K[2i + 1] + seed))
 ```
 
-`s0` and `s1` start at 0. The results are:
+`s0`, `s1` and `sum` start at 0. The results are:
 
 ```text
-zxh64  = end(50)
+zxh64  = end(50, 0)
 zxh32  = low 32 bits of zxh64 ^ (zxh64 >> 32)
-zxh128 = lo: end(50), hi: end(48)
+zxh128 = lo: end(50, 0), hi: end(48, sum)
 ```
 
 ## len <= 192
@@ -53,6 +53,8 @@ for i = 0..3:
 
 then, for i = 0..3:  absorb(x[i] ^ K[2i + 8], y[i] ^ K[2i + 9])
 ```
+
+The words of each block are added to `sum`, those of the last block twice.
 
 ## len > 640
 
@@ -84,6 +86,8 @@ for k = 0, 2, 4, 6:
 for i = 0, 2, .. 14:  absorb(j[i] ^ K[i + 1], j[i + 1] ^ K[i])
 ```
 
+`sum` stays 0 here.
+
 [`tests/unit/test.c`](../tests/unit/test.c) holds a plain, unoptimised implementation
 (`ref128`), against which every backend is compared.
 
@@ -94,7 +98,7 @@ term yet. Every such change will be announced in the release notes. Within a ver
 same on every machine and backend.
 
 `make test` checks this version with two values, which chain a function over lengths 0 to 1100:
-`0x6F7DDDFF2D48FF4C` for `zxh64` and `0xDE053BEF338466F5` for `zxh128`.
+`0x6F7DDDFF2D48FF4C` for `zxh64` and `0xE42B97FD2F0C8044` for `zxh128`.
 
 ## Reference values
 
@@ -103,11 +107,11 @@ Input byte `i` is `i mod 256`, seed 0. The low half of `zxh128` is `zxh64`.
 | len | zxh32 | zxh64 | zxh128, high half |
 |---:|---|---|---|
 | 0 | `0x7E4C7C10` | `0xDB58C89DA514B48D` | `0x8D2C5EC385471948` |
-| 3 | `0x5284C576` | `0x8AEC2D1CD868E86A` | `0x5D1E4C45CDAF0CC9` |
-| 16 | `0x50ED19EC` | `0x8EB2C37FDE5FDA93` | `0x79D0AAE8F4D444DB` |
-| 192 | `0xB41B8564` | `0x60FBAB9CD4E02EF8` | `0x32E2741E3B1CFDF9` |
-| 193 | `0x2F1946F2` | `0x3C43D6E2135A9010` | `0x88F1CC60E16F7014` |
-| 384 | `0x8F9BF2FD` | `0xD1E21A955E79E868` | `0x636CF046DB057033` |
-| 640 | `0x44498F6C` | `0x52A24F1216EBC07E` | `0x4B45144DA0761248` |
+| 3 | `0x5284C576` | `0x8AEC2D1CD868E86A` | `0x59EECC22BC76AB31` |
+| 16 | `0x50ED19EC` | `0x8EB2C37FDE5FDA93` | `0x2AF5085C5EDF5B61` |
+| 192 | `0xB41B8564` | `0x60FBAB9CD4E02EF8` | `0x4548B734BEE16D40` |
+| 193 | `0x2F1946F2` | `0x3C43D6E2135A9010` | `0xDB28F5AD4C8B3192` |
+| 384 | `0x8F9BF2FD` | `0xD1E21A955E79E868` | `0xDBA678C83DC7BC6C` |
+| 640 | `0x44498F6C` | `0x52A24F1216EBC07E` | `0x8B6E2E920D1BBE92` |
 | 641 | `0xB4F13D4C` | `0xF9B221D24D431C9E` | `0x37281C72A89CBFE5` |
 | 4096 | `0xE629B19A` | `0x437ED128A55760B2` | `0x86190A3B90172965` |

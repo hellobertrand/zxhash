@@ -81,9 +81,9 @@ REGISTER_FAMILY(zxhash,
 
 ZXHASH_ENTRY(zxhash_64, "zxh64", 64, 0xBE01DCB7, zxhash_64_fn);
 ZXHASH_ENTRY(zxhash_32, "zxh32", 32, 0x5F493F1B, zxhash_32_fn);
-ZXHASH_ENTRY(zxhash_128, "zxh128", 128, 0x0C30A1EE, zxhash_128_fn);
-ZXHASH_ENTRY(zxhash_128__hi, "zxh128, high half", 64, 0x57A5D69F, zxhash_128_hi_fn);
+ZXHASH_ENTRY(zxhash_128, "zxh128", 128, 0xC3A35EB5, zxhash_128_fn);
+ZXHASH_ENTRY(zxhash_128__hi, "zxh128, high half", 64, 0x15F90579, zxhash_128_hi_fn);
 ZXHASH_ENTRY(zxhash_64__pad, "zxh64, short keys padded to the main loop", 64, 0x46EFB6E5, zxhash_64_padded_fn<776>);
 ZXHASH_ENTRY(zxhash_128__pad, "zxh128, short keys padded to the main loop", 128, 0x6A3D3E9B, zxhash_128_padded_fn<776>);
 ZXHASH_ENTRY(zxhash_64__mid, "zxh64, short keys padded to 328 bytes", 64, 0xD81071A9, zxhash_64_padded_fn<328>);
-ZXHASH_ENTRY(zxhash_128__mid, "zxh128, short keys padded to 328 bytes", 128, 0x2ECF1F69, zxhash_128_padded_fn<328>);
+ZXHASH_ENTRY(zxhash_128__mid, "zxh128, short keys padded to 328 bytes", 128, 0xB9C1C046, zxhash_128_padded_fn<328>);
