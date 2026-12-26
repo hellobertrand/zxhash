@@ -43,16 +43,16 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 
 <p align="center">
   <a href="docs/images/bench-l2.svg">
-    <img src="docs/images/bench-l2.svg" alt="Throughput on 512 KiB chunks in L2: zxh64 is fastest on Apple M3, Neoverse V2, AMD Zen 5, Loongson 3C5000L and SpacemiT X60, and level with lanehash on AMD Zen 3" width="100%">
+    <img src="docs/images/bench-l2.svg" alt="Throughput on 512 KiB chunks in L2: zxh64 is fastest on Apple M3, Neoverse V2, Loongson 3C5000L and SpacemiT X60, and level with lanehash on AMD Zen 5 and Zen 3" width="100%">
   </a>
 </p>
 
 | Machine | zxh64 | rapidhash | lanehash | XXH3-64 | XXH64 |
 |---|---:|---:|---:|---:|---:|
-| Apple M3 (NEON) | **108.9** | 58.2 | 30.0 | 45.0 | 16.8 |
-| Neoverse V2 (NEON) | **49.5** | 30.7 | 23.5 | 28.1 | 15.6 |
-| EPYC 9B45, Zen 5 (AVX-512) | **122.2** | 40.4 | 109.7 | 92.8 | 23.0 |
-| EPYC 7B13, Zen 3 (AVX2) | **66.6** | 24.2 | 66.2 | 54.3 | 10.1 |
+| Apple M3 (NEON) | **108.6** | 57.8 | 29.8 | 44.8 | 16.7 |
+| Neoverse V2 (NEON) | **49.7** | 30.8 | 23.5 | 28.0 | 15.4 |
+| EPYC 9B45, Zen 5 (AVX-512) | 123.9 | 40.7 | **127.5** | 98.7 | 23.0 |
+| EPYC 7B13, Zen 3 (AVX2) | **68.8** | 24.0 | 68.6 | 55.1 | 10.1 |
 | Loongson 3C5000L (LASX) | **25.1** | 13.0 | 12.8 | 16.2 | 8.7 |
 | SpacemiT X60 (RVV) | **2.3** | 1.4 | 0.5 | 1.4 | 1.7 |
 
@@ -60,16 +60,16 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 
 <p align="center">
   <a href="docs/images/bench-l2-128.svg">
-    <img src="docs/images/bench-l2-128.svg" alt="Throughput on 512 KiB chunks in L2: zxh128 is fastest on Apple M3, Neoverse V2, AMD Zen 5, Loongson 3C5000L and SpacemiT X60, and level with lanehash128 on AMD Zen 3" width="100%">
+    <img src="docs/images/bench-l2-128.svg" alt="Throughput on 512 KiB chunks in L2: zxh128 is fastest on Apple M3, Neoverse V2, Loongson 3C5000L and SpacemiT X60, and level with lanehash128 on AMD Zen 5 and Zen 3" width="100%">
   </a>
 </p>
 
 | Machine | zxh128 | lanehash128 | XXH3-128 |
 |---|---:|---:|---:|
-| Apple M3 (NEON) | **108.9** | 29.9 | 45.0 |
-| Neoverse V2 (NEON) | **47.5** | 23.6 | 28.1 |
-| EPYC 9B45, Zen 5 (AVX-512) | **122.7** | 109.3 | 92.1 |
-| EPYC 7B13, Zen 3 (AVX2) | **65.9** | 65.7 | 54.6 |
+| Apple M3 (NEON) | **108.9** | 29.8 | 44.9 |
+| Neoverse V2 (NEON) | **47.8** | 23.6 | 27.9 |
+| EPYC 9B45, Zen 5 (AVX-512) | 123.3 | **127.6** | 98.9 |
+| EPYC 7B13, Zen 3 (AVX2) | **65.5** | 63.9 | 54.5 |
 | Loongson 3C5000L (LASX) | **25.1** | 12.7 | 16.3 |
 | SpacemiT X60 (RVV) | **2.3** | 0.5 | 1.4 |
 
