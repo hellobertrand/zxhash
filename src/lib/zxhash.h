@@ -585,17 +585,25 @@ typedef vuint64m1_t zxh_v;
       }
 /* clang-format on */
 #else
+/* n plus the product of the low / high halves of x and y */
+ZXH_INLINE uint64_t zxh_lo(uint64_t n, uint64_t x, uint64_t y) {
+    return n + (uint64_t)(uint32_t)x * (uint32_t)y;
+}
+ZXH_INLINE uint64_t zxh_hi(uint64_t n, uint64_t x, uint64_t y) { return n + (x >> 32) * (y >> 32); }
+/* By columns: the six lanes that depend on each other fit in registers, so that nothing but the
+ * state goes through memory. */
 ZXH_INLINE void zxh_step(uint64_t* a, const uint8_t* p) {
-    uint64_t x[ZXH_LANES];
-    int i, k;
-    for (i = 0; i < ZXH_LANES; i++) x[i] = a[i] ^ zxh_le64(p + 8 * i);
-    for (i = 0; i < ZXH_LANES; i += 16) { /* pair (X, Y) = x[i..], n = the next pair */
-        const uint64_t* const c = x + i;
-        const uint64_t* const n = x + (i == 32 ? 0 : i + 16);
-        for (k = 0; k < 8; k++) {
-            a[i + k] = n[8 + k] + (c[k] >> 32) * (c[k + 8] >> 32);
-            a[i + k + 8] = n[k] + (uint64_t)(uint32_t)c[k] * (uint32_t)c[k + 8];
-        }
+    int k;
+    for (k = 0; k < 8; k++, p += 8) {
+        const uint64_t x0 = a[k] ^ zxh_le64(p), y0 = a[k + 8] ^ zxh_le64(p + 64);
+        const uint64_t x1 = a[k + 16] ^ zxh_le64(p + 128), y1 = a[k + 24] ^ zxh_le64(p + 192);
+        const uint64_t x2 = a[k + 32] ^ zxh_le64(p + 256), y2 = a[k + 40] ^ zxh_le64(p + 320);
+        a[k] = zxh_hi(y1, x0, y0);
+        a[k + 8] = zxh_lo(x1, x0, y0);
+        a[k + 16] = zxh_hi(y2, x1, y1);
+        a[k + 24] = zxh_lo(x2, x1, y1);
+        a[k + 32] = zxh_hi(y0, x2, y2);
+        a[k + 40] = zxh_lo(x0, x2, y2);
     }
 }
 ZXH_INLINE void zxh_join(uint64_t* j, const uint64_t* a) {
@@ -661,8 +669,13 @@ ZXH_INLINE uint64_t zxh_sum(const uint8_t* p, size_t len) {
     for (i = 0; i < ZXH_W / 8; i++) t += w[i];
 #else
     for (i = 0; i < 64; i += 8) t += 2 * zxh_le64(last + i);
-    for (; p < last; p += 64)
-        for (i = 0; i < 64; i += 8) t += zxh_le64(p + i);
+    for (; p < last; p += 64) { /* unrolled by hand: gcc -O2 does not */
+        const uint64_t a = zxh_le64(p) + zxh_le64(p + 8);
+        const uint64_t b = zxh_le64(p + 16) + zxh_le64(p + 24);
+        const uint64_t c = zxh_le64(p + 32) + zxh_le64(p + 40);
+        const uint64_t d = zxh_le64(p + 48) + zxh_le64(p + 56);
+        t += (a + b) + (c + d);
+    }
 #endif
     return t;
 }
@@ -827,6 +840,13 @@ ZXH_NOSCHED ZXH_NOINLINE void zxh_strides(uint64_t* a, const uint8_t* p, size_t 
     } while (--n);
     ZXH_REGS(ZXH_PUT)
 #else
+    /* The copy cannot overlap p, so that clang vectorizes where it may; not worth it when short. */
+    if (n >= 8) {
+        uint64_t b[ZXH_LANES];
+        ZXH_MEMCPY(b, a, sizeof b);
+        for (; n; n--, p += ZXH_STRIDE) zxh_step(b, p);
+        ZXH_MEMCPY(a, b, sizeof b);
+    }
     for (; n; n--, p += ZXH_STRIDE) zxh_step(a, p);
 #endif
 }
