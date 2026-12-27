@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * zxhash - Fast non-cryptographic checksum
+ * zxhash - Fast non-cryptographic hash
  *
  * Copyright (c) Bertrand Lebonnois.
  */
 
 /**
  * @file zxhash.h
- * @brief Fast 128/64/32-bit integrity checksum. Single header, C99.
+ * @brief Fast 128/64/32-bit non-cryptographic hash. Single header, C99.
  */
 
 /*
@@ -743,11 +743,11 @@ ZXH_NOSCHED ZXH_NOINLINE zxh128_t zxh_long128(const uint8_t* p, size_t len, uint
 }
 
 /**
- * @brief 64-bit checksum.
+ * @brief 64-bit hash.
  * @param p    Data; may be NULL when @p len is 0. No alignment is required.
  * @param len  Size in bytes.
  * @param seed Any value; another seed gives an unrelated result.
- * @return The checksum, the same on every platform and backend.
+ * @return The hash, the same on every platform and backend.
  */
 static inline uint64_t zxh64(const void* p, size_t len, uint64_t seed) {
     const uint64_t* k = zxh_k;
@@ -762,11 +762,11 @@ static inline uint64_t zxh64(const void* p, size_t len, uint64_t seed) {
 }
 
 /**
- * @brief 128-bit checksum, for fewer accidental collisions. No harder to attack than zxh64().
+ * @brief 128-bit hash, for fewer accidental collisions. No harder to attack than zxh64().
  * @param p    Data; may be NULL when @p len is 0.
  * @param len  Size in bytes.
  * @param seed Any value.
- * @return Both halves of the checksum; the low one is zxh64().
+ * @return Both halves of the hash; the low one is zxh64().
  */
 static inline zxh128_t zxh128(const void* p, size_t len, uint64_t seed) {
     const uint64_t* k = zxh_k;
@@ -781,11 +781,11 @@ static inline zxh128_t zxh128(const void* p, size_t len, uint64_t seed) {
 }
 
 /**
- * @brief 32-bit checksum: the two halves of zxh64() XORed.
+ * @brief 32-bit hash: the two halves of zxh64() XORed.
  * @param p    Data; may be NULL when @p len is 0.
  * @param len  Size in bytes.
  * @param seed Any value.
- * @return The checksum.
+ * @return The hash.
  */
 static inline uint32_t zxh32(const void* p, size_t len, uint64_t seed) {
     const uint64_t h = zxh64(p, len, seed);
@@ -794,7 +794,7 @@ static inline uint32_t zxh32(const void* p, size_t len, uint64_t seed) {
 
 /**
  * @defgroup streaming Streaming
- * @brief The same checksums for data that arrives in pieces.
+ * @brief The same hashes for data that arrives in pieces.
  *
  * zxh_init(), any number of zxh_update(), then a digest. When the data is already in memory, the
  * one-shot functions are faster.
@@ -857,7 +857,7 @@ ZXH_NOINLINE void zxh_finish(uint64_t s[3], const zxh_state_t* st, int sum) {
 }
 
 /**
- * @brief Starts a checksum, or starts over with a state already used.
+ * @brief Starts a hash, or starts over with a state already used.
  * @param st   State to set up; its previous contents do not matter.
  * @param seed Same meaning as for zxh64().
  */

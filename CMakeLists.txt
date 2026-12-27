@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# zxhash - Fast non-cryptographic checksum
+# zxhash - Fast non-cryptographic hash
 #
 # Copyright (c) Bertrand Lebonnois.
 
@@ -13,7 +13,7 @@ include(zxhashVersion)
 project(zxhash
     VERSION ${MAJOR_VER}.${MINOR_VER}.${PATCH_VER}
     LANGUAGES C
-    DESCRIPTION "Fast non-cryptographic checksum in a single C header"
+    DESCRIPTION "Fast non-cryptographic hash in a single C header"
 )
 
 get_property(ZXH_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)

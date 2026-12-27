@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * zxhash - Fast non-cryptographic checksum
+ * zxhash - Fast non-cryptographic hash
  *
  * Copyright (c) Bertrand Lebonnois.
  */

@@ -1,4 +1,4 @@
-# zxhash - Very Fast Non-Cryptographic Hash for Checksums
+# zxhash - Very Fast Non-Cryptographic Hash
 
 [![Build](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml/badge.svg)](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml)
 [![Fuzzing](https://github.com/hellobertrand/zxhash/actions/workflows/fuzzing.yml/badge.svg)](https://github.com/hellobertrand/zxhash/actions/workflows/fuzzing.yml)
@@ -6,8 +6,8 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hellobertrand/zxhash/badge)](https://scorecard.dev/viewer/?uri=github.com/hellobertrand/zxhash)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
-zxhash is a very fast non-cryptographic hash algorithm for bulk data. It detects accidental corruption,
-works on any size, and is at its best from 4 KiB, the size of a memory page.
+zxhash is a very fast non-cryptographic hash for inputs of any size, from short keys to bulk data. It is
+at its best from 4 KiB, the size of a memory page.
 
 ```c
 #include "zxhash.h"
@@ -29,11 +29,13 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 - **Copies and transfers**: compare what arrived with the original.
 - **Caches and build tools**: tell whether a file changed.
 - **Deduplication** of your own data: find candidates with `zxh128`, then compare the bytes.
+- **Hash tables** with keys you trust: fast on short keys too.
 
 Use `zxh64` by default, `zxh32` to save space, `zxh128` to compare billions of items.
 
-zxhash detects accidents, not attacks: collisions are easy to build on purpose. For untrusted data
-or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables with short keys, rapidhash or XXH3.
+zxhash is not made to resist attacks: collisions are easy to build on purpose. For untrusted data or
+authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables with untrusted keys,
+SipHash.
 
 ## Benchmarks
 
