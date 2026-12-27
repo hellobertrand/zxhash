@@ -61,6 +61,9 @@
 #include <arm_neon.h>
 #if defined(__ARM_FEATURE_SVE2) && defined(__aarch64__) && defined(__GNUC__)
 #define ZXH_SVE2 1 /* NEON, but for the products of the main loop */
+#if !defined(__clang__) && __GNUC__ < 14
+#include <arm_sve.h>
+#endif
 #endif
 #elif defined(__wasm_simd128__)
 #define ZXH_WASM 1
@@ -387,16 +390,28 @@ typedef uint64x2_t zxh_v;
 /* These multiply halves of lanes, which NEON cannot. Assembly on the low 128 bits of the registers:
  * gcc goes through memory to convert between NEON and SVE types. */
 #if defined(__clang__)
-#define ZXH_MLAL(op) op " %z0.d, %z1.s, %z2.s"
+#define ZXH_MLAL(op, a, x, y) __asm__(op " %z0.d, %z1.s, %z2.s" : "+w"(a) : "w"(x), "w"(y))
+#elif __GNUC__ >= 14
+#define ZXH_MLAL(op, a, x, y) __asm__(op " %Z0.d, %Z1.s, %Z2.s" : "+w"(a) : "w"(x), "w"(y))
 #else
-#define ZXH_MLAL(op) op " %Z0.d, %Z1.s, %Z2.s"
+/* Older gcc cannot name the z register of a NEON type: empty assembly changes the type in place. */
+#define ZXH_RETYPE(to, from) __asm__("" : "=w"(to) : "0"(from))
+#define ZXH_MLAL(op, a, x, y)                                          \
+    {                                                                  \
+        svuint64_t a_, x_, y_;                                         \
+        ZXH_RETYPE(a_, a);                                             \
+        ZXH_RETYPE(x_, x);                                             \
+        ZXH_RETYPE(y_, y);                                             \
+        __asm__(op " %0.d, %1.s, %2.s" : "+w"(a_) : "w"(x_), "w"(y_)); \
+        ZXH_RETYPE(a, a_);                                             \
+    }
 #endif
 ZXH_INLINE zxh_v zxh_evens(zxh_v a, zxh_v x, zxh_v y) {
-    __asm__(ZXH_MLAL("umlalb") : "+w"(a) : "w"(x), "w"(y));
+    ZXH_MLAL("umlalb", a, x, y);
     return a;
 }
 ZXH_INLINE zxh_v zxh_odds(zxh_v a, zxh_v x, zxh_v y) {
-    __asm__(ZXH_MLAL("umlalt") : "+w"(a) : "w"(x), "w"(y));
+    ZXH_MLAL("umlalt", a, x, y);
     return a;
 }
 #define ZXH_EVENS(a, x, y) zxh_evens((a), (x), (y))
@@ -955,6 +970,7 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_PICK
 #undef ZXH_MLA
 #undef ZXH_MLAL
+#undef ZXH_RETYPE
 #undef ZXH_LO
 #undef ZXH_HI
 #undef ZXH_REGS
