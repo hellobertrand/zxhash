@@ -24,6 +24,9 @@ find_package(zxhash REQUIRED)
 target_link_libraries(app PRIVATE zxhash::zxhash)
 ```
 
+The package comes with the `zxhsum` command. To install the header without building anything, or to
+configure for iOS, add `-DZXH_BUILD_CLI=OFF` to the first `cmake` command.
+
 ## pkg-config
 
 ```bash
@@ -61,11 +64,12 @@ SSE2 is used, with the same results.
 
 ## Build options
 
-They only concern the tests and the benchmark.
+They only concern `zxhsum`, the tests and the benchmark.
 
 | Option | Default | Effect |
 |---|---|---|
 | `ZXH_NATIVE_ARCH` | ON | `-march=native` for the `native` test and the benchmark |
+| `ZXH_BUILD_CLI` | ON | `zxhsum`, the command |
 | `ZXH_BUILD_TESTS` | ON | Unit tests |
 | `ZXH_BUILD_BENCH` | OFF | Benchmark; downloads rapidhash, lanehash and xxHash |
 | `ZXH_TEST_SANITIZERS` | OFF | Quick tests under ASan and UBSan as well |
