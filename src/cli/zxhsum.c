@@ -182,7 +182,7 @@ static void print_json_name(const char* name) {
             printf("\\u%04x", *s);
         else {
             if (*s == '"' || *s == '\\') putchar('\\');
-            fwrite(s, 1, (size_t)n, stdout);
+            printf("%.*s", n, (const char*)s);
         }
         s += n ? n : 1;
     }
