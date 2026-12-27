@@ -477,7 +477,7 @@ static int parse(char* line, size_t len, entry_t* e) {
 }
 
 typedef struct {
-    unsigned long ok, corrupted, unreadable, malformed;
+    unsigned long long ok, corrupted, unreadable, malformed;
 } counts_t;
 
 static void check_line(char* line, size_t len, int list_is_stdin, int quiet, counts_t* n) {
@@ -501,9 +501,9 @@ static void check_line(char* line, size_t len, int list_is_stdin, int quiet, cou
     }
 }
 
-static void warn_count(unsigned long n, const char* what) {
+static void warn_count(unsigned long long n, const char* what) {
     if (n)
-        fprintf(stderr, "zxhsum: %sWARNING:%s %lu %s\n", color_err ? YELLOW : "",
+        fprintf(stderr, "zxhsum: %sWARNING:%s %llu %s\n", color_err ? YELLOW : "",
                 color_err ? RESET : "", n, what);
 }
 
@@ -573,7 +573,7 @@ static int apply(settings_t* set, int letter, const char* value) {
             return -1;
         case 's': {
             const int hexa = value[0] == '0' && (value[1] == 'x' || value[1] == 'X');
-            if (!number(value + 2 * hexa, hexa ? 16 : 10, &v, &end) || *end)
+            if (!number(value, hexa ? 16 : 10, &v, &end) || *end)
                 return bad_usage("the seed is a number below 2^64, not ", value);
             set->algo.seed = v;
             set->algo_given = 1;
