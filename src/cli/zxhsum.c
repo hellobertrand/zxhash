@@ -439,8 +439,9 @@ typedef struct {
 
 /* Splits a line of print_sum, in place. The name may hold anything, even ") = ". */
 static int parse(char* line, size_t len, entry_t* e) {
-    const int escaped = line[0] == '\\', tag = !strncmp(line + escaped, "ZXH", 3);
+    const int escaped = line[0] == '\\';
     char *p = line + escaped, *hex;
+    const int tag = p[0] == 'Z' && p[1] == 'X' && p[2] == 'H'; /* strncmp() misleads scan-build */
     uint64_t bits = 0;
     size_t digits;
     if (strlen(line) != len) return 0;
