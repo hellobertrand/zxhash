@@ -10,6 +10,7 @@
 | `fuzzing.yml` | PR (sources), weekly | ClusterFuzzLite: SIMD, scalar and streaming results must agree, under ASan and UBSan |
 | `coverage.yml` | push, PR (sources) | lcov report, uploaded to Codecov (needs the `CODECOV_TOKEN` secret) |
 | `benchmark.yml` | push (sources), manual | Speed against rapidhash, lanehash and xxHash, as Markdown in the job summary and as artifacts |
+| `release.yml` | PR (sources), tag `v*`, GitHub release | Builds and tests the archives for Linux, macOS and Windows; publishes them, signed, with a GitHub release only (needs the `MINISIGN_SECRET_KEY` and `MINISIGN_PASSWORD` secrets) |
 | `changelog.yml` | push to `bump/**` and `release/**`, manual | Generates `CHANGELOG` with git-cliff, as an artifact |
 | `scorecard.yml` | weekly, push to main | OSSF Scorecard |
 
