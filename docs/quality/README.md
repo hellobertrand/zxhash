@@ -1,7 +1,7 @@
 # Quality results
 
-Run on an AMD EPYC 9B45 (Zen 5, AVX-512) with GCC 15.3. Valid for every commit with
-these verification values.
+Run on an AMD EPYC 9B45 (Zen 5, AVX-512) with GCC 15.3. The results hold as
+long as the hash values do not change; `make test` checks samples of them.
 
 ## SMHasher3
 

@@ -375,9 +375,9 @@ static void measure(results* x, const uint8_t* buf, size_t set, size_t size) {
     double* const m = add(x, size)->m;
     static double g[NF][RUNS];
     static volatile uint64_t sink;
-    /* 32 MB or the whole set, but no more than 512 K calls */
+    /* 32 MB or the whole set; below 64 bytes, 512 K calls or the whole cache set */
     const size_t n = set / size, most = set > (32U << 20) ? set : (32U << 20);
-    const size_t total = size < 64 ? size << 19 : most;
+    const size_t total = size < 4 ? 2U << 20 : size < 64 ? size << 19 : most;
     int r, t;
     for (r = 0; r < RUNS; r++)
         for (t = 0; t < NF; t++) { /* interleaved, so that drift hits every function */
