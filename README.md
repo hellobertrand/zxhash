@@ -19,7 +19,7 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 
 - **One C99 header**, no dependency: [`src/lib/zxhash.h`](src/lib/zxhash.h).
 - **One-shot or streaming**, with the same results: [docs/API.md](docs/API.md).
-- **Same result everywhere**: AVX-512, AVX2, SSE2, NEON, RVV, LASX, LSX, WebAssembly SIMD128 and scalar code.
+- **Same result everywhere**: AVX-512, AVX2, SSE2, SVE2, NEON, RVV, LASX, LSX, WebAssembly SIMD128 and scalar code.
 - **Specified**: [docs/SPECIFICATION.md](docs/SPECIFICATION.md). Results may change before 1.0: do
   not store them long term yet.
 
@@ -37,41 +37,42 @@ or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables
 
 ## Benchmarks
 
-512 KiB chunks of data in the CPU's L2 cache, one core, median GB/s, the fastest hash in bold.
+Data already in the CPU cache, one core, median GB/s. The tables are for 512 KiB chunks, the fastest
+hash in bold.
 
 64-bit hashes:
 
 <p align="center">
-  <a href="docs/images/bench-l2.svg">
-    <img src="docs/images/bench-l2.svg" alt="Throughput on 512 KiB chunks in L2: zxh64 is fastest on Apple M3, Neoverse V2, AMD Zen 5, Loongson 3C5000L and SpacemiT X60, and level with lanehash on AMD Zen 3" width="100%">
+  <a href="docs/images/bench-curves.svg">
+    <img src="docs/images/bench-curves.svg" alt="Speed of zxh64, XXH3-64, rapidhash and lanehash from 1 byte to 2 MiB on Apple M3, Neoverse V2, AMD Zen 5 and AMD Zen 3" width="100%">
   </a>
 </p>
 
 | Machine | zxh64 | rapidhash | lanehash | XXH3-64 | XXH64 |
 |---|---:|---:|---:|---:|---:|
-| Apple M3 (NEON) | **108.9** | 58.2 | 30.0 | 45.0 | 16.8 |
-| Neoverse V2 (NEON) | **49.5** | 30.7 | 23.5 | 28.1 | 15.6 |
-| EPYC 9B45, Zen 5 (AVX-512) | **122.2** | 40.4 | 109.7 | 92.8 | 23.0 |
-| EPYC 7B13, Zen 3 (AVX2) | **66.6** | 24.2 | 66.2 | 54.3 | 10.1 |
-| Loongson 3C5000L (LASX) | **25.1** | 13.0 | 12.8 | 16.2 | 8.7 |
-| SpacemiT X60 (RVV) | **2.3** | 1.4 | 0.5 | 1.4 | 1.7 |
+| Apple M3 (NEON) | **78.6** | 57.6 | 29.7 | 44.9 | 16.7 |
+| Neoverse V2 (SVE2) | **53.4** | 31.9 | 24.4 | 28.3 | 16.0 |
+| EPYC 9B45, Zen 5 (AVX-512) | **126.7** | 40.4 | 111.2 | 97.0 | 23.0 |
+| EPYC 7B13, Zen 3 (AVX2) | **76.6** | 24.2 | 69.7 | 55.3 | 10.1 |
+| Loongson 3C5000L (LASX) | **25.5** | 13.0 | 12.8 | 15.7 | 8.7 |
+| SpacemiT X60 (RVV) | **2.2** | 1.4 | 0.5 | 1.4 | 1.7 |
 
 128-bit hashes:
 
 <p align="center">
-  <a href="docs/images/bench-l2-128.svg">
-    <img src="docs/images/bench-l2-128.svg" alt="Throughput on 512 KiB chunks in L2: zxh128 is fastest on Apple M3, Neoverse V2, AMD Zen 5, Loongson 3C5000L and SpacemiT X60, and level with lanehash128 on AMD Zen 3" width="100%">
+  <a href="docs/images/bench-curves-128.svg">
+    <img src="docs/images/bench-curves-128.svg" alt="Speed of zxh128, XXH3-128 and lanehash128 from 1 byte to 2 MiB on Apple M3, Neoverse V2, AMD Zen 5 and AMD Zen 3" width="100%">
   </a>
 </p>
 
 | Machine | zxh128 | lanehash128 | XXH3-128 |
 |---|---:|---:|---:|
-| Apple M3 (NEON) | **108.9** | 29.9 | 45.0 |
-| Neoverse V2 (NEON) | **47.5** | 23.6 | 28.1 |
-| EPYC 9B45, Zen 5 (AVX-512) | **122.7** | 109.3 | 92.1 |
-| EPYC 7B13, Zen 3 (AVX2) | **65.9** | 65.7 | 54.6 |
-| Loongson 3C5000L (LASX) | **25.1** | 12.7 | 16.3 |
-| SpacemiT X60 (RVV) | **2.3** | 0.5 | 1.4 |
+| Apple M3 (NEON) | **78.6** | 29.7 | 44.9 |
+| Neoverse V2 (SVE2) | **50.8** | 24.4 | 28.4 |
+| EPYC 9B45, Zen 5 (AVX-512) | **126.7** | 111.8 | 97.2 |
+| EPYC 7B13, Zen 3 (AVX2) | **72.8** | 68.4 | 54.2 |
+| Loongson 3C5000L (LASX) | **25.5** | 12.8 | 16.3 |
+| SpacemiT X60 (RVV) | **2.2** | 0.5 | 1.4 |
 
 Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
@@ -84,13 +85,17 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
 - **[SMHasher3](https://gitlab.com/fwojcik/smhasher3)**: 252 / 252 for `zxh64`, `zxh32`,
   `zxh128`, its high half alone, and `zxh64` and `zxh128` with short keys padded to reach each
   of the two loops. All tests but speed, with `--extra`. Reproduce with `tests/smhasher3/run.sh`.
+  Logs, and those of rurban/smhasher: [docs/quality](docs/quality/README.md).
 
   | SMHasher3 name | Hash | Verification value |
   |:---|:---|:---|
-  | `zxhash-64` | `zxh64` | `0xBE01DCB7` |
-  | `zxhash-32` | `zxh32` | `0x5F493F1B` |
-  | `zxhash-128` | `zxh128` | `0xC3A35EB5` |
+  | `zxhash-64` | `zxh64` | `0x49B8C42E` |
+  | `zxhash-32` | `zxh32` | `0xEB1F33D9` |
+  | `zxhash-128` | `zxh128` | `0xE2D7C995` |
 
+- **Known limit of `zxh64` and `zxh32`**: up to 640 bytes, if 8 bytes of input take one exact value, set
+  by the key or the internal state, a change of the 8 bytes next to them can be missed. By accident,
+  that is about 1 chance in 2^64. `zxh128` does not have it.
 - **`make test`** compares every backend with a reference implementation and checks corruption,
   collisions and avalanche.
 - **Fuzzing**: SIMD, scalar and streaming results are compared on random inputs, with address and

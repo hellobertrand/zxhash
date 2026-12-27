@@ -5,10 +5,11 @@
 #
 # Copyright (c) Bertrand Lebonnois.
 #
-# Draws the benchmark charts of docs/images from the tables of docs/BENCHMARKS.md, so the figures
-# have one source. Python 3 standard library only: `make charts`, or
+# Draws the benchmark charts of docs/images from the tables of docs/BENCHMARKS.md, and those by size
+# of the input from curves.csv, medians of `make bench` in GB/s, on 2 MiB of data. Python 3 standard library only: `make charts`, or
 # `python3 tests/bench/charts.py [repo root]`.
 
+import csv
 import math
 import os
 import re
@@ -16,6 +17,8 @@ import sys
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "..")
 SRC = os.path.join(ROOT, "docs", "BENCHMARKS.md")
+CURVES = os.path.join(ROOT, "tests", "bench", "curves.csv")
+ZOOM = 64  # bytes
 OUT = os.path.join(ROOT, "docs", "images")
 
 # Each library has one color, in every chart and for every size of hash. XXH64 has its own, since it
@@ -31,7 +34,7 @@ COLORS = {
 # Short machine name and SIMD tag, per BENCHMARKS.md heading.
 MACHINES = [
     ("Apple M3", "Apple M3", "NEON"),
-    ("Neoverse V2", "Neoverse V2", "NEON"),
+    ("Neoverse V2", "Neoverse V2", "SVE2"),
     ("EPYC 9B45", "AMD Zen 5", "AVX-512"),
     ("EPYC 7B13", "AMD Zen 3", "AVX2"),
 ]
@@ -50,14 +53,14 @@ STYLE = (
     ".grid,.axis{stroke-width:1}.bg{fill:#ffffff}text{fill:#1f2328}.mu{fill:#656d76}"
     ".grid{stroke:#e6e8eb}.axis{stroke:#afb8c1}.win{fill:#ede9fe}.lose{fill:#eaeef2}"
     ".s0{fill:#7c3aed}.s1{fill:#dd4f05}.s2{fill:#e2aa12}.s3{fill:#1f97d8}.s4{fill:#f12b93}"
-    ".k0{stroke:#7c3aed}.k1{stroke:#dd4f05}"
+    ".k0{stroke:#7c3aed}.k1{stroke:#dd4f05}.k2{stroke:#e2aa12}.k3{stroke:#1f97d8}"
     ".ln{fill:none;stroke-width:2;stroke-linejoin:round}"
-    ".ring{stroke:#ffffff;stroke-width:2}"
+    ".ring{stroke:#ffffff;stroke-width:2}.zoom{fill:#ffffff;stroke:#d0d7de}"
     "@media (prefers-color-scheme:dark){.bg{fill:#0d1117}text{fill:#e6edf3}.mu{fill:#8d96a0}"
     ".grid{stroke:#21262d}.axis{stroke:#3d444d}.win{fill:#3b2a75}.lose{fill:#2a3038}"
     ".s0{fill:#8b5cf6}.s1{fill:#c94a08}.s2{fill:#b59a26}.s3{fill:#1f9ad3}.s4{fill:#f43096}"
-    ".k0{stroke:#8b5cf6}.k1{stroke:#c94a08}"
-    ".ring{stroke:#0d1117}}"
+    ".k0{stroke:#8b5cf6}.k1{stroke:#c94a08}.k2{stroke:#b59a26}.k3{stroke:#1f9ad3}"
+    ".ring{stroke:#0d1117}.zoom{fill:#0d1117;stroke:#30363d}}"
     ".m{text-anchor:middle}.e{text-anchor:end}</style>"
 )
 
@@ -78,7 +81,7 @@ def parse():
             machine = None
         elif machine and line.startswith("|"):
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if cells[0] == "chunk, data":
+            if cells[0] == "chunk":
                 cols = cells[1:]
             elif cols and not set(cells[0]) <= set("-:"):
                 row = data.setdefault(machine, {}).setdefault(cells[0], {})
@@ -193,41 +196,82 @@ def svg(w, h, label, body):
 RIGHT = "one core · median · make bench · zxhash 0.1.0"
 
 
-def chart_l2(data, names):
-    """README: 512 KiB chunks in L2."""
-    row = "512 KiB, L2"
-    top, h, below_h, below_gap = 172, 220, 160, 62
-    ratios = []
-    body = [unit(top, h), unit(top + h + below_gap, below_h)]
-    for (prefix, name, simd), box in boxes(top, h, below_h, below_gap):
-        vals = machine_rows(data, prefix)[row]
-        x0, y0, w, ph = box
-        b, scale = panel(box, name, simd, max(vals[n] for n in names))
+def parse_curves():
+    """{CPU: {size in bytes: {hash: GB/s}}} from curves.csv, in the order of the file."""
+    out = {}
+    with open(CURVES, encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            cpu, size = row.pop("cpu"), int(row.pop("bytes"))
+            out.setdefault(cpu, {})[size] = {name: float(v) for name, v in row.items()}
+    return out
+
+
+def size_text(n):
+    return f"{n} B" if n < 1024 else f"{n >> 10} KiB" if n < 1 << 20 else f"{n >> 20} MiB"
+
+
+def curve_plot(box, rows, names, step, every):
+    """Grid, axes and curves of rows; a label every so many sizes. Returns them, and the scale."""
+    x0, y0, w, h = box
+    sizes = sorted(rows)
+    base = y0 + h
+    ticks = math.ceil(max(rows[n][k] for n in sizes for k in names) / step)
+    scale = h / (ticks * step)
+    xs = [round(x0 + w * i / (len(sizes) - 1), 1) for i in range(len(sizes))]
+    b = []
+    for i in range(ticks + 1):
+        y = round(base - h * i / ticks, 1)
+        b.append(f'<path class="{"grid" if i else "axis"}" d="M{x0} {fmt(y)}h{w}"/>')
+        b.append(f'<text x="{x0 - 7}" y="{fmt(y + 4)}" class="mu num e">{fmt(i * step)}</text>')
+    for x, n in list(zip(xs, sizes))[::every]:
+        if n > 1:  # 4 KiB, the size of a memory page, stands out
+            b.append(f'<path class="{"axis" if n == 4096 else "grid"}" d="M{fmt(x)} {y0}v{h}"/>')
+        b.append(f'<text x="{fmt(x)}" y="{base + 17}" class="mu num m">{size_text(n)}</text>')
+    for name in reversed(names):  # zxhash drawn last, on top
+        c = COLORS[name]
+        ys = [round(base - rows[n][name] * scale, 1) for n in sizes]
+        pts = "L".join(f"{fmt(x)} {fmt(y)}" for x, y in zip(xs, ys))
+        b.append(f'<path class="ln k{c}" d="M{pts}"/>')
+    return b, scale
+
+
+def chart_curves(curves, names):
+    """README: every size from 1 byte to 2 MiB, one panel per CPU, with an inset for the short ones."""
+    top, w, h, gap = 172, 384, 250, 76
+    body = [unit(top, h), unit(top + h + gap, h)]
+    for i, (cpu, name, simd) in enumerate(MACHINES):
+        rows = curves[cpu]
+        x0, y0 = 64 + (i % 2) * 456, top + (i // 2) * (h + gap)
+        body.append(f'<text x="{x0}" y="{y0 - 14}" class="pt">{name} '
+                    f'<tspan class="pa mu">{simd}</tspan></text>')
+        highest = max(max(r[k] for k in names) for r in rows.values())
+        step = next(v for v in (10, 20, 25, 50) if highest / v <= 6)
+        b, scale = curve_plot((x0, y0, w, h), rows, names, step, 3)
         body += b
-        bw, gap = min(34, (w - 16) // len(names) - 2), 2
-        gx = x0 + (w - len(names) * (bw + gap) + gap) / 2
-        for i, n in enumerate(names):
-            x = round(gx + i * (bw + gap), 1)
-            body.append(bar(x, y0 + ph, bw, round(vals[n] * scale, 1), f"s{COLORS[n]}"))
-        body.append(f'<text x="{fmt(round(gx + bw / 2, 1))}" '
-                    f'y="{fmt(round(y0 + ph - vals[names[0]] * scale - 6, 1))}" '
-                    f'class="num b m">{vals[names[0]]:.1f}</text>')
-        best = max(names[1:], key=vals.get)
-        body.append(pill(x0 + w / 2, y0 + 4, vals[names[0]] / vals[best], f" vs {best}"))
-        ratios.append(vals[names[0]] / vals[names[1]])
-    title = f"{min(ratios):.1f} to {max(ratios):.1f} times the speed of {names[1]} on long inputs"
-    note = "512 KiB chunks in the L2 cache, each CPU on its own scale. Pills: against the fastest other hash."
+        last = rows[max(rows)][names[0]]
+        y = round(y0 + h - last * scale, 1)
+        body.append(f'<circle class="s0 ring" cx="{x0 + w}" cy="{fmt(y)}" r="4.5"/>')
+        body.append(f'<text x="{x0 + w + 9}" y="{fmt(y + 4)}" class="num b">{last:.0f}</text>')
+        # The curves leave this corner free. GB/s would be close to 0 there: time instead.
+        body.append(f'<rect class="zoom" x="{x0 + 8}" y="{y0 + 6}" width="164" height="124" rx="6"/>')
+        body.append(f'<text x="{x0 + 17}" y="{y0 + 22}" class="b">1 to {ZOOM} B: ns per hash</text>')
+        body.append(f'<text x="{x0 + 17}" y="{y0 + 35}" class="mu">lower is better</text>')
+        short = {n: {k: n / r[k] for k in names} for n, r in rows.items() if n <= ZOOM}
+        body += curve_plot((x0 + 34, y0 + 46, 116, 60), short, names, 5, 3)[0]
+    title = f"{names[0]} from 1 byte to 2 MiB"
+    note = ("Speed by size of the input, higher is better. Each CPU on its own scale. "
+            "Insets: short inputs.")
     label = (
-        f"Throughput of {', '.join(names[:-1])} and {names[-1]} on 512 KiB chunks in L2 cache, on "
-        "Apple M3, Neoverse V2, AMD Zen 5, AMD Zen 3, Loongson 3C5000L and SpacemiT X60"
+        f"Throughput of {', '.join(names[:-1])} and {names[-1]} by size of the input, from 1 byte "
+        "to 2 MiB, on Apple M3, Neoverse V2, AMD Zen 5 and AMD Zen 3, with the time per hash up to 64 bytes"
     )
-    height = top + h + below_gap + below_h + 28
+    height = top + 2 * h + gap + 40
     return svg(960, height, label, heading(title, note, RIGHT) + legend(42, 108, names) + body)
 
 
-def chart_levels(data, names):
-    """BENCHMARKS: L1, L2 and DRAM side by side."""
-    rows = [("512 bytes, L1", "L1"), ("64 KiB, L2", "L2"), ("2 MiB, DRAM", "DRAM")]
+def chart_sizes(data, names):
+    """BENCHMARKS: three sizes of chunk side by side."""
+    rows = [("512 bytes", "512 B"), ("4 KiB", "4 KiB"), ("512 KiB", "512 KiB")]
     top, h, below_h, below_gap = 172, 220, 160, 78
     body = [unit(top, h), unit(top + h + below_gap, below_h)]
     for (prefix, name, simd), box in boxes(top, h, below_h, below_gap):
@@ -251,13 +295,10 @@ def chart_levels(data, names):
             body.append(pill(cx, y0 + 4, vals[names[0]] / max(vals[n] for n in names[1:])))
             body.append(f'<text x="{fmt(round(cx, 1))}" y="{y0 + ph + 17}" class="b m">{short}</text>')
     title = f"Where {names[0]} leads, and where it does not"
-    note = (
-        "512-byte chunks in L1, 64 KiB in L2, 2 MiB in main memory (DRAM), each CPU on its own scale. "
-        "Pills: against the fastest other hash."
-    )
+    note = "By size of the chunk, each CPU on its own scale. Pills: against the fastest other hash."
     label = (
-        f"Throughput of {', '.join(names[:-1])} and {names[-1]} with data in L1, in L2 and in main "
-        "memory, on six CPUs"
+        f"Throughput of {', '.join(names[:-1])} and {names[-1]} on chunks of 512 bytes, 4 KiB "
+        "and 512 KiB, on six CPUs"
     )
     height = top + h + below_gap + below_h + 40
     return svg(960, height, label, heading(title, note, RIGHT) + legend(42, 108, names) + body)
@@ -310,14 +351,14 @@ def chart_stream(stream):
 
 
 def main():
-    data, stream = parse(), parse_stream()
+    data, stream, curves = parse(), parse_stream(), parse_curves()
     names128 = ["zxh128", "XXH3-128", "lanehash128"]
     names64 = ["zxh64", "XXH3-64", "rapidhash", "lanehash"]
     charts = {
-        "bench-l2.svg": chart_l2(data, names64 + ["XXH64"]),
-        "bench-l2-128.svg": chart_l2(data, names128),
-        "bench-levels.svg": chart_levels(data, names64),
-        "bench-levels-128.svg": chart_levels(data, names128),
+        "bench-curves.svg": chart_curves(curves, names64),
+        "bench-curves-128.svg": chart_curves(curves, names128),
+        "bench-sizes.svg": chart_sizes(data, names64),
+        "bench-sizes-128.svg": chart_sizes(data, names128),
         "bench-stream.svg": chart_stream(stream),
     }
     for name, content in charts.items():

@@ -144,11 +144,11 @@ static void r_step(uint64_t a[48], const uint8_t* p) {
     uint64_t x[6][8];
     int row, k;
     for (k = 0; k < 48; k++) x[k / 8][k % 8] = a[k] ^ r_rd(p + 8 * k, 8);
-    for (row = 0; row < 6; row++) /* an even row takes the odd lanes and the next odd row */
+    for (row = 0; row < 6; row++) /* high halves for an even row, with the next odd row */
         for (k = 0; k < 8; k++) {
-            const int odd = row % 2, c = row - odd, sh = 32 * (k % 2), e = k - k % 2 + !odd;
+            const int odd = row % 2, c = row - odd, sh = odd ? 0 : 32;
             a[8 * row + k] =
-                x[(c + 2 + !odd) % 6][k] + ((x[c][e] >> sh) & m) * ((x[c + 1][e] >> sh) & m);
+                x[(c + 2 + !odd) % 6][k] + ((x[c][k] >> sh) & m) * ((x[c + 1][k] >> sh) & m);
         }
 }
 static zxh128_t ref128(const uint8_t* p, size_t n, uint64_t seed) {
@@ -276,7 +276,7 @@ static uint64_t kat(void) {
     return acc;
 }
 /* zxh64 chained over lengths 0 to 1100; update it only when the definition changes */
-#define KAT 0x6F7DDDFF2D48FF4CULL
+#define KAT 0xA6F08F361794E97FULL
 
 static uint64_t kat128(void) {
     uint8_t b[1100];
@@ -287,7 +287,7 @@ static uint64_t kat128(void) {
     return h.lo ^ h.hi;
 }
 /* zxh128 chained the same way through lo ^ hi; same rule */
-#define KAT128 0xE42B97FD2F0C8044ULL
+#define KAT128 0xCC74A49526C214AEULL
 
 /* ---- corruption: each half of the 128-bit value must change (lo is zxh64) ---- */
 static int differ(zxh128_t x, zxh128_t y) { return x.lo != y.lo && x.hi != y.hi; }
@@ -594,20 +594,27 @@ static void t_avalanche(void) {
 }
 
 /* ---- the values published in docs/SPECIFICATION.md ---- */
+#define G 0x9E3779B97F4A7C15ULL /* a seed that uses all 64 bits */
 static void t_known_answers(void) {
     static const struct {
         size_t n;
-        uint64_t lo, hi;
+        uint64_t seed, lo, hi;
     } v[] = {
-        {0, 0xDB58C89DA514B48DULL, 0x8D2C5EC385471948ULL},
-        {3, 0x8AEC2D1CD868E86AULL, 0x59EECC22BC76AB31ULL},
-        {16, 0x8EB2C37FDE5FDA93ULL, 0x2AF5085C5EDF5B61ULL},
-        {192, 0x60FBAB9CD4E02EF8ULL, 0x4548B734BEE16D40ULL},
-        {193, 0x3C43D6E2135A9010ULL, 0xDB28F5AD4C8B3192ULL},
-        {384, 0xD1E21A955E79E868ULL, 0xDBA678C83DC7BC6CULL},
-        {640, 0x52A24F1216EBC07EULL, 0x8B6E2E920D1BBE92ULL},
-        {641, 0xF9B221D24D431C9EULL, 0x37281C72A89CBFE5ULL},
-        {4096, 0x437ED128A55760B2ULL, 0x86190A3B90172965ULL},
+        {0, 0, 0xDB58C89DA514B48DULL, 0x8D2C5EC385471948ULL},
+        {3, 0, 0x8AEC2D1CD868E86AULL, 0x59EECC22BC76AB31ULL},
+        {16, 0, 0x8EB2C37FDE5FDA93ULL, 0x2AF5085C5EDF5B61ULL},
+        {192, 0, 0x60FBAB9CD4E02EF8ULL, 0x4548B734BEE16D40ULL},
+        {193, 0, 0x3C43D6E2135A9010ULL, 0xDB28F5AD4C8B3192ULL},
+        {384, 0, 0xD1E21A955E79E868ULL, 0xDBA678C83DC7BC6CULL},
+        {640, 0, 0x52A24F1216EBC07EULL, 0x8B6E2E920D1BBE92ULL},
+        {641, 0, 0xFFEA85384504D452ULL, 0xCD2C3F3B985D50A6ULL},
+        {4096, 0, 0xC56D4B741C8D6A40ULL, 0xCB50A3A1F45ED12AULL},
+        {2, G, 0x4CBFB6BA06A1DF33ULL, 0xDD7D3DEC375B91FDULL},
+        {4, G, 0x6ED5EED09EE111F0ULL, 0x41FEECFCDDD6BCF2ULL},
+        {33, G, 0xB2C40F67752DB4DBULL, 0x61AD3593792EDA0BULL},
+        {128, G, 0xFF560B185269B3B6ULL, 0x0E2B3F4460645280ULL},
+        {256, G, 0xB807B61FBE211A78ULL, 0x14FDEF2B7EE3B018ULL},
+        {768, G, 0xB7BD0EE383347D9EULL, 0xBB053962E8485F43ULL},
     };
     uint8_t b[4096];
     const uint64_t k = kat(), k2 = kat128();
@@ -617,10 +624,10 @@ static void t_known_answers(void) {
     check(k2 == KAT128, "known answer, zxh128", 0, 0);
     for (i = 0; i < sizeof b; i++) b[i] = (uint8_t)i;
     for (i = 0; i < sizeof v / sizeof *v; i++) {
-        const zxh128_t h = zxh128(b, v[i].n, 0);
+        const zxh128_t h = zxh128(b, v[i].n, v[i].seed);
         if (h.lo != v[i].lo || h.hi != v[i].hi)
-            printf("  {%zu, 0x%016llXULL, 0x%016llXULL},\n", v[i].n, (unsigned long long)h.lo,
-                   (unsigned long long)h.hi);
+            printf("  {%zu, %s, 0x%016llXULL, 0x%016llXULL},\n", v[i].n, v[i].seed ? "G" : "0",
+                   (unsigned long long)h.lo, (unsigned long long)h.hi);
         check(h.lo == v[i].lo && h.hi == v[i].hi, "published value", v[i].n, 0);
     }
 }

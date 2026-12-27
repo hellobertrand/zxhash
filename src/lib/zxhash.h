@@ -12,8 +12,8 @@
 
 /*
  * Tuned for data chunks of 4 KiB and more. Same result on every backend, picked at compile
- * time: AVX-512F, AVX2, SSE2, NEON, RVV, LASX, LSX, wasm SIMD128, scalar (ZXH_SCALAR forces
- * scalar, ZXH_NO_INT128 avoids unsigned __int128).
+ * time: AVX-512F, AVX2, SSE2, SVE2, NEON, RVV, LASX, LSX, wasm SIMD128, scalar (ZXH_SCALAR
+ * forces scalar, ZXH_NO_INT128 avoids unsigned __int128).
  *
  * NOT a cryptographic hash: it detects accidental corruption, not attacks.
  *
@@ -59,6 +59,12 @@
 #elif defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64)
 #define ZXH_NEON 1
 #include <arm_neon.h>
+#if defined(__ARM_FEATURE_SVE2) && defined(__aarch64__) && defined(__GNUC__)
+#define ZXH_SVE2 1 /* NEON, but for the products of the main loop */
+#if !defined(__clang__) && __GNUC__ < 14
+#include <arm_sve.h>
+#endif
+#endif
 #elif defined(__wasm_simd128__)
 #define ZXH_WASM 1
 #include <wasm_simd128.h>
@@ -333,6 +339,9 @@ typedef __m512i zxh_v;
     ZXH_ADD(a, _mm512_mul_epu32(_mm512_unpacklo_epi32(x, x), _mm512_unpacklo_epi32(y, y)))
 #define ZXH_HI(a, x, y) \
     ZXH_ADD(a, _mm512_mul_epu32(_mm512_unpackhi_epi32(x, x), _mm512_unpackhi_epi32(y, y)))
+#define ZXH_EVENS(a, x, y) ZXH_ADD(a, _mm512_mul_epu32(x, y))
+#define ZXH_ODDS(a, x, y) \
+    ZXH_ADD(a, _mm512_mul_epu32(_mm512_srli_epi64(x, 32), _mm512_srli_epi64(y, 32)))
 #elif defined(ZXH_AVX2)
 typedef __m256i zxh_v;
 #define ZXH_W 32
@@ -345,6 +354,9 @@ typedef __m256i zxh_v;
     ZXH_ADD(a, _mm256_mul_epu32(_mm256_unpacklo_epi32(x, x), _mm256_unpacklo_epi32(y, y)))
 #define ZXH_HI(a, x, y) \
     ZXH_ADD(a, _mm256_mul_epu32(_mm256_unpackhi_epi32(x, x), _mm256_unpackhi_epi32(y, y)))
+#define ZXH_EVENS(a, x, y) ZXH_ADD(a, _mm256_mul_epu32(x, y))
+#define ZXH_ODDS(a, x, y) \
+    ZXH_ADD(a, _mm256_mul_epu32(_mm256_srli_epi64(x, 32), _mm256_srli_epi64(y, 32)))
 #elif defined(ZXH_SSE2)
 typedef __m128i zxh_v;
 #define ZXH_W 16
@@ -357,6 +369,8 @@ typedef __m128i zxh_v;
     ZXH_ADD(a, _mm_mul_epu32(_mm_unpacklo_epi32(x, x), _mm_unpacklo_epi32(y, y)))
 #define ZXH_HI(a, x, y) \
     ZXH_ADD(a, _mm_mul_epu32(_mm_unpackhi_epi32(x, x), _mm_unpackhi_epi32(y, y)))
+#define ZXH_EVENS(a, x, y) ZXH_ADD(a, _mm_mul_epu32(x, y))
+#define ZXH_ODDS(a, x, y) ZXH_ADD(a, _mm_mul_epu32(_mm_srli_epi64(x, 32), _mm_srli_epi64(y, 32)))
 #elif defined(ZXH_NEON)
 typedef uint64x2_t zxh_v;
 #define ZXH_W 16
@@ -372,6 +386,46 @@ typedef uint64x2_t zxh_v;
 #else
 #define ZXH_HI(a, x, y) vmlal_u32((a), vget_high_u32(ZXH_32(x)), vget_high_u32(ZXH_32(y)))
 #endif
+#if defined(ZXH_SVE2)
+/* These multiply halves of lanes, which NEON cannot. Assembly on the low 128 bits of the registers:
+ * gcc goes through memory to convert between NEON and SVE types. */
+#if defined(__clang__)
+#define ZXH_MLAL(op, a, x, y) __asm__(op " %z0.d, %z1.s, %z2.s" : "+w"(a) : "w"(x), "w"(y))
+#elif __GNUC__ >= 14
+#define ZXH_MLAL(op, a, x, y) __asm__(op " %Z0.d, %Z1.s, %Z2.s" : "+w"(a) : "w"(x), "w"(y))
+#else
+/* Older gcc cannot name the z register of a NEON type: empty assembly changes the type in place. */
+#define ZXH_RETYPE(to, from) __asm__("" : "=w"(to) : "0"(from))
+#define ZXH_MLAL(op, a, x, y)                                          \
+    {                                                                  \
+        svuint64_t a_, x_, y_;                                         \
+        ZXH_RETYPE(a_, a);                                             \
+        ZXH_RETYPE(x_, x);                                             \
+        ZXH_RETYPE(y_, y);                                             \
+        __asm__(op " %0.d, %1.s, %2.s" : "+w"(a_) : "w"(x_), "w"(y_)); \
+        ZXH_RETYPE(a, a_);                                             \
+    }
+#endif
+ZXH_INLINE zxh_v zxh_evens(zxh_v a, zxh_v x, zxh_v y) {
+    ZXH_MLAL("umlalb", a, x, y);
+    return a;
+}
+ZXH_INLINE zxh_v zxh_odds(zxh_v a, zxh_v x, zxh_v y) {
+    ZXH_MLAL("umlalt", a, x, y);
+    return a;
+}
+#define ZXH_EVENS(a, x, y) zxh_evens((a), (x), (y))
+#define ZXH_ODDS(a, x, y) zxh_odds((a), (x), (y))
+#elif defined(__aarch64__) || defined(_M_ARM64)
+#define ZXH_SPLIT(lo, hi, x, y)                                               \
+    const zxh_v lo = vreinterpretq_u64_u32(vuzp1q_u32(ZXH_32(x), ZXH_32(y))); \
+    const zxh_v hi = vreinterpretq_u64_u32(vuzp2q_u32(ZXH_32(x), ZXH_32(y)));
+#else
+#define ZXH_SPLIT(lo, hi, x, y)                                 \
+    const uint32x4x2_t lo##_ = vuzpq_u32(ZXH_32(x), ZXH_32(y)); \
+    const zxh_v lo = vreinterpretq_u64_u32(lo##_.val[0]);       \
+    const zxh_v hi = vreinterpretq_u64_u32(lo##_.val[1]);
+#endif
 #elif defined(ZXH_WASM)
 typedef v128_t zxh_v;
 #define ZXH_W 16
@@ -382,6 +436,9 @@ typedef v128_t zxh_v;
 #define ZXH_XOR(a, b) wasm_v128_xor((a), (b))
 #define ZXH_LO(a, x, y) ZXH_ADD(a, wasm_u64x2_extmul_low_u32x4((x), (y)))
 #define ZXH_HI(a, x, y) ZXH_ADD(a, wasm_u64x2_extmul_high_u32x4((x), (y)))
+#define ZXH_SPLIT(lo, hi, x, y)                                \
+    const zxh_v lo = wasm_i32x4_shuffle((x), (y), 0, 2, 4, 6); \
+    const zxh_v hi = wasm_i32x4_shuffle((x), (y), 1, 3, 5, 7);
 #elif defined(ZXH_LASX)
 typedef __m256i zxh_v;
 #define ZXH_W 32
@@ -395,6 +452,8 @@ typedef __m256i zxh_v;
     ZXH_ADD(a, __lasx_xvilvl_d(__lasx_xvmulwod_d_wu((x), (y)), __lasx_xvmulwev_d_wu((x), (y))))
 #define ZXH_HI(a, x, y) \
     ZXH_ADD(a, __lasx_xvilvh_d(__lasx_xvmulwod_d_wu((x), (y)), __lasx_xvmulwev_d_wu((x), (y))))
+#define ZXH_EVENS(a, x, y) __lasx_xvmaddwev_d_wu((a), (x), (y))
+#define ZXH_ODDS(a, x, y) __lasx_xvmaddwod_d_wu((a), (x), (y))
 #elif defined(ZXH_LSX)
 typedef __m128i zxh_v;
 #define ZXH_W 16
@@ -407,6 +466,8 @@ typedef __m128i zxh_v;
     ZXH_ADD(a, __lsx_vilvl_d(__lsx_vmulwod_d_wu((x), (y)), __lsx_vmulwev_d_wu((x), (y))))
 #define ZXH_HI(a, x, y) \
     ZXH_ADD(a, __lsx_vilvh_d(__lsx_vmulwod_d_wu((x), (y)), __lsx_vmulwev_d_wu((x), (y))))
+#define ZXH_EVENS(a, x, y) __lsx_vmaddwev_d_wu((a), (x), (y))
+#define ZXH_ODDS(a, x, y) __lsx_vmaddwod_d_wu((a), (x), (y))
 #elif defined(ZXH_RVV)
 /* ZXH_W is the register size promised to the compiler; wider registers are only partly used. */
 typedef vuint64m1_t zxh_v;
@@ -442,6 +503,10 @@ typedef vuint64m1_t zxh_v;
 #define ZXH_MLA(a, x, y) __riscv_vwmaccu_vv_u64m1((a), ZXH_32(x), ZXH_32(y), ZXH_VL)
 #define ZXH_LO(a, x, y) ZXH_MLA(a, ZXH_EVEN(x), ZXH_EVEN(y))
 #define ZXH_HI(a, x, y) ZXH_MLA(a, ZXH_ODD(x), ZXH_ODD(y))
+#define ZXH_NARROW(x, n) __riscv_vnsrl_wx_u32mf2((x), (n), ZXH_VL)
+#define ZXH_EVENS(a, x, y) __riscv_vwmaccu_vv_u64m1((a), ZXH_NARROW(x, 0), ZXH_NARROW(y, 0), ZXH_VL)
+#define ZXH_ODDS(a, x, y) \
+    __riscv_vwmaccu_vv_u64m1((a), ZXH_NARROW(x, 32), ZXH_NARROW(y, 32), ZXH_VL)
 #endif
 
 #if defined(ZXH_W)
@@ -472,14 +537,40 @@ typedef vuint64m1_t zxh_v;
 #  endif
 /* Each product is added to a row of the next pair. With its own row, constant data would drive low
  * halves to zero, where two flipped bits can cancel. */
-#  define ZXH_STEP(a, b, c, d, e, f)                                      \
-      {                                                                   \
-          const zxh_v x0 = ZXH_IN(a), y0 = ZXH_IN(b), x1 = ZXH_IN(c);     \
-          const zxh_v y1 = ZXH_IN(d), x2 = ZXH_IN(e), y2 = ZXH_IN(f);     \
-          ZXH_ORDER(v##a = ZXH_HI(y1, x0, y0); v##b = ZXH_LO(x1, x0, y0); \
-                    , v##c = ZXH_HI(y2, x1, y1); v##d = ZXH_LO(x2, x1, y1); \
-                    , v##e = ZXH_HI(y0, x2, y2); v##f = ZXH_LO(x0, x2, y2);) \
-      }
+#  if defined(ZXH_SPLIT)
+/* These multiply halves of registers, not of lanes: two columns at once, their halves gathered. */
+#    define ZXH_MIX(a, b, A, B, x, y, X, Y, nx, ny, NX, NY)       \
+        {                                                         \
+            ZXH_SPLIT(xl, xh, x, X)                               \
+            ZXH_SPLIT(yl, yh, y, Y)                               \
+            v##a = ZXH_LO(ny, xh, yh); v##A = ZXH_HI(NY, xh, yh); \
+            v##b = ZXH_LO(nx, xl, yl); v##B = ZXH_HI(NX, xl, yl); \
+        }
+#    define ZXH_STEP(a, b, c, d, e, f, A, B, C, D, E, F)                  \
+        {                                                                 \
+            const zxh_v x0 = ZXH_IN(a), y0 = ZXH_IN(b), x1 = ZXH_IN(c);   \
+            const zxh_v y1 = ZXH_IN(d), x2 = ZXH_IN(e), y2 = ZXH_IN(f);   \
+            const zxh_v X0 = ZXH_IN(A), Y0 = ZXH_IN(B), X1 = ZXH_IN(C);   \
+            const zxh_v Y1 = ZXH_IN(D), X2 = ZXH_IN(E), Y2 = ZXH_IN(F);   \
+            ZXH_ORDER(ZXH_MIX(a, b, A, B, x0, y0, X0, Y0, x1, y1, X1, Y1), \
+                      ZXH_MIX(c, d, C, D, x1, y1, X1, Y1, x2, y2, X2, Y2), \
+                      ZXH_MIX(e, f, E, F, x2, y2, X2, Y2, x0, y0, X0, Y0)) \
+        }
+#    define ZXH_STEPS                                         \
+        ZXH_STEP(0, 4, 8, 12, 16, 20, 1, 5, 9, 13, 17, 21)   \
+        ZXH_STEP(2, 6, 10, 14, 18, 22, 3, 7, 11, 15, 19, 23)
+#  else
+/* Even products first: the other way, gcc keeps a register of the state in memory with AVX2. */
+#    define ZXH_STEP(a, b, c, d, e, f)                                          \
+        {                                                                       \
+            const zxh_v x0 = ZXH_IN(a), y0 = ZXH_IN(b), x1 = ZXH_IN(c);         \
+            const zxh_v y1 = ZXH_IN(d), x2 = ZXH_IN(e), y2 = ZXH_IN(f);         \
+            ZXH_ORDER(v##b = ZXH_EVENS(x1, x0, y0); v##a = ZXH_ODDS(y1, x0, y0); \
+                      , v##d = ZXH_EVENS(x2, x1, y1); v##c = ZXH_ODDS(y2, x1, y1); \
+                      , v##f = ZXH_EVENS(x0, x2, y2); v##e = ZXH_ODDS(y0, x2, y2);) \
+        }
+#    define ZXH_STEPS ZXH_COLS(ZXH_STEP)
+#  endif
 #  define ZXH_JOIN(a, b, c, d, e, f)                                      \
       {                                                                   \
           zxh_v x = ZXH_ADD(ZXH_ADD(v##b, v##d), v##f);                   \
@@ -498,11 +589,9 @@ ZXH_INLINE void zxh_step(uint64_t* a, const uint8_t* p) {
     for (i = 0; i < ZXH_LANES; i += 16) { /* pair (X, Y) = x[i..], n = the next pair */
         const uint64_t* const c = x + i;
         const uint64_t* const n = x + (i == 32 ? 0 : i + 16);
-        for (k = 0; k < 8; k += 2) {
-            a[i + k] = n[8 + k] + (uint64_t)(uint32_t)c[k + 1] * (uint32_t)c[k + 9];
-            a[i + k + 1] = n[9 + k] + (c[k + 1] >> 32) * (c[k + 9] >> 32);
+        for (k = 0; k < 8; k++) {
+            a[i + k] = n[8 + k] + (c[k] >> 32) * (c[k + 8] >> 32);
             a[i + k + 8] = n[k] + (uint64_t)(uint32_t)c[k] * (uint32_t)c[k + 8];
-            a[i + k + 9] = n[k + 1] + (c[k] >> 32) * (c[k + 8] >> 32);
         }
     }
 }
@@ -593,11 +682,11 @@ ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t s
         ZXH_REGS(ZXH_INIT)
         do {
             zxh_prefetch(p);
-            ZXH_COLS(ZXH_STEP)
+            ZXH_STEPS
             p += ZXH_STRIDE;
         } while (p < last);
         p = last;
-        ZXH_COLS(ZXH_STEP)
+        ZXH_STEPS
         ZXH_COLS(ZXH_JOIN)
     }
 #else
@@ -730,7 +819,7 @@ ZXH_NOSCHED ZXH_NOINLINE void zxh_strides(uint64_t* a, const uint8_t* p, size_t 
     ZXH_REGS(ZXH_GET)
     do {
         zxh_prefetch(p);
-        ZXH_COLS(ZXH_STEP)
+        ZXH_STEPS
         p += ZXH_STRIDE;
     } while (--n);
     ZXH_REGS(ZXH_PUT)
@@ -755,7 +844,7 @@ ZXH_NOINLINE void zxh_finish(uint64_t s[3], const zxh_state_t* st, int sum) {
 #if defined(ZXH_W)
         const uint64_t* const a = st->a;
         ZXH_REGS(ZXH_GET)
-        ZXH_COLS(ZXH_STEP)
+        ZXH_STEPS
         ZXH_COLS(ZXH_JOIN)
 #else
         uint64_t a[ZXH_LANES];
@@ -841,6 +930,8 @@ static inline const char* zxh_backend(void) {
     return "avx2";
 #elif defined(ZXH_SSE2)
     return "sse2";
+#elif defined(ZXH_SVE2)
+    return "sve2";
 #elif defined(ZXH_NEON)
     return "neon";
 #elif defined(ZXH_WASM)
@@ -878,6 +969,8 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_ODD
 #undef ZXH_PICK
 #undef ZXH_MLA
+#undef ZXH_MLAL
+#undef ZXH_RETYPE
 #undef ZXH_LO
 #undef ZXH_HI
 #undef ZXH_REGS
@@ -892,6 +985,12 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_NOSCHED
 #undef ZXH_FETCH
 #undef ZXH_STEP
+#undef ZXH_STEPS
+#undef ZXH_MIX
+#undef ZXH_SPLIT
+#undef ZXH_EVENS
+#undef ZXH_ODDS
+#undef ZXH_NARROW
 #undef ZXH_W
 
 #endif /* ZXHASH_H */
