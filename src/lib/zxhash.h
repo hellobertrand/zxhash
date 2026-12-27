@@ -215,6 +215,9 @@ typedef struct {
     uint64_t hi; /**< High half. */
 } zxh128_t;
 
+/* Known limit of zxh64 and zxh32, up to ZXH_MID_MAX bytes: a factor of 0 or 1 can hide a change of
+ * the other one. About 1 chance in 2^64 by accident, but easy on purpose. */
+
 /* From the pair s to the result; k is zxh_k. */
 ZXH_INLINE uint64_t zxh_end64(const uint64_t s[2], const uint64_t* k, uint64_t len, uint64_t seed) {
     return zxh_fold((s[0] + len * ZXH_GOLDEN) ^ k[50], s[1] ^ (k[51] + seed));
