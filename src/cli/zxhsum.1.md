@@ -4,7 +4,7 @@
 **zxhsum** - Print or check zxhash checksums
 
 ## SYNOPSIS
-**zxhsum** [**-H** *N*] [**-s** *N*] [**-j**] [*FILE*]...
+**zxhsum** [**-a** *N*] [**-s** *N*] [**--tag** | **-j**] [*FILE*]...
 
 **zxhsum** **-c** [**-q**] [**-j**] [**--color** *MODE*] [*LIST*]...
 
@@ -18,17 +18,20 @@ The AVX-512, AVX2, SSE2 or NEON code is picked for the CPU in use. Checksums are
 ## OPTIONS
 Short options can be grouped (**-cq**), and options may follow files. `--` ends the options.
 
-**-H**, **--hash** *N*
-: Size of the checksum in bits: 32, 64 (default) or 128. Prefer 128 to compare billions of files.
+**-a**, **--algo** *N*
+: Algorithm, by the size of its checksum in bits: 32, 64 (default) or 128. Prefer 128 to compare billions of files.
 
 **-s**, **--seed** *N*
 : Seed, from 0 (default) to 2^64 - 1, in decimal or in hexadecimal after `0x`. Another seed gives unrelated checksums.
 
 **-c**, **--check**
-: Read lines printed by **zxhsum** from each *LIST* and check the files they name, relative to the current directory. The size and the seed come from the lines: **-H** and **-s** are refused.
+: Read lines printed by **zxhsum** from each *LIST* and check the files they name, relative to the current directory. The size and the seed come from the lines: **-a** and **-s** are refused.
 
 **-q**, **--quiet**
 : With **-c**, do not print the files that are intact.
+
+**--tag**
+: Print the algorithm too, in the style of BSD, see **OUTPUT FORMAT**.
 
 **-j**, **--json**
 : Print one JSON object per line, see **JSON OUTPUT**. **-c** does not read that format.
@@ -43,18 +46,19 @@ Short options can be grouped (**-cq**), and options may follow files. `--` ends 
 : Print a short help.
 
 ## OUTPUT FORMAT
-One line per file, in columns. **-c** finds there all it needs:
+One line per file: the checksum, two spaces, the name. A seed that is not 0 comes first, in decimal:
 
-    ZXH64   s0  db58c89da514b48d  empty
-    ZXH128  s42  1e4b940710131c9253ac493a03431f2a  README.md
+    db58c89da514b48d  empty
+    s42  779bd45f6e290826  empty
 
-`ZXH32`, `ZXH64`, `ZXH128`
-: The function, hence the size.
+The checksum is in hexadecimal, most significant digit first. It has 8, 16 or 32 digits, which tells the algorithm. The low half of zxh128, its last 16 digits, is zxh64.
 
-`s0`, `s42`
-: The seed, in decimal.
+With **--tag**:
 
-The third column is the checksum in hexadecimal, most significant digit first. The low half of zxh128, its last 16 digits, is zxh64. The name of the file comes last, after two spaces.
+    ZXH64 (empty) = db58c89da514b48d
+    ZXH64_s42 (empty) = 779bd45f6e290826
+
+**-c** reads both, and finds there all it needs. Without **--tag**, nothing tells the lists of **zxhsum** from those of another program with checksums of the same length, such as **xxhsum**(1): **-c** then reports intact files as `FAILED`.
 
 Before version 1.0 of zxhash, a new version may give other checksums, and **-c** then reports intact files as `FAILED`: make the lists again after such an update.
 
@@ -101,11 +105,11 @@ JSON is always UTF-8: in a name that is not, each invalid byte is written as U+F
 
 **A whole directory, with 128 bits:**
 
-    find photos -type f -exec zxhsum -H 128 {} + > sums.txt
+    find photos -type f -exec zxhsum -a 128 {} + > sums.txt
 
 **The checksum alone, for a script:**
 
-    zxhsum disk.iso | awk '{print $3}'
+    zxhsum disk.iso | awk '{print $1}'
 
 **The files that are not intact, with jq:**
 

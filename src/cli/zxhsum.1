@@ -4,8 +4,8 @@
 .SH NAME
 \f[B]zxhsum\f[R] \- Print or check zxhash checksums
 .SH SYNOPSIS
-\f[B]zxhsum\f[R] [\f[B]\-H\f[R] \f[I]N\f[R]] [\f[B]\-s\f[R] \f[I]N\f[R]]
-[\f[B]\-j\f[R]] [\f[I]FILE\f[R]]...
+\f[B]zxhsum\f[R] [\f[B]\-a\f[R] \f[I]N\f[R]] [\f[B]\-s\f[R] \f[I]N\f[R]]
+[\f[B]\-\-tag\f[R] | \f[B]\-j\f[R]] [\f[I]FILE\f[R]]...
 .PP
 \f[B]zxhsum\f[R] \f[B]\-c\f[R] [\f[B]\-q\f[R]] [\f[B]\-j\f[R]]
 [\f[B]\-\-color\f[R] \f[I]MODE\f[R]] [\f[I]LIST\f[R]]...
@@ -27,8 +27,8 @@ Short options can be grouped (\f[B]\-cq\f[R]), and options may follow
 files.
 \f[CR]\-\-\f[R] ends the options.
 .TP
-\f[B]\-H\f[R], \f[B]\-\-hash\f[R] \f[I]N\f[R]
-Size of the checksum in bits: 32, 64 (default) or 128.
+\f[B]\-a\f[R], \f[B]\-\-algo\f[R] \f[I]N\f[R]
+Algorithm, by the size of its checksum in bits: 32, 64 (default) or 128.
 Prefer 128 to compare billions of files.
 .TP
 \f[B]\-s\f[R], \f[B]\-\-seed\f[R] \f[I]N\f[R]
@@ -39,11 +39,15 @@ Another seed gives unrelated checksums.
 \f[B]\-c\f[R], \f[B]\-\-check\f[R]
 Read lines printed by \f[B]zxhsum\f[R] from each \f[I]LIST\f[R] and
 check the files they name, relative to the current directory.
-The size and the seed come from the lines: \f[B]\-H\f[R] and
+The size and the seed come from the lines: \f[B]\-a\f[R] and
 \f[B]\-s\f[R] are refused.
 .TP
 \f[B]\-q\f[R], \f[B]\-\-quiet\f[R]
 With \f[B]\-c\f[R], do not print the files that are intact.
+.TP
+\f[B]\-\-tag\f[R]
+Print the algorithm too, in the style of BSD, see \f[B]OUTPUT
+FORMAT\f[R].
 .TP
 \f[B]\-j\f[R], \f[B]\-\-json\f[R]
 Print one JSON object per line, see \f[B]JSON OUTPUT\f[R].
@@ -61,24 +65,30 @@ Print the version, the architecture and the code picked for this CPU.
 \f[B]\-h\f[R], \f[B]\-\-help\f[R]
 Print a short help.
 .SH OUTPUT FORMAT
-One line per file, in columns.
-\f[B]\-c\f[R] finds there all it needs:
+One line per file: the checksum, two spaces, the name.
+A seed that is not 0 comes first, in decimal:
 .IP
 .EX
-ZXH64   s0  db58c89da514b48d  empty
-ZXH128  s42  1e4b940710131c9253ac493a03431f2a  README.md
+db58c89da514b48d  empty
+s42  779bd45f6e290826  empty
 .EE
-.TP
-\f[CR]ZXH32\f[R], \f[CR]ZXH64\f[R], \f[CR]ZXH128\f[R]
-The function, hence the size.
-.TP
-\f[CR]s0\f[R], \f[CR]s42\f[R]
-The seed, in decimal.
 .PP
-The third column is the checksum in hexadecimal, most significant digit
-first.
+The checksum is in hexadecimal, most significant digit first.
+It has 8, 16 or 32 digits, which tells the algorithm.
 The low half of zxh128, its last 16 digits, is zxh64.
-The name of the file comes last, after two spaces.
+.PP
+With \f[B]\-\-tag\f[R]:
+.IP
+.EX
+ZXH64 (empty) = db58c89da514b48d
+ZXH64_s42 (empty) = 779bd45f6e290826
+.EE
+.PP
+\f[B]\-c\f[R] reads both, and finds there all it needs.
+Without \f[B]\-\-tag\f[R], nothing tells the lists of \f[B]zxhsum\f[R]
+from those of another program with checksums of the same length, such as
+\f[B]xxhsum\f[R](1): \f[B]\-c\f[R] then reports intact files as
+\f[CR]FAILED\f[R].
 .PP
 Before version 1.0 of zxhash, a new version may give other checksums,
 and \f[B]\-c\f[R] then reports intact files as \f[CR]FAILED\f[R]: make
@@ -152,13 +162,13 @@ zxhsum \-cq sums.txt
 \f[B]A whole directory, with 128 bits:\f[R]
 .IP
 .EX
-find photos \-type f \-exec zxhsum \-H 128 {} + > sums.txt
+find photos \-type f \-exec zxhsum \-a 128 {} + > sums.txt
 .EE
 .PP
 \f[B]The checksum alone, for a script:\f[R]
 .IP
 .EX
-zxhsum disk.iso | awk \(aq{print $3}\(aq
+zxhsum disk.iso | awk \(aq{print $1}\(aq
 .EE
 .PP
 \f[B]The files that are not intact, with jq:\f[R]

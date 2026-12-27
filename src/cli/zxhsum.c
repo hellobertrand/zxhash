@@ -46,10 +46,11 @@ static void print_help(void) {
         "Prints or checks the zxhash checksums of files. With no file, or when file is -,\n"
         "reads the standard input.\n\n"
         "Options:\n"
-        "  -H, --hash N      Hash size in bits: 32, 64 or 128 {64}\n"
+        "  -a, --algo N      Algorithm, by its size in bits: 32, 64 or 128 {64}\n"
         "  -s, --seed N      Seed, decimal or 0x hexadecimal {0}\n"
         "  -c, --check       Read checksums from the files and check them\n"
         "  -q, --quiet       With -c, do not print the files that are intact\n"
+        "      --tag         Print the algorithm too, in the style of BSD\n"
         "  -j, --json        Print one JSON object per line\n"
         "      --color MODE  Color the results of -c: auto, always or never {auto}\n\n"
         "Special Options:\n"
@@ -157,6 +158,7 @@ static void print_name(FILE* out, const char* name) {
 }
 
 static int json_out; /* --json */
+static int tag_out;  /* --tag */
 
 /* Length of the UTF-8 character at s, 0 if it is not valid. */
 static int utf8_length(const unsigned char* s) {
@@ -182,7 +184,7 @@ static void print_json_name(const char* name) {
             printf("\\u%04x", *s);
         else {
             if (*s == '"' || *s == '\\') putchar('\\');
-            fwrite(s, 1, (size_t)n, stdout);
+            printf("%.*s", n, (const char*)s);
         }
         s += n ? n : 1;
     }
@@ -284,8 +286,9 @@ static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1]) {
     return 1;
 }
 
-/* One line per file, in columns: function, seed, checksum, name.
- *   ZXH64   s0  db58c89da514b48d  name */
+/* One line per file. The seed is left out when it is 0.
+ *   s42  779bd45f6e290826  name
+ *   ZXH64_s42 (name) = 779bd45f6e290826 */
 static int print_sum(const char* name, algo_t algo) {
     char hex[MAX_HEX + 1];
     if (!sum_file(name, algo, hex)) return 0;
@@ -296,10 +299,19 @@ static int print_sum(const char* name, algo_t algo) {
                (unsigned long long)algo.seed, hex);
         return 1;
     }
-    printf("%sZXH%-3d  s%llu  %s  ", needs_escape(name) ? "\\" : "", algo.bits,
-           (unsigned long long)algo.seed, hex);
-    print_name(stdout, name);
-    putchar('\n');
+    if (needs_escape(name)) putchar('\\');
+    if (tag_out) {
+        printf("ZXH%d", algo.bits);
+        if (algo.seed) printf("_s%llu", (unsigned long long)algo.seed);
+        fputs(" (", stdout);
+        print_name(stdout, name);
+        printf(") = %s\n", hex);
+    } else {
+        if (algo.seed) printf("s%llu  ", (unsigned long long)algo.seed);
+        printf("%s  ", hex);
+        print_name(stdout, name);
+        putchar('\n');
+    }
     return 1;
 }
 
@@ -425,38 +437,39 @@ typedef struct {
     char* name;
 } entry_t;
 
-/* Cuts the column at *p, which spaces must follow, and moves *p to the next one. The name is
- * the last column and starts two spaces after the checksum: its own spaces are kept. */
-static char* column(char** p, int is_last_before_name) {
-    char* const start = *p;
-    char* end = start + strcspn(start, " ");
-    if (end == start || !*end) return NULL;
-    *end++ = 0;
-    if (is_last_before_name) {
-        if (*end++ != ' ') return NULL;
-    } else {
-        end += strspn(end, " ");
-    }
-    *p = end;
-    return start;
-}
-
-/* Splits a line of print_sum, in place. */
+/* Splits a line of print_sum, in place. The name may hold anything, even ") = ". */
 static int parse(char* line, size_t len, entry_t* e) {
-    const int escaped = line[0] == '\\';
-    char *p = line + escaped, *function, *seed, *hex, *end;
-    uint64_t v;
+    const int escaped = line[0] == '\\', tag = !strncmp(line + escaped, "ZXH", 3);
+    char *p = line + escaped, *hex;
+    uint64_t bits = 0;
+    size_t digits;
     if (strlen(line) != len) return 0;
-    if (!(function = column(&p, 0)) || !(seed = column(&p, 0)) || !(hex = column(&p, 1)) || !*p)
-        return 0;
-    e->name = p;
-    if (escaped && !unescape(e->name)) return 0;
-    if (strncmp(function, "ZXH", 3) || !number(function + 3, 10, &v, &end) || *end) return 0;
-    if (v != 32 && v != 64 && v != 128) return 0;
-    e->algo.bits = (int)v;
-    if (seed[0] != 's' || !number(seed + 1, 10, &e->algo.seed, &end) || *end) return 0;
-    len = strlen(hex);
-    if (len != (size_t)e->algo.bits / 4 || strspn(hex, "0123456789abcdefABCDEF") != len) return 0;
+    e->algo.seed = 0;
+    if (tag) {
+        if (!number(p + 3, 10, &bits, &p) || (bits != 32 && bits != 64 && bits != 128)) return 0;
+        if (!strncmp(p, "_s", 2) && !number(p + 2, 10, &e->algo.seed, &p)) return 0;
+        if (strncmp(p, " (", 2)) return 0;
+        e->name = p + 2;
+        if (strlen(e->name) < 4 + bits / 4) return 0;
+        hex = line + len - bits / 4;
+        if (strncmp(hex - 4, ") = ", 4)) return 0;
+        hex[-4] = 0;
+    } else {
+        if (*p == 's') {
+            if (!number(p + 1, 10, &e->algo.seed, &p) || strncmp(p, "  ", 2)) return 0;
+            p += 2;
+        }
+        hex = p;
+        p += strcspn(p, " ");
+        if (strncmp(p, "  ", 2)) return 0;
+        *p = 0;
+        e->name = p + 2;
+    }
+    digits = strlen(hex);
+    if (strspn(hex, "0123456789abcdefABCDEF") != digits) return 0;
+    if (digits != 8 && digits != 16 && digits != 32) return 0;
+    if (!*e->name || (escaped && !unescape(e->name))) return 0;
+    e->algo.bits = (int)digits * 4;
     for (p = e->hex; *hex; hex++) *p++ = (char)tolower((unsigned char)*hex);
     *p = 0;
     return 1;
@@ -527,12 +540,16 @@ static int bad_usage(const char* what, const char* arg) {
     return 2;
 }
 
+/* Options without a letter. */
+enum { COLOR = 256, TAG };
+
 static const struct {
-    char letter; /* 0 if there is only a name */
+    int letter;
     const char* name;
     int has_value;
-} options[] = {{'H', "hash", 1},    {'s', "seed", 1}, {'c', "check", 0}, {'q', "quiet", 0},
-               {'V', "version", 0}, {'h', "help", 0}, {'j', "json", 0},  {0, "color", 1}};
+} options[] = {{'a', "algo", 1},    {'s', "seed", 1},    {'c', "check", 0},
+               {'q', "quiet", 0},   {TAG, "tag", 0},     {'j', "json", 0},
+               {COLOR, "color", 1}, {'V', "version", 0}, {'h', "help", 0}};
 enum { OPTIONS = sizeof options / sizeof *options };
 
 typedef struct {
@@ -542,13 +559,13 @@ typedef struct {
 } settings_t;
 
 /* Returns the exit status if the program ends here, else -1. */
-static int apply(settings_t* set, char letter, const char* value) {
+static int apply(settings_t* set, int letter, const char* value) {
     char* end;
     uint64_t v;
     switch (letter) {
-        case 'H':
+        case 'a':
             if (!number(value, 10, &v, &end) || *end || (v != 32 && v != 64 && v != 128))
-                return bad_usage("the hash size is 32, 64 or 128, not ", value);
+                return bad_usage("the algorithm is 32, 64 or 128, not ", value);
             set->algo.bits = (int)v;
             set->algo_given = 1;
             return -1;
@@ -569,7 +586,10 @@ static int apply(settings_t* set, char letter, const char* value) {
         case 'j':
             json_out = 1;
             return -1;
-        case 0:
+        case TAG:
+            tag_out = 1;
+            return -1;
+        case COLOR:
             if (!strcmp(value, "auto"))
                 set->color = COLOR_AUTO;
             else if (!strcmp(value, "always"))
@@ -605,7 +625,7 @@ static int parse_option(settings_t* set, int argc, char** argv, int* i) {
         if (k == OPTIONS) return bad_usage("unknown option ", argv[*i]);
         if (options[k].has_value) {
             if (is_long && *value)
-                value++; /* --hash=128 */
+                value++; /* --algo=128 */
             else if (!*value) {
                 if (*i + 1 == argc) return bad_usage("a value must follow ", argv[*i]);
                 value = argv[++*i];
@@ -634,7 +654,8 @@ static int run(int argc, char** argv) {
         }
     }
     if (set.check && set.algo_given)
-        return bad_usage("-H and -s have no use with -c: the list holds them", "");
+        return bad_usage("-a and -s have no use with -c: the list holds them", "");
+    if (tag_out && (set.check || json_out)) return bad_usage("--tag has no use with -c or -j", "");
     if (set.quiet && !set.check) return bad_usage("-q needs -c", "");
     if (set.check) color_init(set.color);
 
