@@ -216,7 +216,7 @@ static void print_status(const char* name, const status_t* status) {
     printf(": %s%s%s\n", color_out ? status->color : "", status->text, color_out ? RESET : "");
 }
 
-/* Says what is wrong with a file, or with one of its lines when line is not 0. */
+/* line: 0 for the whole file. */
 static void complain_line(const char* name, unsigned long line, const char* what) {
     fflush(stdout); /* keeps the two outputs in order */
     fputs("zxhsum: ", stderr);
@@ -259,7 +259,7 @@ static FILE* open_file(const char* name) {
 }
 
 /* The hash of a file in hexadecimal, most significant digit first. Returns 0 on failure,
- * after a message; if missing is not NULL, a file that does not exist sets it instead. */
+ * after a message, or after setting *missing if it is not NULL and there is no such file. */
 static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1], int* missing) {
     const int from_stdin = !strcmp(name, "-");
     FILE* const f = from_stdin ? stdin : open_file(name);
@@ -332,7 +332,7 @@ static int print_sum(const char* name, algo_t algo) {
 typedef struct {
     FILE* f;
     const char* name;
-    unsigned long line; /* number of the last line read, from 1 */
+    unsigned long line; /* from 1 */
     enum { BYTES, UTF16_LE, UTF16_BE } encoding;
     unsigned char next[4]; /* bytes to return before reading more */
     int pos, count;
@@ -414,11 +414,16 @@ static int read_line(list_t* l, char** line, size_t* cap, size_t* len) {
         (*line)[n++] = (char)c;
     }
     if (c == EOF && !n) return 0;
-    if (n && (*line)[n - 1] == '\r') n--; /* a list that went through a Windows editor */
     if (n) (*line)[n] = 0;
     *len = n;
     l->line++;
     return 1;
+}
+
+/* Drops the end of a Windows line. Returns the new length. */
+static size_t drop_cr(char* line, size_t len) {
+    if (len && line[len - 1] == '\r') line[--len] = 0;
+    return len;
 }
 
 static int unescape(char* s) {
@@ -504,14 +509,12 @@ typedef struct {
     unsigned long long ok, corrupted, unreadable, missing, malformed;
 } counts_t;
 
-/* 1, after a message, if name is the standard input and the list comes from there. */
 static int is_list_itself(const list_t* l, const char* name) {
     if (l->f != stdin || strcmp(name, "-")) return 0;
     complain("-", "cannot be both the list and a file");
     return 1;
 }
 
-/* A line of -c. */
 static void check_line(const list_t* l, char* line, size_t len, const settings_t* set,
                        counts_t* n) {
     const status_t* result = &unreadable;
@@ -539,13 +542,17 @@ static void check_line(const list_t* l, char* line, size_t len, const settings_t
         n->unreadable++;
 }
 
-/* A line of --files-from: a name, escaped as in the lines of print_sum if it starts with a
- * backslash. Not on Windows, where names have no line break but may start with \\server. */
+/* A line of --files-from. Outside Windows, a name may be escaped, or end with a carriage return:
+ * it is kept if that file exists. */
 static void sum_line(const list_t* l, char* line, size_t len, const settings_t* set, counts_t* n) {
-    int valid = strlen(line) == len;
+    int valid = strlen(line) == len, escaped = 0, windows_end = 1;
 #if !defined(_WIN32)
-    if (valid && *line == '\\') valid = unescape(++line) && *line;
+    escaped = *line == '\\' && strchr(line + 1, '\\');
+    windows_end = escaped || (line[len - 1] == '\r' && access(line, F_OK));
 #endif
+    if (windows_end) len = drop_cr(line, len);
+    if (!len) return;
+    if (escaped) valid = valid && unescape(++line);
     if (!valid) {
         complain_line(l->name, l->line, "not understood");
         n->malformed++;
@@ -562,7 +569,7 @@ static void warn_count(unsigned long long n, const char* what) {
                 color_err ? RESET : "", n, what);
 }
 
-/* Reads a list, of hashes with -c, else of names. Returns 0 if anything went wrong. */
+/* Reads a list of hashes (-c) or of names. */
 static int do_list(const char* name, const settings_t* set) {
     const int from_stdin = !strcmp(name, "-");
     FILE* const f = from_stdin ? stdin : open_file(name);
@@ -577,11 +584,12 @@ static int do_list(const char* name, const settings_t* set) {
     }
     list_start(&list, f, name);
     while (read_line(&list, &line, &cap, &len)) {
-        if (!len) continue;
-        if (!set->check)
+        if (set->check) {
+            len = drop_cr(line, len);
+            if (len && *line != '#') check_line(&list, line, len, set, &n);
+        } else if (len) { /* # may start a name */
             sum_line(&list, line, len, set, &n);
-        else if (*line != '#') /* a comment; for --files-from, a name like any other */
-            check_line(&list, line, len, set, &n);
+        }
     }
     error = ferror(f);
     free(line);
@@ -718,7 +726,6 @@ static int parse_option(settings_t* set, int argc, char** argv, int* i) {
     return -1;
 }
 
-/* Sums or checks one argument, or the standard input for "-". */
 static int do_argument(const char* name, const settings_t* set) {
     return set->check || set->files_from ? do_list(name, set) : print_sum(name, set->algo);
 }

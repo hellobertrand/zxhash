@@ -180,7 +180,7 @@ run(2 "^$" --check=1 list)
 run(2 "^$" -c -a 64 list)
 run(2 "^$" -c -s 1 list)
 
-# Comments and empty lines are not hashes, nor errors.
+# Comments and empty lines.
 file(WRITE "${DIR}/list" "# 100% intact\n\ndb58c89da514b48d  empty\n#\n")
 run(0 "^empty: OK\n$" -c list)
 file(WRITE "${DIR}/list" "# nothing else\n")
@@ -188,14 +188,14 @@ run(1 "^$" -c list)
 file(WRITE "${DIR}/list" " # not at the start\ndb58c89da514b48d  empty\n")
 run(1 "^empty: OK\n$" -c list)
 
-# expect_err(<regex>): what the last run wrote to stderr.
+# expect_err(<regex>): stderr of the last run.
 function(expect_err expected)
     if(NOT err MATCHES "${expected}")
         message(SEND_ERROR "stderr: ${err}\n expected: ${expected}")
     endif()
 endfunction()
 
-# --warn gives the number of the lines, which counts all of them.
+# --warn: line numbers count every line.
 file(WRITE "${DIR}/list" "# comment\n\nbad\ndb58c89da514b48d  empty\nworse\n")
 foreach(option -w --warn)
     run(1 "^empty: OK\n$" -c ${option} list)
@@ -204,7 +204,7 @@ endforeach()
 run(1 "^empty: OK\n$" -c list)
 expect_err("^zxhsum: WARNING: 2 line[^\n]*\n$")
 
-# --status: no result, no warning, but errors.
+# --status: errors only.
 run(1 "^$" -c --status list)
 expect_err("^$")
 run(1 "^$" -cqwj --status list)
@@ -219,7 +219,7 @@ file(WRITE "${DIR}/list" "db58c89da514b48d  gone\n")
 run(1 "^$" -c --status list)
 expect_err("^zxhsum: gone: [^\n]*\n$")
 
-# --ignore-missing: one file checked is enough, none is an error, for each list.
+# --ignore-missing: at least one file per list.
 run(1 "^$" -c --ignore-missing list)
 expect_err("^zxhsum: list: all the files are missing\n$")
 file(WRITE "${DIR}/some" "db58c89da514b48d  gone\ndb58c89da514b48d  empty\n")
@@ -232,12 +232,12 @@ run(1 "^empty: OK\nempty: FAILED\n$" -c --ignore-missing some)
 file(WRITE "${DIR}/list" "db58c89da514b48d  gone\nbad\n")
 run(1 "^$" -c --ignore-missing list)
 expect_err("1 line.*all the files are missing")
-if(NOT CMAKE_HOST_WIN32) # only what does not exist is skipped, not every failure
+if(NOT CMAKE_HOST_WIN32) # other failures are not skipped
     file(WRITE "${DIR}/list" "db58c89da514b48d  empty\ndb58c89da514b48d  empty/x\n")
     run(1 "^empty: OK\nempty/x: FAILED to read\n$" -c --ignore-missing list)
 endif()
 
-# --files-from: one name per line, spaces and # included. A missing file does not stop the rest.
+# --files-from.
 file(WRITE "${DIR}/a b" "zxhash")
 file(WRITE "${DIR}/#c" "")
 file(WRITE "${DIR}/names" "empty\n\na b\n#c\n")
@@ -267,16 +267,41 @@ foreach(list empty names)
     expect_err("no file name found")
 endforeach()
 run(1 "^$" --files-from gone)
-foreach(encoding utf16le utf16be) # here the lines are names, of which the damaged ones are refused
+foreach(encoding utf16le utf16be) # lines 2 and 3 are damaged
     run(1 "^$" --files-from ${encoding}-damaged.txt)
     expect_err("${encoding}-damaged.txt:2: not understood\n.*${encoding}-damaged.txt:3: not understood\n$")
 endforeach()
 if(NOT CMAKE_HOST_WIN32)
     file(WRITE "${DIR}/names" "\\back\\\\slash\n")
     run(0 "back.*slash\n$" --files-from names)
-    file(WRITE "${DIR}/names" "\\empt\\y\n\\\nempty\n") # an unknown escape, no name
+    file(WRITE "${DIR}/names" "\\empt\\y\nempty\n") # unknown escape
     run(1 "^db58c89da514b48d  empty\n$" --files-from names)
-    expect_err("^zxhsum: names:1: not understood\nzxhsum: names:2: not understood\n$")
+    expect_err("^zxhsum: names:1: not understood\n$")
+
+    # Not escaped: another file than "empty".
+    file(WRITE "${DIR}/\\empty" "x")
+    file(WRITE "${DIR}/names" "\\empty\n")
+    run(0 "^.[0-9a-f]+  ..empty\n$" --files-from names)
+    if(out MATCHES "db58c89da514b48d")
+        message(SEND_ERROR "--files-from read another file: ${out}")
+    endif()
+
+    # A final carriage return is kept if that file exists.
+    file(WRITE "${DIR}/empty\r" "x")
+    file(WRITE "${DIR}/names" "empty\r\n#c\r\n\r\n")
+    run(0 "^.[0-9a-f]+  empty.r\ndb58c89da514b48d  #c\n$" --files-from names)
+    if(out MATCHES "db58c89da514b48d  empty")
+        message(SEND_ERROR "--files-from read another file: ${out}")
+    endif()
+    file(REMOVE "${DIR}/empty\r")
+    run(0 "^db58c89da514b48d  empty\ndb58c89da514b48d  #c\n$" --files-from names)
+
+    # An escaped one always is.
+    file(WRITE "${DIR}/names" "\\empty\\r\n")
+    run(1 "^$" --files-from names)
+    expect_err("empty.r: ")
+    file(WRITE "${DIR}/names" "\\back\\\\slash\r\n")
+    run(0 "back..slash\n$" --files-from names)
 endif()
 
 foreach(option -q -w --status --ignore-missing)

@@ -85,9 +85,9 @@ When a name holds a line break or a backslash, the line starts with a backslash 
 Names are written in UTF-8 on Windows, and as they are elsewhere. **-c** also reads lists that start with a byte order mark or are in UTF-16, as `>` writes them in Windows PowerShell 5.1. That shell damages names that are not ASCII: use `cmd` for those.
 
 ## LISTS OF NAMES
-**--files-from** reads one name per line, with its spaces and without quotes. Empty lines are ignored, but not those that start with `#`: that is a valid name. A carriage return at the end of a line is dropped, for lists made on Windows.
+**--files-from** reads one name per line, with its spaces and without quotes. Empty lines are ignored, but not those that start with `#`: that is a valid name. A carriage return at the end of a line is dropped, for lists made on Windows, unless a file has that very name.
 
-A line that starts with a backslash holds an escaped name, as described above: `\a\nb` is the name `a`, a line break, `b`. On Windows, such a line is a plain name, as `\\server\share\file`.
+A line that starts with a backslash and holds another one is an escaped name, as described above: `\a\nb` is the name `a`, a line break, `b`, but `\a` is a plain name. On Windows, all names are plain, as `\\server\share\file`.
 
 A list may start with a byte order mark or be in UTF-16, as those of **-c**. When a file cannot be read, the others are still printed, and the exit status is 1. A list without any name is an error.
 

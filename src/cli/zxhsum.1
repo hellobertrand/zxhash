@@ -145,12 +145,13 @@ without quotes.
 Empty lines are ignored, but not those that start with \f[CR]#\f[R]:
 that is a valid name.
 A carriage return at the end of a line is dropped, for lists made on
-Windows.
+Windows, unless a file has that very name.
 .PP
-A line that starts with a backslash holds an escaped name, as described
-above: \f[CR]\(rsa\(rsnb\f[R] is the name \f[CR]a\f[R], a line break,
-\f[CR]b\f[R].
-On Windows, such a line is a plain name, as
+A line that starts with a backslash and holds another one is an escaped
+name, as described above: \f[CR]\(rsa\(rsnb\f[R] is the name
+\f[CR]a\f[R], a line break, \f[CR]b\f[R], but \f[CR]\(rsa\f[R] is a
+plain name.
+On Windows, all names are plain, as
 \f[CR]\(rs\(rsserver\(rsshare\(rsfile\f[R].
 .PP
 A list may start with a byte order mark or be in UTF\-16, as those of
