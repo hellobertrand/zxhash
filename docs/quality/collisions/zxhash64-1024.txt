@@ -1,0 +1,13 @@
+ *** Collision tester for 64+ bit hashes ***
+
+Testing zxh64 algorithm (64-bit)
+This program will allocate a lot of memory,
+generate 60129542144 64-bit hashes from samples of 1024 bytes,
+and attempt to produce 98 collisions.
+
+using 16 threads ...
+
+
+===>   Found 96 collisions (x0.98, 98.0 expected) in 1 h 16 mn 13s
+===>   MaxRSS(self) 64MB, MaxRSS(children) 0MB
+------------------------------------------

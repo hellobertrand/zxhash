@@ -95,9 +95,8 @@ Copy the header, or use CMake or pkg-config: [docs/INSTALL.md](docs/INSTALL.md).
   | `zxhash-32` | `zxh32` | `0xEB1F33D9` |
   | `zxhash-128` | `zxh128` | `0xE2D7C995` |
 
-- **Known limit of `zxh64` and `zxh32`**: up to 640 bytes, if 8 bytes of input take one exact value, set
-  by the key or the internal state, a change of the 8 bytes next to them can be missed. By accident,
-  that is about 1 chance in 2^64. `zxh128` does not have it.
+- **Collisions**: 100, 92 and 96 found for 98 expected, with `zxh64` on 16, 255 and 1024 bytes,
+  60 billion hashes each, using [xxHash's tester](docs/quality/README.md#collisions).
 - **`make test`** compares every backend with a reference implementation and checks corruption,
   collisions and avalanche.
 - **Fuzzing**: SIMD, scalar and streaming results are compared on random inputs, with address and
