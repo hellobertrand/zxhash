@@ -91,7 +91,7 @@ zxhsum *.iso > sums.txt     # zxh64; -a 32 or -a 128 for the others, -s for a se
 zxhsum -c sums.txt          # check them
 ```
 
-Each line holds the checksum and the file. `--tag` adds the algorithm:
+Each line holds the hash and the file. `--tag` adds the algorithm:
 
 ```text
 db58c89da514b48d  file

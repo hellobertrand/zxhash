@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * zxhash - Fast non-cryptographic checksum
+ * zxhash - Fast non-cryptographic hash
  *
  * Copyright (c) Bertrand Lebonnois.
  */
 
-/* zxhsum: prints or checks the checksums of files, in the manner of sha256sum. */
+/* zxhsum: prints or checks the hashes of files, in the manner of sha256sum. */
 
 /* Files of 2 GiB and more on 32-bit systems. Before the first include. */
 #if !defined(_FILE_OFFSET_BITS)
@@ -43,12 +43,12 @@ typedef struct {
 static void print_help(void) {
     printf(
         "Usage: zxhsum [<options>] [<file>]...\n\n"
-        "Prints or checks the zxhash checksums of files. With no file, or when file is -,\n"
+        "Prints or checks the zxhash hashes of files. With no file, or when file is -,\n"
         "reads the standard input.\n\n"
         "Options:\n"
         "  -a, --algo N      Algorithm, by its size in bits: 32, 64 or 128 {64}\n"
         "  -s, --seed N      Seed, decimal or 0x hexadecimal {0}\n"
-        "  -c, --check       Read checksums from the files and check them\n"
+        "  -c, --check       Read hashes from the files and check them\n"
         "  -q, --quiet       With -c, do not print the files that are intact\n"
         "      --tag         Print the algorithm too, in the style of BSD\n"
         "  -j, --json        Print one JSON object per line\n"
@@ -61,7 +61,7 @@ static void print_help(void) {
         "It detects accidents, not attacks: use sha256sum against those.\n");
 }
 
-/* Colors, for what -c says only: the checksums are read back by -c and never have any. */
+/* Colors, for what -c says only: the hashes are read back by -c and never have any. */
 #define RED "\033[1;31m"
 #define GREEN "\033[1;32m"
 #define YELLOW "\033[1;33m"
@@ -249,7 +249,7 @@ static FILE* open_file(const char* name) {
 #endif
 }
 
-/* The checksum of a file in hexadecimal, most significant digit first. Returns 0 on failure,
+/* The hash of a file in hexadecimal, most significant digit first. Returns 0 on failure,
  * after a message. */
 static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1]) {
     const int from_stdin = !strcmp(name, "-");
@@ -295,7 +295,7 @@ static int print_sum(const char* name, algo_t algo) {
     if (json_out) { /* the seed is a string: many readers round numbers above 2^53 */
         fputs("{\"file\":", stdout);
         print_json_name(name);
-        printf(",\"function\":\"ZXH%d\",\"seed\":\"%llu\",\"checksum\":\"%s\"}\n", algo.bits,
+        printf(",\"function\":\"ZXH%d\",\"seed\":\"%llu\",\"hash\":\"%s\"}\n", algo.bits,
                (unsigned long long)algo.seed, hex);
         return 1;
     }

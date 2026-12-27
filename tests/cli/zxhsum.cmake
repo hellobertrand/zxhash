@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# zxhash - Fast non-cryptographic checksum
+# zxhash - Fast non-cryptographic hash
 #
 # Copyright (c) Bertrand Lebonnois.
 #
@@ -175,7 +175,7 @@ run(2 "^$" -q empty)
 run(2 "^$" -c -a 64 list)
 run(2 "^$" -c -s 1 list)
 
-# Colors: none in a pipe unless asked for, and never in checksums, which -c reads back.
+# Colors: none in a pipe unless asked for, and never in hashes, which -c reads back.
 string(ASCII 27 esc)
 file(WRITE "${DIR}/list" "db58c89da514b48d  empty\ns1  db58c89da514b48d  empty\ndb58c89da514b48d  gone\n")
 foreach(color "" --color=auto --color=never)
@@ -194,7 +194,7 @@ run(2 "^$" --color=blue -c list)
 run(2 "^$" --color)
 
 # JSON: one object per line, without colors.
-run(0 "^{\"file\":\"empty\",\"function\":\"ZXH64\",\"seed\":\"42\",\"checksum\":\"779bd45f6e290826\"}\n$"
+run(0 "^{\"file\":\"empty\",\"function\":\"ZXH64\",\"seed\":\"42\",\"hash\":\"779bd45f6e290826\"}\n$"
     -j -s 42 empty)
 run(0 "^{\"file\":\"${name}\"," --json --color=always "${name}")
 run(1 "^{\"file\":\"empty\",\"status\":\"ok\"}\n{\"file\":\"empty\",\"status\":\"corrupted\"}\n{\"file\":\"gone\",\"status\":\"unreadable\"}\n$"

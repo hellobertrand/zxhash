@@ -2,7 +2,7 @@
 .\"
 .TH "zxhsum" "1" "" "zxhash" "User Commands"
 .SH NAME
-\f[B]zxhsum\f[R] \- Print or check zxhash checksums
+\f[B]zxhsum\f[R] \- Print or check zxhash hashes
 .SH SYNOPSIS
 \f[B]zxhsum\f[R] [\f[B]\-a\f[R] \f[I]N\f[R]] [\f[B]\-s\f[R] \f[I]N\f[R]]
 [\f[B]\-\-tag\f[R] | \f[B]\-j\f[R]] [\f[I]FILE\f[R]]...
@@ -10,31 +10,34 @@
 \f[B]zxhsum\f[R] \f[B]\-c\f[R] [\f[B]\-q\f[R]] [\f[B]\-j\f[R]]
 [\f[B]\-\-color\f[R] \f[I]MODE\f[R]] [\f[I]LIST\f[R]]...
 .SH DESCRIPTION
-\f[B]zxhsum\f[R] prints the zxhash checksum of each \f[I]FILE\f[R], one
-line per file, or checks files against such lines.
+\f[B]zxhsum\f[R] prints the zxhash hash of each \f[I]FILE\f[R], one line
+per file, or checks files against such lines.
 With no \f[I]FILE\f[R], or when it is \f[CR]\-\f[R], it reads the
 standard input.
 .PP
-zxhash is a very fast non\-cryptographic checksum.
+zxhash is a very fast non\-cryptographic hash.
 It detects accidents, such as a damaged copy or a failing disk, not
-attacks: somebody can build a different file with the same checksum.
+attacks: somebody can build a different file with the same hash.
 Use \f[B]sha256sum\f[R](1) against that.
 .PP
-The AVX\-512, AVX2, SSE2 or NEON code is picked for the CPU in use.
-Checksums are the same on every machine.
+On x86\-64, the AVX\-512, AVX2 or SSE2 code is picked for the CPU in
+use.
+Elsewhere, the code is chosen when \f[B]zxhsum\f[R] is built: NEON by
+default on 64\-bit ARM.
+Hashes are the same on every machine.
 .SH OPTIONS
 Short options can be grouped (\f[B]\-cq\f[R]), and options may follow
 files.
 \f[CR]\-\-\f[R] ends the options.
 .TP
 \f[B]\-a\f[R], \f[B]\-\-algo\f[R] \f[I]N\f[R]
-Algorithm, by the size of its checksum in bits: 32, 64 (default) or 128.
+Algorithm, by the size of its hash in bits: 32, 64 (default) or 128.
 Prefer 128 to compare billions of files.
 .TP
 \f[B]\-s\f[R], \f[B]\-\-seed\f[R] \f[I]N\f[R]
 Seed, from 0 (default) to 2\(ha64 \- 1, in decimal or in hexadecimal
 after \f[CR]0x\f[R].
-Another seed gives unrelated checksums.
+Another seed gives unrelated hashes.
 .TP
 \f[B]\-c\f[R], \f[B]\-\-check\f[R]
 Read lines printed by \f[B]zxhsum\f[R] from each \f[I]LIST\f[R] and
@@ -57,15 +60,16 @@ Print one JSON object per line, see \f[B]JSON OUTPUT\f[R].
 Color the results of \f[B]\-c\f[R]: \f[CR]always\f[R], \f[CR]never\f[R]
 or \f[CR]auto\f[R] (default), that is only on a terminal, and not when
 \f[CR]NO_COLOR\f[R] is set or \f[CR]TERM\f[R] is \f[CR]dumb\f[R].
-Printed checksums and JSON never have colors.
+Printed hashes and JSON never have colors.
 .TP
 \f[B]\-V\f[R], \f[B]\-\-version\f[R]
-Print the version, the architecture and the code picked for this CPU.
+Print the version, the architecture and the code in use, such as
+\f[CR]avx2\f[R] or \f[CR]neon\f[R].
 .TP
 \f[B]\-h\f[R], \f[B]\-\-help\f[R]
 Print a short help.
 .SH OUTPUT FORMAT
-One line per file: the checksum, two spaces, the name.
+One line per file: the hash, two spaces, the name.
 A seed that is not 0 comes first, in decimal:
 .IP
 .EX
@@ -73,7 +77,7 @@ db58c89da514b48d  empty
 s42  779bd45f6e290826  empty
 .EE
 .PP
-The checksum is in hexadecimal, most significant digit first.
+The hash is in hexadecimal, most significant digit first.
 It has 8, 16 or 32 digits, which tells the algorithm.
 The low half of zxh128, its last 16 digits, is zxh64.
 .PP
@@ -86,13 +90,13 @@ ZXH64_s42 (empty) = 779bd45f6e290826
 .PP
 \f[B]\-c\f[R] reads both, and finds there all it needs.
 Without \f[B]\-\-tag\f[R], nothing tells the lists of \f[B]zxhsum\f[R]
-from those of another program with checksums of the same length, such as
+from those of another program with hashes of the same length, such as
 \f[B]xxhsum\f[R](1): \f[B]\-c\f[R] then reports intact files as
 \f[CR]FAILED\f[R].
 .PP
-Before version 1.0 of zxhash, a new version may give other checksums,
-and \f[B]\-c\f[R] then reports intact files as \f[CR]FAILED\f[R]: make
-the lists again after such an update.
+Before version 1.0 of zxhash, a new version may give other hashes, and
+\f[B]\-c\f[R] then reports intact files as \f[CR]FAILED\f[R]: make the
+lists again after such an update.
 .PP
 When a name holds a line break or a backslash, the line starts with a
 backslash and the name is written with \f[CR]\(rsn\f[R],
@@ -111,7 +115,7 @@ With \f[B]\-j\f[R], each file gives one object on its own line (JSON
 Lines):
 .IP
 .EX
-{\(dqfile\(dq:\(dqempty\(dq,\(dqfunction\(dq:\(dqZXH64\(dq,\(dqseed\(dq:\(dq0\(dq,\(dqchecksum\(dq:\(dqdb58c89da514b48d\(dq}
+{\(dqfile\(dq:\(dqempty\(dq,\(dqfunction\(dq:\(dqZXH64\(dq,\(dqseed\(dq:\(dq0\(dq,\(dqhash\(dq:\(dqdb58c89da514b48d\(dq}
 .EE
 .PP
 The seed is a string, because many programs round numbers above 2\(ha53.
@@ -140,13 +144,13 @@ understood, or the output could not be written.
 \f[B]2\f[R]
 The command is wrong.
 .SH EXAMPLES
-\f[B]Print a checksum:\f[R]
+\f[B]Print a hash:\f[R]
 .IP
 .EX
 zxhsum disk.iso
 .EE
 .PP
-\f[B]Record the checksums of several files, then check them:\f[R]
+\f[B]Record the hashes of several files, then check them:\f[R]
 .IP
 .EX
 zxhsum *.iso > sums.txt
@@ -165,7 +169,7 @@ zxhsum \-cq sums.txt
 find photos \-type f \-exec zxhsum \-a 128 {} + > sums.txt
 .EE
 .PP
-\f[B]The checksum alone, for a script:\f[R]
+\f[B]The hash alone, for a script:\f[R]
 .IP
 .EX
 zxhsum disk.iso | awk \(aq{print $1}\(aq
