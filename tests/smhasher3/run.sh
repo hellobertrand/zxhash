@@ -45,6 +45,6 @@ rc=0
 for h in "$@"; do
     line=$(grep -a 'Overall result' "$WORK/logs/$h.txt" || echo "no result, see the log")
     printf '%-16s %s\n' "$h" "$line"
-    case $line in *pass*) ;; *) rc=1 ;; esac
+    case $line in *"result: pass"*) ;; *) rc=1 ;; esac
 done
 exit $rc

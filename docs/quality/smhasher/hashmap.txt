@@ -1,0 +1,90 @@
+--- Testing zxhash64 "zxh64" GOOD
+
+[[[ 'Hashmap' Speed Tests ]]]
+
+std::unordered_map
+Init std HashMapTest:     276.683 cycles/op (104334 inserts, 1% deletions)
+Running std HashMapTest:  107.875 cycles/op (0.4 stdv)
+
+greg7mdp/parallel-hashmap
+Init fast HashMapTest:    74.838 cycles/op (104334 inserts, 1% deletions)
+Running fast HashMapTest: 75.686 cycles/op (0.3 stdv)  ....... PASS
+
+
+Input vcode 0x00000001, Output vcode 0x00000001, Result vcode 0x00000001
+Verification value is 0x00000001 - Testing took 0.381968 seconds
+--- Testing zxhash32 "zxh32" GOOD
+
+[[[ 'Hashmap' Speed Tests ]]]
+
+std::unordered_map
+Init std HashMapTest:     176.043 cycles/op (104334 inserts, 1% deletions)
+Running std HashMapTest:  125.027 cycles/op (0.6 stdv)
+
+greg7mdp/parallel-hashmap
+Init fast HashMapTest:    105.268 cycles/op (104334 inserts, 1% deletions)
+Running fast HashMapTest: 97.187 cycles/op (0.2 stdv)  ....... PASS
+
+
+Input vcode 0x00000001, Output vcode 0x00000001, Result vcode 0x00000001
+Verification value is 0x00000001 - Testing took 0.449842 seconds
+--- Testing zxhash128 "zxh128" GOOD
+
+[[[ 'Hashmap' Speed Tests ]]]
+
+std::unordered_map
+Init std HashMapTest:     168.343 cycles/op (104334 inserts, 1% deletions)
+Running std HashMapTest:  110.053 cycles/op (1.5 stdv)
+
+greg7mdp/parallel-hashmap
+Init fast HashMapTest:    75.319 cycles/op (104334 inserts, 1% deletions)
+Running fast HashMapTest: 75.895 cycles/op (0.7 stdv)  ....... PASS
+
+
+Input vcode 0x00000001, Output vcode 0x00000001, Result vcode 0x00000001
+Verification value is 0x00000001 - Testing took 0.378396 seconds
+--- Testing rapidhash "rapidhash v3" GOOD
+
+[[[ 'Hashmap' Speed Tests ]]]
+
+std::unordered_map
+Init std HashMapTest:     166.857 cycles/op (104334 inserts, 1% deletions)
+Running std HashMapTest:  108.284 cycles/op (0.6 stdv)
+
+greg7mdp/parallel-hashmap
+Init fast HashMapTest:    87.027 cycles/op (104334 inserts, 1% deletions)
+Running fast HashMapTest: 74.919 cycles/op (0.2 stdv)  ....... PASS
+
+
+Input vcode 0x00000001, Output vcode 0x00000001, Result vcode 0x00000001
+Verification value is 0x00000001 - Testing took 0.373889 seconds
+--- Testing wyhash "wyhash v4.2 (64-bit)" GOOD
+
+[[[ 'Hashmap' Speed Tests ]]]
+
+std::unordered_map
+Init std HashMapTest:     167.313 cycles/op (104334 inserts, 1% deletions)
+Running std HashMapTest:  107.213 cycles/op (5.0 stdv)
+
+greg7mdp/parallel-hashmap
+Init fast HashMapTest:    75.763 cycles/op (104334 inserts, 1% deletions)
+Running fast HashMapTest: 77.201 cycles/op (0.5 stdv)  ....... PASS
+
+
+Input vcode 0x00000001, Output vcode 0x00000001, Result vcode 0x00000001
+Verification value is 0x00000001 - Testing took 0.375540 seconds
+--- Testing xxh3 "XXH3 v0.8.4, 64-bit" GOOD
+
+[[[ 'Hashmap' Speed Tests ]]]
+
+std::unordered_map
+Init std HashMapTest:     180.129 cycles/op (104334 inserts, 1% deletions)
+Running std HashMapTest:  108.834 cycles/op (0.8 stdv)
+
+greg7mdp/parallel-hashmap
+Init fast HashMapTest:    75.777 cycles/op (104334 inserts, 1% deletions)
+Running fast HashMapTest: 77.000 cycles/op (0.4 stdv)  ....... PASS
+
+
+Input vcode 0x00000001, Output vcode 0x00000001, Result vcode 0x00000001
+Verification value is 0x00000001 - Testing took 0.379105 seconds
