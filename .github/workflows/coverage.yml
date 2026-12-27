@@ -71,4 +71,4 @@ jobs:
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: ./coverage.info
-        fail_ci_if_error: false
+        fail_ci_if_error: true
