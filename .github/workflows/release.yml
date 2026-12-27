@@ -174,12 +174,12 @@ jobs:
         env:
           VERSION: ${{ needs.source.outputs.version }}
         run: |
-          # The purl names a Git ref: the tag, or the commit when there is none.
-          [ "$GITHUB_REF_TYPE" = tag ] && ref="$GITHUB_REF_NAME" || ref="$GITHUB_SHA"
+          # @VERSION@ last: a tag may contain a placeholder.
+          [ "$GITHUB_REF_TYPE" = tag ] && ref="v@VERSION@" || ref="$GITHUB_SHA"
           sbom="zxhash-$VERSION-sbom.spdx.json"
-          sed -e "s|@VERSION@|$VERSION|g" -e "s|@COMMIT@|$GITHUB_SHA|g" -e "s|@REF@|$ref|g" \
-              -e "s|@CREATED@|$(date -u +%Y-%m-%dT%H:%M:%SZ)|g" \
-              -e "s|@RUN@|$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT|g" sbom.spdx.json.in > "$sbom"
+          sed -e "s|@COMMIT@|$GITHUB_SHA|g" -e "s|@CREATED@|$(date -u +%Y-%m-%dT%H:%M:%SZ)|g" \
+              -e "s|@RUN@|$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT|g" -e "s|@REF@|$ref|g" \
+              -e "s|@VERSION@|$VERSION|g" sbom.spdx.json.in > "$sbom"
           jq . "$sbom"
 
       - name: Upload Artifact
