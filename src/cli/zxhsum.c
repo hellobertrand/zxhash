@@ -487,6 +487,7 @@ static void check_line(char* line, size_t len, int list_is_stdin, int quiet, cou
         n->malformed++;
     } else if (list_is_stdin && !strcmp(e.name, "-")) {
         complain("-", "cannot be both the list and a file to check");
+        print_status(e.name, &unreadable);
         n->unreadable++;
     } else if (!sum_file(e.name, e.algo, hex)) {
         print_status(e.name, &unreadable);

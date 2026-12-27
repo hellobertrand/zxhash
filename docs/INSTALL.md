@@ -24,6 +24,9 @@ find_package(zxhash REQUIRED)
 target_link_libraries(app PRIVATE zxhash::zxhash)
 ```
 
+The package comes with the `zxhsum` command. To install the header without building anything, or to
+configure for iOS, add `-DZXH_BUILD_CLI=OFF` to the first `cmake` command.
+
 ## pkg-config
 
 ```bash

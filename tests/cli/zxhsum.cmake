@@ -50,6 +50,12 @@ foreach(bits 32 64 128)
 endforeach()
 set(INPUT list)
 run(0 "big: OK\n$" -c)
+
+# The list cannot check itself.
+file(WRITE "${DIR}/list-stdin" "db58c89da514b48d  -\ndb58c89da514b48d  empty\n")
+set(INPUT list-stdin)
+run(1 "^-: FAILED to read\nempty: OK\n$" -c)
+run(1 "^{\"file\":\"-\",\"status\":\"unreadable\"}\n$" -cqj)
 unset(INPUT)
 
 # One changed byte, then a missing file.
