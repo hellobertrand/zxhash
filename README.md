@@ -44,7 +44,7 @@ hash in bold.
 
 <p align="center">
   <a href="docs/images/bench-curves.svg">
-    <img src="docs/images/bench-curves.svg" alt="Speed of zxh64, XXH3-64, rapidhash and lanehash from 1 byte to 2 MiB on Apple M3, Neoverse V2, AMD Zen 5 and AMD Zen 3" width="100%">
+    <img src="docs/images/bench-curves.svg" alt="Speed of zxh64, XXH3-64, rapidhash and lanehash from 1 byte to 2 MiB on six CPUs" width="100%">
   </a>
 </p>
 
@@ -61,7 +61,7 @@ hash in bold.
 
 <p align="center">
   <a href="docs/images/bench-curves-128.svg">
-    <img src="docs/images/bench-curves-128.svg" alt="Speed of zxh128, XXH3-128 and lanehash128 from 1 byte to 2 MiB on Apple M3, Neoverse V2, AMD Zen 5 and AMD Zen 3" width="100%">
+    <img src="docs/images/bench-curves-128.svg" alt="Speed of zxh128, XXH3-128 and lanehash128 from 1 byte to 2 MiB on six CPUs" width="100%">
   </a>
 </p>
 
