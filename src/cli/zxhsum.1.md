@@ -6,10 +6,12 @@
 ## SYNOPSIS
 **zxhsum** [**-H** *N*] [**-s** *N*] [**-j**] [*FILE*]...
 
-**zxhsum** **-c** [**-q**] [**-j**] [**--color** *MODE*] [*LIST*]...
+**zxhsum** **--files-from** [**-H** *N*] [**-s** *N*] [**-j**] [*NAMES*]...
+
+**zxhsum** **-c** [**-q**] [**-w**] [**--status**] [**--ignore-missing**] [**-j**] [**--color** *MODE*] [*LIST*]...
 
 ## DESCRIPTION
-**zxhsum** prints the zxhash checksum of each *FILE*, one line per file, or checks files against such lines. With no *FILE*, or when it is `-`, it reads the standard input.
+**zxhsum** prints the zxhash checksum of each *FILE*, one line per file, or checks files against such lines. With no *FILE*, *NAMES* or *LIST*, or when it is `-`, it reads the standard input.
 
 zxhash is a very fast non-cryptographic checksum. It detects accidents, such as a damaged copy or a failing disk, not attacks: somebody can build a different file with the same checksum. Use **sha256sum**(1) against that.
 
@@ -24,17 +26,33 @@ Short options can be grouped (**-cq**), and options may follow files. `--` ends 
 **-s**, **--seed** *N*
 : Seed, from 0 (default) to 2^64 - 1, in decimal or in hexadecimal after `0x`. Another seed gives unrelated checksums.
 
-**-c**, **--check**
-: Read lines printed by **zxhsum** from each *LIST* and check the files they name, relative to the current directory. The size and the seed come from the lines: **-H** and **-s** are refused.
+**--files-from**
+: Print the checksums of the files named in each *NAMES*, one name per line, see **LISTS OF NAMES**.
 
-**-q**, **--quiet**
-: With **-c**, do not print the files that are intact.
+**-c**, **--check**
+: Read lines printed by **zxhsum** from each *LIST* and check the files they name, relative to the current directory. The size and the seed come from the lines: **-H** and **-s** are refused. Empty lines and those that start with `#` are ignored.
 
 **-j**, **--json**
 : Print one JSON object per line, see **JSON OUTPUT**. **-c** does not read that format.
 
+These options need **-c**:
+
+**-q**, **--quiet**
+: Do not print the files that are intact.
+
+**--status**
+: Print neither results nor warnings, even with **-w**: the exit status tells whether all is well. Errors, such as a file that cannot be read, still go to the standard error.
+
+**--ignore-missing**
+: Skip the files that do not exist, without a word. A *LIST* whose files are all missing is still an error.
+
+**-w**, **--warn**
+: Tell the number of each line that is not understood. Without it, only their count is printed. They give the exit status 1 in both cases.
+
 **--color** *MODE*
-: Color the results of **-c**: `always`, `never` or `auto` (default), that is only on a terminal, and not when `NO_COLOR` is set or `TERM` is `dumb`. Printed checksums and JSON never have colors.
+: Color the results: `always`, `never` or `auto` (default), that is only on a terminal, and not when `NO_COLOR` is set or `TERM` is `dumb`. JSON never has colors.
+
+Others:
 
 **-V**, **--version**
 : Print the version, the architecture and the code picked for this CPU.
@@ -61,6 +79,13 @@ Before version 1.0 of zxhash, a new version may give other checksums, and **-c**
 When a name holds a line break or a backslash, the line starts with a backslash and the name is written with `\n`, `\r` and `\\`, as **sha256sum**(1) does. **-c** writes such names in the same way. On Windows, backslashes are left as they are.
 
 Names are written in UTF-8 on Windows, and as they are elsewhere. **-c** also reads lists that start with a byte order mark or are in UTF-16, as `>` writes them in Windows PowerShell 5.1. That shell damages names that are not ASCII: use `cmd` for those.
+
+## LISTS OF NAMES
+**--files-from** reads one name per line, with its spaces and without quotes. Empty lines are ignored, but not those that start with `#`: that is a valid name. A carriage return at the end of a line is dropped, for lists made on Windows.
+
+A line that starts with a backslash holds an escaped name, as described above: `\a\nb` is the name `a`, a line break, `b`. On Windows, such a line is a plain name, as `\\server\share\file`.
+
+A list may start with a byte order mark or be in UTF-16, as those of **-c**. When a file cannot be read, the others are still printed, and the exit status is 1. A list without any name is an error.
 
 ## JSON OUTPUT
 With **-j**, each file gives one object on its own line (JSON Lines):
@@ -102,6 +127,18 @@ JSON is always UTF-8: in a name that is not, each invalid byte is written as U+F
 **A whole directory, with 128 bits:**
 
     find photos -type f -exec zxhsum -H 128 {} + > sums.txt
+
+**The same with a list of names, which also works without find:**
+
+    find photos -type f | zxhsum -H 128 --files-from > sums.txt
+
+**Check only the files that are here:**
+
+    zxhsum -c --ignore-missing sums.txt
+
+**In a script:**
+
+    if zxhsum -c --status sums.txt; then echo intact; fi
 
 **The checksum alone, for a script:**
 
