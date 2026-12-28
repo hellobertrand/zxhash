@@ -6,8 +6,8 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hellobertrand/zxhash/badge)](https://scorecard.dev/viewer/?uri=github.com/hellobertrand/zxhash)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
-zxhash is a very fast non-cryptographic hash for inputs of any size, from short keys to bulk data. It is
-at its best from 4 KiB, the size of a memory page.
+zxhash is a very fast non-cryptographic hash for inputs of any size, from short keys to bulk data. It
+takes the lead on most CPUs from 4 KiB, the size of a memory page.
 
 ```c
 #include "zxhash.h"
