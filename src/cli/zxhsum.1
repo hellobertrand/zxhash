@@ -7,13 +7,18 @@
 \f[B]zxhsum\f[R] [\f[B]\-a\f[R] \f[I]N\f[R]] [\f[B]\-s\f[R] \f[I]N\f[R]]
 [\f[B]\-\-tag\f[R] | \f[B]\-j\f[R]] [\f[I]FILE\f[R]]...
 .PP
-\f[B]zxhsum\f[R] \f[B]\-c\f[R] [\f[B]\-q\f[R]] [\f[B]\-j\f[R]]
+\f[B]zxhsum\f[R] \f[B]\-\-files\-from\f[R] [\f[B]\-a\f[R] \f[I]N\f[R]]
+[\f[B]\-s\f[R] \f[I]N\f[R]] [\f[B]\-\-tag\f[R] | \f[B]\-j\f[R]]
+[\f[I]NAMES\f[R]]...
+.PP
+\f[B]zxhsum\f[R] \f[B]\-c\f[R] [\f[B]\-q\f[R]] [\f[B]\-w\f[R]]
+[\f[B]\-\-status\f[R]] [\f[B]\-\-ignore\-missing\f[R]] [\f[B]\-j\f[R]]
 [\f[B]\-\-color\f[R] \f[I]MODE\f[R]] [\f[I]LIST\f[R]]...
 .SH DESCRIPTION
 \f[B]zxhsum\f[R] prints the zxhash hash of each \f[I]FILE\f[R], one line
 per file, or checks files against such lines.
-With no \f[I]FILE\f[R], or when it is \f[CR]\-\f[R], it reads the
-standard input.
+With no \f[I]FILE\f[R], \f[I]NAMES\f[R] or \f[I]LIST\f[R], or when it is
+\f[CR]\-\f[R], it reads the standard input.
 .PP
 zxhash is a very fast non\-cryptographic hash.
 It detects accidents, such as a damaged copy or a failing disk, not
@@ -39,14 +44,16 @@ Seed, from 0 (default) to 2\(ha64 \- 1, in decimal or in hexadecimal
 after \f[CR]0x\f[R].
 Another seed gives unrelated hashes.
 .TP
+\f[B]\-\-files\-from\f[R]
+Print the hashes of the files named in each \f[I]NAMES\f[R], one name
+per line, see \f[B]LISTS OF NAMES\f[R].
+.TP
 \f[B]\-c\f[R], \f[B]\-\-check\f[R]
 Read lines printed by \f[B]zxhsum\f[R] from each \f[I]LIST\f[R] and
 check the files they name, relative to the current directory.
 The size and the seed come from the lines: \f[B]\-a\f[R] and
 \f[B]\-s\f[R] are refused.
-.TP
-\f[B]\-q\f[R], \f[B]\-\-quiet\f[R]
-With \f[B]\-c\f[R], do not print the files that are intact.
+Empty lines and those that start with \f[CR]#\f[R] are ignored.
 .TP
 \f[B]\-\-tag\f[R]
 Print the algorithm too, in the style of BSD, see \f[B]OUTPUT
@@ -55,12 +62,34 @@ FORMAT\f[R].
 \f[B]\-j\f[R], \f[B]\-\-json\f[R]
 Print one JSON object per line, see \f[B]JSON OUTPUT\f[R].
 \f[B]\-c\f[R] does not read that format.
+.PP
+These options need \f[B]\-c\f[R]:
+.TP
+\f[B]\-q\f[R], \f[B]\-\-quiet\f[R]
+Do not print the files that are intact.
+.TP
+\f[B]\-\-status\f[R]
+Print neither results nor warnings, even with \f[B]\-w\f[R]: the exit
+status tells whether all is well.
+Errors, such as a file that cannot be read, still go to the standard
+error.
+.TP
+\f[B]\-\-ignore\-missing\f[R]
+Skip the files that do not exist, without a word.
+A \f[I]LIST\f[R] whose files are all missing is still an error.
+.TP
+\f[B]\-w\f[R], \f[B]\-\-warn\f[R]
+Tell the number of each line that is not understood.
+Without it, only their count is printed.
+They give the exit status 1 in both cases.
 .TP
 \f[B]\-\-color\f[R] \f[I]MODE\f[R]
-Color the results of \f[B]\-c\f[R]: \f[CR]always\f[R], \f[CR]never\f[R]
-or \f[CR]auto\f[R] (default), that is only on a terminal, and not when
+Color the results: \f[CR]always\f[R], \f[CR]never\f[R] or
+\f[CR]auto\f[R] (default), that is only on a terminal, and not when
 \f[CR]NO_COLOR\f[R] is set or \f[CR]TERM\f[R] is \f[CR]dumb\f[R].
-Printed hashes and JSON never have colors.
+JSON never has colors.
+.PP
+Others:
 .TP
 \f[B]\-V\f[R], \f[B]\-\-version\f[R]
 Print the version, the architecture and the code in use, such as
@@ -110,6 +139,26 @@ Names are written in UTF\-8 on Windows, and as they are elsewhere.
 in UTF\-16, as \f[CR]>\f[R] writes them in Windows PowerShell 5.1.
 That shell damages names that are not ASCII: use \f[CR]cmd\f[R] for
 those.
+.SH LISTS OF NAMES
+\f[B]\-\-files\-from\f[R] reads one name per line, with its spaces and
+without quotes.
+Empty lines are ignored, but not those that start with \f[CR]#\f[R]:
+that is a valid name.
+A carriage return at the end of a line is dropped, for lists made on
+Windows, unless a file has that very name.
+.PP
+A line that starts with a backslash and holds another one is an escaped
+name, as described above: \f[CR]\(rsa\(rsnb\f[R] is the name
+\f[CR]a\f[R], a line break, \f[CR]b\f[R], but \f[CR]\(rsa\f[R] is a
+plain name.
+On Windows, all names are plain, as
+\f[CR]\(rs\(rsserver\(rsshare\(rsfile\f[R].
+.PP
+A list may start with a byte order mark or be in UTF\-16, as those of
+\f[B]\-c\f[R].
+When a file cannot be read, the others are still printed, and the exit
+status is 1.
+A list without any name is an error.
 .SH JSON OUTPUT
 With \f[B]\-j\f[R], each file gives one object on its own line (JSON
 Lines):
@@ -167,6 +216,24 @@ zxhsum \-cq sums.txt
 .IP
 .EX
 find photos \-type f \-exec zxhsum \-a 128 {} + > sums.txt
+.EE
+.PP
+\f[B]The same with a list of names, which also works without find:\f[R]
+.IP
+.EX
+find photos \-type f | zxhsum \-a 128 \-\-files\-from > sums.txt
+.EE
+.PP
+\f[B]Check only the files that are here:\f[R]
+.IP
+.EX
+zxhsum \-c \-\-ignore\-missing sums.txt
+.EE
+.PP
+\f[B]In a script:\f[R]
+.IP
+.EX
+if zxhsum \-c \-\-status sums.txt; then echo intact; fi
 .EE
 .PP
 \f[B]The hash alone, for a script:\f[R]

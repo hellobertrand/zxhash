@@ -11,6 +11,9 @@
 #if !defined(_FILE_OFFSET_BITS)
 #define _FILE_OFFSET_BITS 64
 #endif
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L /* lstat() */
+#endif
 
 #include <ctype.h>
 #include <errno.h>
@@ -29,6 +32,7 @@
 #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
 #else
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -46,16 +50,21 @@ static void print_help(void) {
         "Prints or checks the zxhash hashes of files. With no file, or when file is -,\n"
         "reads the standard input.\n\n"
         "Options:\n"
-        "  -a, --algo N      Algorithm, by its size in bits: 32, 64 or 128 {64}\n"
-        "  -s, --seed N      Seed, decimal or 0x hexadecimal {0}\n"
-        "  -c, --check       Read hashes from the files and check them\n"
-        "  -q, --quiet       With -c, do not print the files that are intact\n"
-        "      --tag         Print the algorithm too, in the style of BSD\n"
-        "  -j, --json        Print one JSON object per line\n"
-        "      --color MODE  Color the results of -c: auto, always or never {auto}\n\n"
+        "  -a, --algo N          Algorithm, by its size in bits: 32, 64 or 128 {64}\n"
+        "  -s, --seed N          Seed, decimal or 0x hexadecimal {0}\n"
+        "      --files-from      Read file names from each file, one per line\n"
+        "  -c, --check           Read hashes from the files and check them\n"
+        "      --tag             Print the algorithm too, in the style of BSD\n"
+        "  -j, --json            Print one JSON object per line\n\n"
+        "Options for -c:\n"
+        "  -q, --quiet           Do not print the files that are intact\n"
+        "      --status          Print no result: the exit status tells it\n"
+        "      --ignore-missing  Skip the files that do not exist\n"
+        "  -w, --warn            Tell which lines are not understood\n"
+        "      --color MODE      Color the results: auto, always or never {auto}\n\n"
         "Special Options:\n"
-        "  -V, --version     Show version information\n"
-        "  -h, --help        Show this help message\n\n"
+        "  -V, --version         Show version information\n"
+        "  -h, --help            Show this help message\n\n"
         "Exit status: 0 if all went well, 1 if a file is corrupted, unreadable or could not\n"
         "be checked, 2 if the command is wrong.\n\n"
         "It detects accidents, not attacks: use sha256sum against those.\n");
@@ -211,13 +220,17 @@ static void print_status(const char* name, const status_t* status) {
     printf(": %s%s%s\n", color_out ? status->color : "", status->text, color_out ? RESET : "");
 }
 
-static void complain(const char* name, const char* what) {
+/* line: 0 for the whole file. */
+static void complain_line(const char* name, unsigned long line, const char* what) {
     fflush(stdout); /* keeps the two outputs in order */
     fputs("zxhsum: ", stderr);
     if (needs_escape(name)) putc('\\', stderr);
     print_name(stderr, name);
+    if (line) fprintf(stderr, ":%lu", line);
     fprintf(stderr, ": %s\n", what);
 }
+
+static void complain(const char* name, const char* what) { complain_line(name, 0, what); }
 
 /* realloc() that ends the program when there is no memory left. */
 static void* resize(void* p, size_t size) {
@@ -250,15 +263,18 @@ static FILE* open_file(const char* name) {
 }
 
 /* The hash of a file in hexadecimal, most significant digit first. Returns 0 on failure,
- * after a message. */
-static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1]) {
+ * after a message, or after setting *missing if it is not NULL and there is no such file. */
+static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1], int* missing) {
     const int from_stdin = !strcmp(name, "-");
     FILE* const f = from_stdin ? stdin : open_file(name);
     zxh_state_t st;
     size_t n;
     int error;
     if (!f) {
-        complain(name, strerror(errno));
+        if (missing && errno == ENOENT)
+            *missing = 1;
+        else
+            complain(name, strerror(errno));
         return 0;
     }
     zxh_init(&st, algo.seed);
@@ -291,7 +307,7 @@ static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1]) {
  *   ZXH64_s42 (name) = 779bd45f6e290826 */
 static int print_sum(const char* name, algo_t algo) {
     char hex[MAX_HEX + 1];
-    if (!sum_file(name, algo, hex)) return 0;
+    if (!sum_file(name, algo, hex, NULL)) return 0;
     if (json_out) { /* the seed is a string: many readers round numbers above 2^53 */
         fputs("{\"file\":", stdout);
         print_json_name(name);
@@ -319,15 +335,19 @@ static int print_sum(const char* name, algo_t algo) {
  * PowerShell writes UTF-16 with ">". */
 typedef struct {
     FILE* f;
+    const char* name;
+    unsigned long line; /* from 1 */
     enum { BYTES, UTF16_LE, UTF16_BE } encoding;
     unsigned char next[4]; /* bytes to return before reading more */
     int pos, count;
     long held; /* UTF-16 unit read too early, or -1 */
 } list_t;
 
-static void list_start(list_t* l, FILE* f) {
+static void list_start(list_t* l, FILE* f, const char* name) {
     int c;
     l->f = f;
+    l->name = name;
+    l->line = 0;
     l->encoding = BYTES;
     l->pos = l->count = 0;
     l->held = -1;
@@ -398,10 +418,16 @@ static int read_line(list_t* l, char** line, size_t* cap, size_t* len) {
         (*line)[n++] = (char)c;
     }
     if (c == EOF && !n) return 0;
-    if (n && (*line)[n - 1] == '\r') n--; /* a list that went through a Windows editor */
     if (n) (*line)[n] = 0;
     *len = n;
+    l->line++;
     return 1;
+}
+
+/* Drops the end of a Windows line. Returns the new length. */
+static size_t drop_cr(char* line, size_t len) {
+    if (len && line[len - 1] == '\r') line[--len] = 0;
+    return len;
 }
 
 static int unescape(char* s) {
@@ -477,27 +503,68 @@ static int parse(char* line, size_t len, entry_t* e) {
 }
 
 typedef struct {
-    unsigned long long ok, corrupted, unreadable, malformed;
+    algo_t algo;
+    int algo_given, files_from, check;
+    int quiet, status, ignore_missing, warn; /* with check only */
+    color_t color;
+} settings_t;
+
+typedef struct {
+    unsigned long long ok, corrupted, unreadable, missing, malformed;
 } counts_t;
 
-static void check_line(char* line, size_t len, int list_is_stdin, int quiet, counts_t* n) {
+static int is_list_itself(const list_t* l, const char* name) {
+    if (l->f != stdin || strcmp(name, "-")) return 0;
+    complain("-", "cannot be both the list and a file");
+    return 1;
+}
+
+static void check_line(const list_t* l, char* line, size_t len, const settings_t* set,
+                       counts_t* n) {
+    const status_t* result = &unreadable;
     char hex[MAX_HEX + 1];
+    int missing = 0;
     entry_t e;
     if (!parse(line, len, &e)) {
+        if (set->warn && !set->status) complain_line(l->name, l->line, "not understood");
         n->malformed++;
-    } else if (list_is_stdin && !strcmp(e.name, "-")) {
-        complain("-", "cannot be both the list and a file to check");
-        print_status(e.name, &unreadable);
-        n->unreadable++;
-    } else if (!sum_file(e.name, e.algo, hex)) {
-        print_status(e.name, &unreadable);
-        n->unreadable++;
-    } else if (strcmp(hex, e.hex)) {
-        print_status(e.name, &corrupted);
-        n->corrupted++;
-    } else {
-        if (!quiet) print_status(e.name, &intact);
+        return;
+    }
+    if (!is_list_itself(l, e.name) &&
+        sum_file(e.name, e.algo, hex, set->ignore_missing ? &missing : NULL))
+        result = strcmp(hex, e.hex) ? &corrupted : &intact;
+    if (missing) {
+        n->missing++;
+        return;
+    }
+    if (!set->status && !(set->quiet && result == &intact)) print_status(e.name, result);
+    if (result == &intact)
         n->ok++;
+    else if (result == &corrupted)
+        n->corrupted++;
+    else
+        n->unreadable++;
+}
+
+/* A line of --files-from. Outside Windows, a name may be escaped, or end with a carriage return:
+ * it is kept if that file, or link, exists. */
+static void sum_line(const list_t* l, char* line, size_t len, const settings_t* set, counts_t* n) {
+    int valid = strlen(line) == len, escaped = 0, windows_end = 1;
+#if !defined(_WIN32)
+    struct stat st;
+    escaped = *line == '\\' && strchr(line + 1, '\\');
+    windows_end = escaped || (line[len - 1] == '\r' && lstat(line, &st));
+#endif
+    if (windows_end) len = drop_cr(line, len);
+    if (!len) return;
+    if (escaped) valid = valid && unescape(++line);
+    if (!valid) {
+        complain_line(l->name, l->line, "not understood");
+        n->malformed++;
+    } else if (!is_list_itself(l, line) && print_sum(line, set->algo)) {
+        n->ok++;
+    } else {
+        n->unreadable++;
     }
 }
 
@@ -507,10 +574,11 @@ static void warn_count(unsigned long long n, const char* what) {
                 color_err ? RESET : "", n, what);
 }
 
-static int check_list(const char* name, int quiet) {
+/* Reads a list of hashes (-c) or of names. */
+static int do_list(const char* name, const settings_t* set) {
     const int from_stdin = !strcmp(name, "-");
     FILE* const f = from_stdin ? stdin : open_file(name);
-    counts_t n = {0, 0, 0, 0};
+    counts_t n = {0, 0, 0, 0, 0};
     list_t list;
     char* line = NULL;
     size_t cap = 0, len;
@@ -519,22 +587,35 @@ static int check_list(const char* name, int quiet) {
         complain(name, strerror(errno));
         return 0;
     }
-    list_start(&list, f);
-    while (read_line(&list, &line, &cap, &len))
-        if (len) check_line(line, len, from_stdin, quiet, &n);
+    list_start(&list, f, name);
+    while (read_line(&list, &line, &cap, &len)) {
+        if (set->check) {
+            len = drop_cr(line, len);
+            if (len && *line != '#') check_line(&list, line, len, set, &n);
+        } else if (len) { /* # may start a name */
+            sum_line(&list, line, len, set, &n);
+        }
+    }
     error = ferror(f);
     free(line);
     if (!from_stdin) fclose(f);
     if (error) complain(name, "read error");
     fflush(stdout);
-    if (!error && !(n.ok + n.corrupted + n.unreadable)) {
+    if (!set->check) {
+        if (!error && !(n.ok + n.unreadable + n.malformed)) complain(name, "no file name found");
+        return !error && n.ok && !(n.unreadable + n.malformed);
+    }
+    if (!error && !(n.ok + n.corrupted + n.unreadable + n.missing)) {
         complain(name, "no zxhsum line found");
         return 0;
     }
-    warn_count(n.corrupted, "corrupted file(s)");
-    warn_count(n.unreadable, "file(s) could not be read");
-    warn_count(n.malformed, "line(s) not understood");
-    return !error && !(n.corrupted + n.unreadable + n.malformed);
+    if (!set->status) {
+        warn_count(n.corrupted, "corrupted file(s)");
+        warn_count(n.unreadable, "file(s) could not be read");
+        warn_count(n.malformed, "line(s) not understood");
+    }
+    if (!error && !(n.ok + n.corrupted + n.unreadable)) complain(name, "all the files are missing");
+    return !error && n.ok && !(n.corrupted + n.unreadable + n.malformed);
 }
 
 static int bad_usage(const char* what, const char* arg) {
@@ -543,22 +624,18 @@ static int bad_usage(const char* what, const char* arg) {
 }
 
 /* Options without a letter. */
-enum { COLOR = 256, TAG };
+enum { COLOR = 256, TAG, FILES_FROM, STATUS, IGNORE_MISSING };
 
 static const struct {
     int letter;
     const char* name;
     int has_value;
-} options[] = {{'a', "algo", 1},    {'s', "seed", 1},    {'c', "check", 0},
-               {'q', "quiet", 0},   {TAG, "tag", 0},     {'j', "json", 0},
-               {COLOR, "color", 1}, {'V', "version", 0}, {'h', "help", 0}};
+} options[] = {{'a', "algo", 1},  {'s', "seed", 1},      {FILES_FROM, "files-from", 0},
+               {'c', "check", 0}, {TAG, "tag", 0},       {'j', "json", 0},
+               {'q', "quiet", 0}, {STATUS, "status", 0}, {IGNORE_MISSING, "ignore-missing", 0},
+               {'w', "warn", 0},  {COLOR, "color", 1},   {'V', "version", 0},
+               {'h', "help", 0}};
 enum { OPTIONS = sizeof options / sizeof *options };
-
-typedef struct {
-    algo_t algo;
-    int check, quiet, algo_given;
-    color_t color;
-} settings_t;
 
 /* Returns the exit status if the program ends here, else -1. */
 static int apply(settings_t* set, int letter, const char* value) {
@@ -585,11 +662,23 @@ static int apply(settings_t* set, int letter, const char* value) {
         case 'q':
             set->quiet = 1;
             return -1;
+        case 'w':
+            set->warn = 1;
+            return -1;
         case 'j':
             json_out = 1;
             return -1;
         case TAG:
             tag_out = 1;
+            return -1;
+        case FILES_FROM:
+            set->files_from = 1;
+            return -1;
+        case STATUS:
+            set->status = 1;
+            return -1;
+        case IGNORE_MISSING:
+            set->ignore_missing = 1;
             return -1;
         case COLOR:
             if (!strcmp(value, "auto"))
@@ -642,8 +731,13 @@ static int parse_option(settings_t* set, int argc, char** argv, int* i) {
     return -1;
 }
 
+static int do_argument(const char* name, const settings_t* set) {
+    return set->check || set->files_from ? do_list(name, set) : print_sum(name, set->algo);
+}
+
 static int run(int argc, char** argv) {
-    settings_t set = {{64, 0}, 0, 0, 0, COLOR_AUTO};
+    settings_t set = {{64, 0}, 0, 0, 0, 0, 0, 0, 0, COLOR_AUTO};
+    const char* alone;
     int files = 0, ended = 0, ok = 1, i;
     for (i = 1; i < argc; i++) { /* options may follow files, which are moved to argv[0..] */
         if (ended || argv[i][0] != '-' || !argv[i][1]) {
@@ -657,16 +751,21 @@ static int run(int argc, char** argv) {
     }
     if (set.check && set.algo_given)
         return bad_usage("-a and -s have no use with -c: the list holds them", "");
+    if (set.check && set.files_from) return bad_usage("--files-from has no use with -c", "");
     if (tag_out && (set.check || json_out)) return bad_usage("--tag has no use with -c or -j", "");
-    if (set.quiet && !set.check) return bad_usage("-q needs -c", "");
+    alone = set.quiet            ? "-q"
+            : set.warn           ? "-w"
+            : set.status         ? "--status"
+            : set.ignore_missing ? "--ignore-missing"
+                                 : NULL;
+    if (alone && !set.check) return bad_usage(alone, " needs -c");
     if (set.check) color_init(set.color);
 
     if (!files) {
-        ok = set.check ? check_list("-", set.quiet) : print_sum("-", set.algo);
+        ok = do_argument("-", &set);
     } else {
         for (i = 0; i < files; i++)
-            if (!(set.check ? check_list(argv[i], set.quiet) : print_sum(argv[i], set.algo)))
-                ok = 0;
+            if (!do_argument(argv[i], &set)) ok = 0;
     }
     if (fflush(stdout) || ferror(stdout)) { /* a full disk must not look like a success */
         fputs("zxhsum: cannot write the output\n", stderr);
