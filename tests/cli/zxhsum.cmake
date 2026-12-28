@@ -296,6 +296,13 @@ if(NOT CMAKE_HOST_WIN32)
     file(REMOVE "${DIR}/empty\r")
     run(0 "^db58c89da514b48d  empty\ndb58c89da514b48d  #c\n$" --files-from names)
 
+    # Also if it is a broken link.
+    file(CREATE_LINK missing "${DIR}/empty\r" SYMBOLIC)
+    file(WRITE "${DIR}/names" "empty\r\n")
+    run(1 "^$" --files-from names)
+    expect_err("empty.r: ")
+    file(REMOVE "${DIR}/empty\r")
+
     # An escaped one always is.
     file(WRITE "${DIR}/names" "\\empty\\r\n")
     run(1 "^$" --files-from names)

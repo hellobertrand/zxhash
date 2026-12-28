@@ -11,6 +11,9 @@
 #if !defined(_FILE_OFFSET_BITS)
 #define _FILE_OFFSET_BITS 64
 #endif
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L /* lstat() */
+#endif
 
 #include <ctype.h>
 #include <errno.h>
@@ -29,6 +32,7 @@
 #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
 #else
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -48,7 +52,7 @@ static void print_help(void) {
         "Options:\n"
         "  -a, --algo N          Algorithm, by its size in bits: 32, 64 or 128 {64}\n"
         "  -s, --seed N          Seed, decimal or 0x hexadecimal {0}\n"
-        "      --files-from      Read the names of the files from the files, one per line\n"
+        "      --files-from      Read file names from each file, one per line\n"
         "  -c, --check           Read hashes from the files and check them\n"
         "      --tag             Print the algorithm too, in the style of BSD\n"
         "  -j, --json            Print one JSON object per line\n\n"
@@ -543,12 +547,13 @@ static void check_line(const list_t* l, char* line, size_t len, const settings_t
 }
 
 /* A line of --files-from. Outside Windows, a name may be escaped, or end with a carriage return:
- * it is kept if that file exists. */
+ * it is kept if that file, or link, exists. */
 static void sum_line(const list_t* l, char* line, size_t len, const settings_t* set, counts_t* n) {
     int valid = strlen(line) == len, escaped = 0, windows_end = 1;
 #if !defined(_WIN32)
+    struct stat st;
     escaped = *line == '\\' && strchr(line + 1, '\\');
-    windows_end = escaped || (line[len - 1] == '\r' && access(line, F_OK));
+    windows_end = escaped || (line[len - 1] == '\r' && lstat(line, &st));
 #endif
     if (windows_end) len = drop_cr(line, len);
     if (!len) return;
