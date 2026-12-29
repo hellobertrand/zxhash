@@ -512,6 +512,22 @@ typedef vuint64m1_t zxh_v;
     __riscv_vwmaccu_vv_u64m1((a), ZXH_NARROW(x, 32), ZXH_NARROW(y, 32), ZXH_VL)
 #endif
 
+#if defined(ZXH_LASX) || defined(ZXH_LSX)
+/* ZXH_LOAD in assembly, volatile: gcc would change the order of the reads and prefetches. */
+ZXH_INLINE zxh_v zxh_read(const uint8_t* p) {
+    typedef struct {
+        uint8_t b[ZXH_W];
+    } bytes; /* what the assembly reads, of any alignment */
+    zxh_v v;
+#if defined(ZXH_LASX)
+    __asm__ volatile("xvld %u0, %1" : "=f"(v) : "m"(*(const bytes*)p));
+#else
+    __asm__ volatile("vld %w0, %1" : "=f"(v) : "m"(*(const bytes*)p));
+#endif
+    return v;
+}
+#endif
+
 #if defined(ZXH_W)
 /* One named variable per register: gcc keeps an array in memory. ZXH_COLS lists the registers at
  * the same place in the six 64-byte rows. */
@@ -562,6 +578,22 @@ typedef vuint64m1_t zxh_v;
 #    define ZXH_STEPS                                         \
         ZXH_STEP(0, 4, 8, 12, 16, 20, 1, 5, 9, 13, 17, 21)   \
         ZXH_STEP(2, 6, 10, 14, 18, 22, 3, 7, 11, 15, 19, 23)
+#  elif defined(ZXH_LASX) || defined(ZXH_LSX)
+/* The whole stride is read first, in the order of the addresses, each line with its prefetch: on
+ * 3C5000L, 7.3 to 9.5 GB/s from memory. */
+#    define ZXH_READ(i)                                      \
+        if (ZXH_W * i % 64 == 0) ZXH_FETCH_AT(q, ZXH_W * i); \
+        const zxh_v n##i = ZXH_XOR(v##i, zxh_read(p + ZXH_W * i));
+#    define ZXH_STEP(a, b, c, d, e, f)                                         \
+        v##b = ZXH_EVENS(n##c, n##a, n##b); v##a = ZXH_ODDS(n##d, n##a, n##b); \
+        v##d = ZXH_EVENS(n##e, n##c, n##d); v##c = ZXH_ODDS(n##f, n##c, n##d); \
+        v##f = ZXH_EVENS(n##a, n##e, n##f); v##e = ZXH_ODDS(n##b, n##e, n##f);
+#    define ZXH_STEPS                                        \
+        {                                                    \
+            const uintptr_t q = (uintptr_t)p + ZXH_PREFETCH; \
+            ZXH_REGS(ZXH_READ)                               \
+            ZXH_COLS(ZXH_STEP)                               \
+        }
 #  else
 /* Even products first: the other way, gcc keeps a register of the state in memory with AVX2. */
 #    define ZXH_STEP(a, b, c, d, e, f)                                          \
@@ -630,13 +662,19 @@ ZXH_INLINE void zxh_join(uint64_t* j, const uint64_t* a) {
 #if defined(__AVX512F__)
 #define ZXH_PREFETCH 1024 * 3
 #elif defined(ZXH_LASX) || defined(ZXH_LSX)
-#define ZXH_PREFETCH 1024
+#define ZXH_PREFETCH 320
 #else
 #define ZXH_PREFETCH 0
 #endif
 #endif
 #if ZXH_PREFETCH > 0 && defined(ZXH_W) && defined(__AVX512F__)
 #define ZXH_FETCH(q) _mm_prefetch((const char*)(q), _MM_HINT_T0)
+#elif defined(ZXH_LASX) || defined(ZXH_LSX) /* used by ZXH_STEPS */
+#if ZXH_PREFETCH > 0
+#define ZXH_FETCH_AT(q, i) __asm__ volatile("preld 0, %0, %1" : : "r"(q), "I"(i))
+#else
+#define ZXH_FETCH_AT(q, i) ((void)(q))
+#endif
 #elif ZXH_PREFETCH > 0 && defined(ZXH_W) && defined(__GNUC__)
 #define ZXH_FETCH(q) __builtin_prefetch((const void*)(q))
 #endif
