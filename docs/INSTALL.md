@@ -79,7 +79,7 @@ materials, in SPDX 2.3: zxhash contains no third-party code. Before you extract 
 ```bash
 minisign -Vm checksums.sha256 -P 'RWQV0cpiyJYPkxF5iIysJzKNtzcGphqeyyFkiFErLMo5UZkWisGBxkNB'
 sha256sum -c checksums.sha256 --ignore-missing
-gh attestation verify zxhash-<version>-<platform>.tar.gz --repo hellobertrand/zxhash
+gh attestation verify zxhash-<version>-<platform>.tar.gz --repo hellobertrand/zxhash # .zip on Windows
 ```
 
 The `.intoto.jsonl` file is the SLSA provenance of the same files, for
