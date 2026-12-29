@@ -33,19 +33,19 @@ configure for iOS, add `-DZXH_BUILD_CLI=OFF` to the first `cmake` command.
 cc app.c $(pkg-config --cflags libzxhash)
 ```
 
-## One binary for several x86-64 CPUs
+## One binary for several CPUs
 
-`zxhash.h` picks its backend when it is compiled: SSE2 unless the compiler is told otherwise. To
-use AVX2 or AVX-512 on the CPUs that have them, link to the optional `zxhash::dispatch` instead,
-from a subdirectory or FetchContent (it is not installed), and call the
-[`_dispatch` functions](API.md#run-time-dispatch):
+`zxhash.h` picks its backend when it is compiled: SSE2 on x86-64 and NEON on 64-bit ARM, unless the
+compiler is told otherwise. To use AVX2, AVX-512 or SVE2 on the CPUs that have them, link to the
+optional `zxhash::dispatch` instead, from a subdirectory or FetchContent (it is not installed), and
+call the [`_dispatch` functions](API.md#run-time-dispatch):
 
 ```cmake
 add_subdirectory(third_party/zxhash)
 target_link_libraries(app PRIVATE zxhash::dispatch)
 ```
 
-Without CMake, compile the same file three times:
+Without CMake, compile the same file several times. On x86-64:
 
 ```bash
 cc -O3 -DZXH_DISPATCH_X86 -c zxhash_dispatch.c -o dispatch.o
@@ -53,14 +53,21 @@ cc -O3 -DZXH_VARIANT=avx2 -mavx2 -c zxhash_dispatch.c -o avx2.o
 cc -O3 -DZXH_VARIANT=avx512 -mavx512f -c zxhash_dispatch.c -o avx512.o
 ```
 
-For a shared library, add `-fPIC -fvisibility=hidden` to the three commands; CMake does it already.
+On 64-bit ARM with Linux or Android, with GCC 10, Clang 11 or later:
+
+```bash
+cc -O3 -DZXH_DISPATCH_ARM64 -c zxhash_dispatch.c -o dispatch.o
+cc -O3 -DZXH_VARIANT=sve2 -march=armv8-a+sve2 -c zxhash_dispatch.c -o sve2.o
+```
+
+For a shared library, add `-fPIC -fvisibility=hidden` to these commands; CMake does it already.
 On other CPUs, compile the file once, without `-D` or `-m` options.
 
 The dispatcher goes up from the flags of your build, never below them: for a binary meant for other
-machines, do not build with `-march=native` or `-mavx2`, with CMake or without.
+machines, do not build with `-march=native`, `-mavx2` or `-march=armv9-a`, with CMake or without.
 
 On Windows before 10 version 2004, and on Server 2019, the system does not report AVX2 and AVX-512:
-SSE2 is used, with the same results.
+SSE2 is used, with the same results. On ARM, macOS and Windows always get NEON.
 
 ## Release archives
 

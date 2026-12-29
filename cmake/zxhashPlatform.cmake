@@ -17,6 +17,39 @@ check_c_source_compiles("
 #error not x86-64
 #endif
 int zxh_x86_64_probe;" ZXH_COMPILER_X86_64)
+# SVE2 is looked for at run time on Linux and Android only: Apple CPUs lack it outside the
+# streaming mode of SME, and MSVC cannot compile that backend, nor can older compilers.
+set(ZXH_TARGET_ARM64_SVE2 OFF)
+set(ZXH_SVE2_FLAGS -march=armv8-a+sve2)
+unset(ZXH_COMPILER_ARM64_LINUX CACHE)
+check_c_source_compiles("
+#if !defined(__aarch64__) || !defined(__linux__) || defined(__AARCH64EB__)
+#error not little-endian 64-bit ARM with Linux
+#endif
+int zxh_arm64_probe;" ZXH_COMPILER_ARM64_LINUX)
+if(ZXH_COMPILER_ARM64_LINUX)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_FLAGS "-Werror ${ZXH_SVE2_FLAGS}")
+    unset(ZXH_COMPILER_SVE2 CACHE)
+    check_c_source_compiles("
+#include <arm_sve.h>
+#include <sys/auxv.h>
+#if !defined(__ARM_FEATURE_SVE2)
+#error no SVE2
+#endif
+unsigned long zxh_sve2_probe(void);
+unsigned long zxh_sve2_probe(void) {
+    __asm__ volatile(\"umlalb z0.d, z1.s, z2.s\" : : : \"v0\");
+    return getauxval(AT_HWCAP2);
+}" ZXH_COMPILER_SVE2)
+    cmake_pop_check_state()
+    if(ZXH_COMPILER_SVE2)
+        set(ZXH_TARGET_ARM64_SVE2 ON)
+    else()
+        message(STATUS "zxhash: the compiler has no SVE2 - the run-time dispatch keeps to NEON.")
+    endif()
+endif()
 set(CMAKE_TRY_COMPILE_TARGET_TYPE "${_zxh_try_type}")
 if(ZXH_COMPILER_X86_64)
     set(ZXH_TARGET_X86 ON)

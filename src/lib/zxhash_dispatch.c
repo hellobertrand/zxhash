@@ -6,17 +6,20 @@
  */
 
 /*
- * Compile this file once for the dispatcher and, on x86-64, twice more for its variants:
+ * Compile this file once for the dispatcher and once more for each of its variants. On x86-64:
  *   cc -O3 -DZXH_DISPATCH_X86 -c zxhash_dispatch.c -o dispatch.o
  *   cc -O3 -DZXH_VARIANT=avx2 -mavx2 -c zxhash_dispatch.c -o avx2.o
  *   cc -O3 -DZXH_VARIANT=avx512 -mavx512f -c zxhash_dispatch.c -o avx512.o
+ * On 64-bit ARM with Linux or Android:
+ *   cc -O3 -DZXH_DISPATCH_ARM64 -c zxhash_dispatch.c -o dispatch.o
+ *   cc -O3 -DZXH_VARIANT=sve2 -march=armv8-a+sve2 -c zxhash_dispatch.c -o sve2.o
  * In a shared library, add -fPIC -fvisibility=hidden. Hidden, because two libraries that export
  * these functions, from two versions of zxhash, could call each other's and get other results.
- * Without ZXH_DISPATCH_X86 the dispatcher needs no variant, and calls zxhash.h as compiled.
+ * Without ZXH_DISPATCH_* the dispatcher needs no variant, and calls zxhash.h as compiled.
  *
  * A variant must hold nothing the rest of the program could call by accident: a function shared
- * with other files, compiled here with AVX, would crash the CPUs without it. zxhash.h is safe,
- * its functions are static.
+ * with other files, compiled here with AVX or SVE2, would crash the CPUs without it. zxhash.h is
+ * safe, its functions are static.
  */
 #include "zxhash_dispatch.h"
 
@@ -27,6 +30,7 @@
     const char* zxh_backend_##isa(void);
 ZXH_DECLARE(avx2)
 ZXH_DECLARE(avx512)
+ZXH_DECLARE(sve2)
 
 #if defined(ZXH_VARIANT)
 
@@ -34,6 +38,7 @@ ZXH_DECLARE(avx512)
  * these flags, and would report the errors. */
 #define ZXH_ID_avx2 2
 #define ZXH_ID_avx512 512
+#define ZXH_ID_sve2 9
 #define ZXH_ID_(isa) ZXH_ID_##isa
 #define ZXH_ID(isa) ZXH_ID_(isa)
 #if ZXH_ID(ZXH_VARIANT) == 2 && !defined(__AVX2__)
@@ -42,8 +47,11 @@ ZXH_DECLARE(avx512)
 #elif ZXH_ID(ZXH_VARIANT) == 512 && !defined(__AVX512F__)
 /* cppcheck-suppress preprocessorErrorDirective */
 #error "ZXH_VARIANT=avx512 needs -mavx512f, or /arch:AVX512"
-#elif ZXH_ID(ZXH_VARIANT) != 2 && ZXH_ID(ZXH_VARIANT) != 512
-#error "ZXH_VARIANT is avx2 or avx512"
+#elif ZXH_ID(ZXH_VARIANT) == 9 && !defined(__ARM_FEATURE_SVE2)
+/* cppcheck-suppress preprocessorErrorDirective */
+#error "ZXH_VARIANT=sve2 needs -march=armv8-a+sve2"
+#elif ZXH_ID(ZXH_VARIANT) != 2 && ZXH_ID(ZXH_VARIANT) != 512 && ZXH_ID(ZXH_VARIANT) != 9
+#error "ZXH_VARIANT is avx2, avx512 or sve2"
 #endif
 
 #define ZXH_DEFINE_(isa)                                                                           \
@@ -56,9 +64,14 @@ ZXH_DECLARE(avx512)
 #define ZXH_DEFINE(isa) ZXH_DEFINE_(isa)
 ZXH_DEFINE(ZXH_VARIANT)
 
-#elif defined(ZXH_DISPATCH_X86)
+#elif defined(ZXH_DISPATCH_X86) || defined(ZXH_DISPATCH_ARM64)
 
-#if defined(_MSC_VER)
+#if defined(ZXH_DISPATCH_ARM64)
+#include <sys/auxv.h>
+#if !defined(HWCAP2_SVE2) /* musl */
+#define HWCAP2_SVE2 (1U << 1)
+#endif
+#elif defined(_MSC_VER)
 #define WIN32_LEAN_AND_MEAN
 #include <intrin.h>
 #include <windows.h>
@@ -72,13 +85,19 @@ typedef struct {
 } zxh_table_t;
 
 static const zxh_table_t zxh_base = {zxh64, zxh128, zxh_update, zxh_backend};
+#if defined(ZXH_DISPATCH_ARM64)
+static const zxh_table_t zxh_sve2 = {zxh64_sve2, zxh128_sve2, zxh_update_sve2, zxh_backend_sve2};
+#else
 static const zxh_table_t zxh_avx2 = {zxh64_avx2, zxh128_avx2, zxh_update_avx2, zxh_backend_avx2};
 static const zxh_table_t zxh_avx512 = {zxh64_avx512, zxh128_avx512, zxh_update_avx512,
                                        zxh_backend_avx512};
+#endif
 
-/* Both ways also check that the system saves the wide registers. */
+/* Every way also checks that the system saves the wide registers. */
 static const zxh_table_t* zxh_detect(void) {
-#if defined(_MSC_VER)
+#if defined(ZXH_DISPATCH_ARM64)
+    if (getauxval(AT_HWCAP2) & HWCAP2_SVE2) return &zxh_sve2;
+#elif defined(_MSC_VER)
     if (IsProcessorFeaturePresent(41)) { /* PF_AVX512F_INSTRUCTIONS_AVAILABLE */
         /* /arch:AVX512 also lets the compiler use DQ, CD, BW and VL */
         const unsigned need = 1U << 17 | 1U << 28 | 1U << 30 | 1U << 31;
