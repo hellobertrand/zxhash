@@ -23,11 +23,11 @@
 extern "C" {
 #endif
 
-/** @brief zxh64() with the best backend of this CPU. */
-uint64_t zxh64_dispatch(const void* p, size_t len, uint64_t seed);
-
 /** @brief zxh32() with the best backend of this CPU. */
 uint32_t zxh32_dispatch(const void* p, size_t len, uint64_t seed);
+
+/** @brief zxh64() with the best backend of this CPU. */
+uint64_t zxh64_dispatch(const void* p, size_t len, uint64_t seed);
 
 /** @brief zxh128() with the best backend of this CPU. */
 zxh128_t zxh128_dispatch(const void* p, size_t len, uint64_t seed);
