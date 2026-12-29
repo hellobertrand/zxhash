@@ -1,31 +1,51 @@
-[v0.1.0] - 2026-12-31
+[v0.1.0] - 2026-12-29
+api: Add SVE2 run-time dispatch for ARM64 (#36)
 api: Add LASX and LSX backends for LoongArch (#18)
 api: Add RVV backend for RISC-V (#16)
 api: Adds optional run-time CPU dispatch for x86-64 (#5)
 api: Add ZXH_MEMCPY override macro
 api: Add streaming API
 api: Add zxh checksum library with tests and bench
+fix: Mix word sum into high half (#22)
 fix: Drop automatic SVE prefetch default
+perf: Avoid memory traffic in scalar path (#27)
+perf: Faster long inputs on x86-64, add SVE2 backend (#24)
+perf: Enable ZXH_HIDE on LoongArch (#19)
 perf: Add mid-size loop for 193-640 byte inputs (#15)
 perf: Advance pointers in mid-size hash loop (#12)
+cli: Adds --files-from and extends zxhsum -c options (#28)
+cli: Adds zxhsum CLI command for printing and checking checksums (#29)
+build: Exclude tests dir from coverage reports
+build: Fix SBOM ref placeholder order (#34)
+build: Add CLI coverage, enforce upload checks (#32)
+build: Add signed, attested release workflow (#31)
+build: Exclude tests from scans
 build: Output markdown and upload artifacts (#8)
 build: Avoid -march=native AVX10 warnings (#11)
 build: Expand multiarch matrix for full coverage (#10)
+build: Fetch xxHash via CMake, not system
 build: Add ClusterFuzzLite fuzzing workflow
+build: Download rapidhash/lanehash for bench
+build: Rename project from zxh to zxhash
 build: Add GitHub Actions CI/CD and community files
 build: Migrate to CMake build system
+doc: Note zxh64/zxh32 known collision limit
+doc: Add 64-bit collision test results
+doc: Call zxhash a hash, not a checksum
+doc: Expand tables to all input sizes (#25)
+doc: Add 128-bit streaming and slow-CPU charts
 doc: Clarify hash terminology and add benchmarks
 doc: Credit splitmix64 for constants
-doc: Add fuzzing and quality badges
 doc: Run SMHasher3 with --extra, add results
 doc: Add script to generate benchmark charts
+doc: Unfreeze results before v1.0 release
 doc: Tighten README and refresh benchmarks
-doc: Update testing status
 doc: Add Emerald Rapids benchmarks
-doc: Freeze zxh128 results
 doc: Add zxh128 benchmark results
 doc: Add API, install, spec, and bench docs
+misc: Name magic constants for clarity
 misc: Add SMHasher3 integration for zxhash
+misc: Restyle benchmark output tables
 misc: Initial commit
 
 
