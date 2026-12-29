@@ -44,7 +44,7 @@ jobs:
         lcov --capture --directory . --output-file coverage.info --ignore-errors gcov,negative
         
         # Filter out system headers and test files
-        lcov --remove coverage.info '/usr/*' '*/tests/*' --output-file coverage.info --ignore-errors unused
+        lcov --remove coverage.info '/usr/*' '*/tests/**' --output-file coverage.info --ignore-errors unused
         
         # Output file list
         lcov --list coverage.info
