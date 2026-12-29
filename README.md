@@ -2,6 +2,7 @@
 
 [![Build](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml/badge.svg)](https://github.com/hellobertrand/zxhash/actions/workflows/build.yml)
 [![Fuzzing](https://github.com/hellobertrand/zxhash/actions/workflows/fuzzing.yml/badge.svg)](https://github.com/hellobertrand/zxhash/actions/workflows/fuzzing.yml)
+[![Code Coverage](https://codecov.io/github/hellobertrand/zxhash/graph/badge.svg?token=EP9QUOUNZE)](https://codecov.io/github/hellobertrand/zxhash)
 [![SMHasher3](https://img.shields.io/badge/SMHasher3-252%2F252-brightgreen)](#quality)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hellobertrand/zxhash/badge)](https://scorecard.dev/viewer/?uri=github.com/hellobertrand/zxhash)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
