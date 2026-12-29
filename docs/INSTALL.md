@@ -62,6 +62,29 @@ machines, do not build with `-march=native` or `-mavx2`, with CMake or without.
 On Windows before 10 version 2004, and on Server 2019, the system does not report AVX2 and AVX-512:
 SSE2 is used, with the same results.
 
+## Release archives
+
+The [Releases page](https://github.com/hellobertrand/zxhash/releases) has one archive per platform,
+`zxhash-<version>-<platform>`, with `zxhsum`, the header and the CMake and pkg-config files:
+
+| Platform | Archive | Needs |
+|---|---|---|
+| `linux-x86_64`, `linux-arm64` | `.tar.gz` | glibc 2.34 |
+| `macos-x86_64`, `macos-arm64` | `.tar.gz` | macOS 11 |
+| `windows-x86_64`, `windows-arm64` | `.zip` | no other runtime |
+
+`zxhash-<version>.tar.gz` is the source, and `zxhash-<version>-sbom.spdx.json` the software bill of
+materials, in SPDX 2.3: zxhash contains no third-party code. Before you extract an archive, check it:
+
+```bash
+minisign -Vm checksums.sha256 -P 'RWQV0cpiyJYPkxF5iIysJzKNtzcGphqeyyFkiFErLMo5UZkWisGBxkNB'
+sha256sum -c checksums.sha256 --ignore-missing
+gh attestation verify zxhash-<version>-<platform>.tar.gz --repo hellobertrand/zxhash # .zip on Windows
+```
+
+The `.intoto.jsonl` file is the SLSA provenance of the same files, for
+[slsa-verifier](https://github.com/slsa-framework/slsa-verifier).
+
 ## Build options
 
 They only concern `zxhsum`, the tests and the benchmark.

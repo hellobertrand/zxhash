@@ -84,6 +84,18 @@ at least one x86-64 and one AArch64 CPU: what helps one often slows the other.
 4. Sign your commits with `-s`
 5. Open a PR to `main`
 
+## Releases (maintainers)
+
+`vX.Y.0` is tagged on `main`, and `vX.Y.Z` with Z > 0 on `release/X.Y`, a branch created from the
+`vX.Y.0` tag that only receives fixes. The release workflow refuses any other tag, and a tag that
+does not match the version in `src/lib/zxhash.h`.
+
+1. In a pull request from `bump/vX.Y.Z`, set the version in `src/lib/zxhash.h` and update `CHANGELOG`.
+2. Once it is merged, tag the merge commit and push the tag: `git tag -s vX.Y.Z -m "vX.Y.Z" <commit>`.
+   The workflow then builds and tests every archive, without publishing anything.
+3. When it has passed, publish the GitHub release from the tag. The workflow builds the files again,
+   signs them and attaches them.
+
 ## Use of AI Tools
 
 AI-assisted contributions are welcome, under the same rules as any other:

@@ -1,0 +1,36 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "zxhash-@VERSION@",
+  "documentNamespace": "https://github.com/hellobertrand/zxhash/sbom/@VERSION@-@COMMIT@-@RUN@",
+  "creationInfo": {
+    "created": "@CREATED@",
+    "creators": ["Tool: zxhash-release-workflow"]
+  },
+  "packages": [
+    {
+      "name": "zxhash",
+      "SPDXID": "SPDXRef-Package-zxhash",
+      "versionInfo": "@VERSION@",
+      "supplier": "Person: Bertrand Lebonnois",
+      "originator": "Person: Bertrand Lebonnois",
+      "downloadLocation": "git+https://github.com/hellobertrand/zxhash@@COMMIT@",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "licenseDeclared": "BSD-3-Clause",
+      "copyrightText": "Copyright (c) 2026, Bertrand Lebonnois",
+      "primaryPackagePurpose": "APPLICATION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/hellobertrand/zxhash@@REF@"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    { "spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-Package-zxhash" }
+  ]
+}
