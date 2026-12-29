@@ -40,7 +40,7 @@ as a Worker serving static assets (no branch, no committed HTML):
 
 | Event | What happens |
 | --- | --- |
-| Release published (`v*` tag) | Rebuild with the docs of the newest release (that one, unless it is an older maintenance release) and deploy |
+| Release published (`v*` tag) | Rebuild with its docs and deploy; nothing for a prerelease, or for a release older than the newest one |
 | Push to `main` touching `site/**` | Rebuild with the docs of the newest release and deploy |
 | Pull request touching `site/**` | Build only, as a check |
 | Manual run | Deploy (from `main` only); `docs_ref` builds the docs from any ref, e.g. `main` |

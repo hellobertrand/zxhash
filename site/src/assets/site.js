@@ -15,12 +15,14 @@
       btn.type = "button";
       btn.className = "copy";
       btn.textContent = "copy";
+      var say = function (text) {
+        btn.textContent = text;
+        setTimeout(function () { btn.textContent = "copy"; }, 1500);
+      };
       btn.addEventListener("click", function () {
         var code = pre.querySelector("code");
-        navigator.clipboard.writeText((code || pre).innerText.replace(/\n$/, "")).then(function () {
-          btn.textContent = "copied";
-          setTimeout(function () { btn.textContent = "copy"; }, 1500);
-        });
+        navigator.clipboard.writeText((code || pre).innerText.replace(/\n$/, ""))
+          .then(function () { say("copied"); }, function () { say("copy failed"); });
       });
       pre.appendChild(btn);
     });
