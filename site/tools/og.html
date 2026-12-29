@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- Source for src/assets/og.png (1200x630).
+     Regenerate with: python3 tools/render-images.py (needs Playwright + Chromium). -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: "Roboto"; font-weight: 100 900; src: url("../src/assets/fonts/roboto-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Roboto Mono"; font-weight: 100 700; src: url("../src/assets/fonts/roboto-mono-latin-wght-normal.woff2") format("woff2"); }
+html, body { margin: 0; }
+body { width: 1200px; height: 630px; box-sizing: border-box; background: #fff; color: #14181f; font-family: "Roboto", Arial, sans-serif; }
+.head { background: #6528d7; color: #fff; padding: 56px 80px 50px; }
+.name { display: flex; align-items: center; gap: 22px; font-size: 72px; font-weight: 700; line-height: 1; }
+.tag { font-size: 30px; color: #e4d9fc; margin-top: 18px; }
+.rows { display: grid; gap: 16px; font-family: "Roboto Mono", monospace; font-size: 26px; padding: 34px 80px 0; }
+.row { display: grid; grid-template-columns: 170px 1fr 180px; align-items: center; gap: 20px; }
+.hdr { font-family: "Roboto", Arial, sans-serif; font-size: 20px; color: #57606a; }
+.bar { height: 30px; border-radius: 0 4px 4px 0; }
+.own { font-weight: 600; }
+.own .bar { background: #7c3aed; }
+.rapidhash .bar { background: #e2aa12; }
+.xxh3 .bar { background: #dd4f05; }
+.lanehash .bar { background: #1f97d8; }
+.v { text-align: right; white-space: nowrap; }
+.cap { padding: 28px 80px 0; font-size: 22px; color: #57606a; }
+</style></head>
+<body>
+  <div class="head"><div class="name"><svg viewBox="0 0 32 32" width="72" height="72"><rect width="32" height="32" rx="6" fill="#fff"/><path fill="none" stroke="#6528d7" stroke-width="3.4" d="M14.6 6.5 10.4 25.5M22.6 6.5 18.4 25.5M7.4 12.4H26M6 19.6H24.6"/></svg>zxhash</div><div class="tag">Very fast non-cryptographic hash in one C header</div></div>
+  <div class="rows">
+    <div class="row hdr"><span></span><span>Speed</span><span></span></div>
+    <div class="row own"><span>zxh64</span><div class="bar" style="width:100%"></div><span class="v">78.6 GB/s</span></div>
+    <div class="row rapidhash"><span>rapidhash</span><div class="bar" style="width:73.3%"></div><span class="v">57.6 GB/s</span></div>
+    <div class="row xxh3"><span>XXH3-64</span><div class="bar" style="width:57.1%"></div><span class="v">44.9 GB/s</span></div>
+    <div class="row lanehash"><span>lanehash</span><div class="bar" style="width:37.8%"></div><span class="v">29.7 GB/s</span></div>
+  </div>
+  <div class="cap">512 KiB chunks in cache on Apple M3, one core &nbsp; libzxhash.org</div>
+</body></html>

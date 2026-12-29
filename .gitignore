@@ -81,3 +81,8 @@ searchdata.xml
 
 # Coverage
 build-cov/
+
+# Website
+site/dist/
+site/node_modules/
+site/.wrangler/

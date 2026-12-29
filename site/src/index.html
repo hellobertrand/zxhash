@@ -1,0 +1,175 @@
+<div class="hero">
+<div class="inner">
+  <h1>zxhash: a very fast hash for bulk data</h1>
+  <p>zxhash is a non-cryptographic hash in a single C99 header, built for files, pages, blocks and archives. It takes inputs of any size, in one call or in pieces, and returns 32, 64 or 128 bits that are the same on every machine. It detects accidents, not attacks.</p>
+  <div class="actions"><a href="#download">Download {{VERSION}}</a><a href="/docs/">Documentation</a></div>
+  {{HERO_FACTS}}
+</div>
+</div>
+
+<div class="inner">
+
+<div class="release">
+  <p><strong>The current release is <a href="https://github.com/hellobertrand/zxhash/releases/latest">zxhash {{VERSION}}</a></strong>{{RELEASE_DATE}}. See the <a href="/docs/changelog/">changelog</a> for what changed. Results may change before version 1.0: do not store them long term yet.</p>
+  <p>zxhash is free software, released under the <a href="https://opensource.org/license/bsd-3-clause">BSD 3-Clause License</a>. Development happens on <a href="https://github.com/hellobertrand/zxhash">GitHub</a>. {{STARS}}</p>
+</div>
+
+{{BENCH_FIGURE}}
+
+<h2 id="start">Quick start</h2>
+
+<p>Copy <a href="https://github.com/hellobertrand/zxhash/blob/v{{VERSION}}/src/lib/zxhash.h"><code>zxhash.h</code></a> into your project. There is nothing to link:</p>
+<pre class="code" data-lang="c"><code>#include "zxhash.h"
+
+uint64_t h64  = zxh64(data, size, 0);    /* 0 is the seed */
+uint32_t h32  = zxh32(data, size, 0);
+zxh128_t h128 = zxh128(data, size, 0);   /* h128.lo is h64 */</code></pre>
+
+<p>For data that arrives in pieces, the streaming functions return the same results:</p>
+<pre class="code" data-lang="c"><code>zxh_state_t st;                          /* no allocation */
+zxh_init(&amp;st, 0);
+while ((n = fread(buf, 1, sizeof buf, f)) &gt; 0)
+    zxh_update(&amp;st, buf, n);
+uint64_t h = zxh_digest64(&amp;st);          /* zxh64() of the whole file */</code></pre>
+
+<p>The <code>zxhsum</code> command works like <code>sha256sum</code>:</p>
+<pre class="code" data-lang="sh"><code># Record the hashes of several files, then check them
+zxhsum *.iso > sums.txt
+zxhsum -c sums.txt
+
+# A whole directory, with 128 bits
+find photos -type f -exec zxhsum -a 128 {} + > sums.txt
+
+# From a pipe
+tar cf - photos | zxhsum</code></pre>
+
+<p>The <a href="/docs/api/">API reference</a> has every function, and the <a href="/docs/cli/">manual page</a> every option of the command.</p>
+
+<h2 id="use-cases">What it is for</h2>
+
+<ul>
+  <li><strong>Compression, storage, backups, databases:</strong> detect damaged data.</li>
+  <li><strong>Copies and transfers:</strong> compare what arrived with the original.</li>
+  <li><strong>Caches and build tools:</strong> tell whether a file changed.</li>
+  <li><strong>Deduplication</strong> of your own data: find candidates with <code>zxh128</code>, then compare the bytes.</li>
+  <li><strong>Hash tables</strong> with keys you trust: zxhash stays competitive on short keys.</li>
+</ul>
+
+<div class="table-scroll">
+<table class="spec">
+  <thead><tr><th scope="col">Function</th><th scope="col">Result</th><th scope="col">When</th></tr></thead>
+  <tbody>
+    <tr><td><code>zxh32</code></td><td>32 bits</td><td>To save space</td></tr>
+    <tr><td><code>zxh64</code></td><td>64 bits</td><td>By default</td></tr>
+    <tr><td><code>zxh128</code></td><td>128 bits, whose low half is <code>zxh64</code></td><td>To compare billions of items</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="warning" id="not-for">
+  <p><strong>zxhash is not made to resist attacks.</strong> Collisions are easy to build on purpose, for every output size. For untrusted data or authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables with untrusted keys, SipHash.</p>
+</div>
+
+<h2 id="features">Features</h2>
+
+<ul class="cards">
+  <li><strong>One header.</strong> C99 or C++11, no dependency, no allocation, no global state. The functions are thread-safe.</li>
+  <li><strong>Same result everywhere.</strong> AVX-512, AVX2, SSE2, SVE2, NEON, RVV, LASX, LSX, WebAssembly SIMD128 and scalar code all agree, on little-endian and big-endian machines.</li>
+  <li><strong>One-shot or streaming.</strong> The result does not depend on how the data was cut. The state takes about 1.2&nbsp;KB, on the stack if you like.</li>
+  <li><strong>One binary for several CPUs.</strong> <a href="/docs/api/#run-time-dispatch">Run-time dispatch</a>, optional, picks AVX-512, AVX2 or SSE2 on x86-64, and SVE2 or NEON on 64-bit ARM with Linux or Android.</li>
+  <li><strong>Any input.</strong> No alignment needed, nothing read outside the buffer, more than 4&nbsp;GiB in a stream on 32-bit machines too.</li>
+  <li><strong>Specified.</strong> The <a href="/docs/specification/">specification</a> is enough to write another implementation, and comes with reference values.</li>
+</ul>
+
+<h2 id="benchmarks">Benchmarks</h2>
+
+<p>Median GB/s on one core, for chunks of 512&nbsp;KiB already in the CPU cache; the fastest hash of each line is in bold. 64-bit hashes:</p>
+
+{{BENCH_TABLE_64}}
+
+<p>128-bit hashes:</p>
+
+{{BENCH_TABLE_128}}
+
+<figure class="chart">
+  <a href="/docs/images/bench-curves.svg"><img src="/docs/images/bench-curves.svg" width="960" height="1114" alt="Speed of zxh64, XXH3-64, rapidhash and lanehash by size of the input, from 1 byte to 2 MiB, one panel per processor: Apple M3, Neoverse V2, AMD Zen 5, AMD Zen 3, Loongson 3C5000L and SpacemiT X60. The hashes are close on short inputs; zxh64 is ahead on long ones." loading="lazy"></a>
+  <figcaption>Figure 2. Speed of the 64-bit hashes by size of the input, on two ARM64, two x86-64, one LoongArch and one RISC-V processor; higher is better. The same chart exists for the <a href="/docs/images/bench-curves-128.svg">128-bit hashes</a>.</figcaption>
+</figure>
+
+<h3 id="limits">Where it does not win</h3>
+
+<ul>
+  <li><strong>Below 4&nbsp;KiB,</strong> rapidhash or XXH3 is often faster, mostly on x86.</li>
+  <li><strong>From 4&nbsp;KiB,</strong> lanehash or XXH3 can be faster on x86 and on the Loongson 3C5000L, notably when the data comes from memory and not from the cache.</li>
+  <li><strong>Without SIMD,</strong> rapidhash is more than twice as fast.</li>
+</ul>
+
+<p>The <a href="/docs/benchmarks/">benchmarks page</a> has every size, streaming, independent calls and data read from memory. <code>make bench</code> measures your own machine.</p>
+
+<h2 id="specifications">Specifications</h2>
+
+<div class="table-scroll">
+<table class="spec">
+  <thead><tr><th scope="col">Parameter</th><th scope="col">Value</th><th scope="col">Notes</th></tr></thead>
+  <tbody>
+    <tr><td>Results</td><td>32, 64 or 128 bits</td><td>The low half of <code>zxh128</code> is <code>zxh64</code></td></tr>
+    <tr><td>Seed</td><td>Any 64-bit value</td><td>0 if you need none</td></tr>
+    <tr><td>Long inputs</td><td>48 lanes of 64 bits, 384 bytes at a time</td><td>Above 640 bytes; shorter inputs have code of their own</td></tr>
+    <tr><td>Streaming state</td><td>About 1.2&nbsp;KB</td><td>No allocation</td></tr>
+    <tr><td>x86-64</td><td>AVX-512, AVX2, SSE2</td><td>At compile time, or at run time with <code>zxhash_dispatch.h</code></td></tr>
+    <tr><td>64-bit ARM</td><td>SVE2, NEON</td><td>The same, at run time with Linux or Android</td></tr>
+    <tr><td>RISC-V</td><td>RVV 1.0</td><td>With <code>-march=rv64gcv</code></td></tr>
+    <tr><td>LoongArch</td><td>LASX, LSX</td><td>With <code>-mlasx</code> or <code>-mlsx</code></td></tr>
+    <tr><td>WebAssembly</td><td>SIMD128</td><td></td></tr>
+    <tr><td>Other targets</td><td>Scalar code</td><td>32-bit and big-endian machines included</td></tr>
+    <tr><td>Language, dependencies</td><td>C99 or C++11, none</td><td></td></tr>
+    <tr><td>Package names</td><td>CMake <code>zxhash::zxhash</code></td><td>pkg-config <code>libzxhash</code></td></tr>
+    <tr><td>License</td><td>BSD 3-Clause</td><td></td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="download">Downloading zxhash</h2>
+
+<p>The header alone is a supported way to use zxhash:</p>
+<pre class="code" data-lang="sh"><code>curl -fLO https://raw.githubusercontent.com/hellobertrand/zxhash/v{{VERSION}}/src/lib/zxhash.h</code></pre>
+
+<p>With CMake 3.21 or later:</p>
+<pre class="code" data-lang="cmake"><code>include(FetchContent)
+FetchContent_Declare(zxhash
+    GIT_REPOSITORY https://github.com/hellobertrand/zxhash.git
+    GIT_TAG v{{VERSION}})
+FetchContent_MakeAvailable(zxhash)
+target_link_libraries(app PRIVATE zxhash::zxhash)</code></pre>
+
+<p>To build and install the header, the <code>zxhsum</code> command and the CMake and pkg-config files:</p>
+<pre class="code" data-lang="sh"><code>git clone --branch v{{VERSION}} https://github.com/hellobertrand/zxhash.git
+cd zxhash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+sudo cmake --install build</code></pre>
+
+<p>Archives with the same files, built for Linux, macOS and Windows on x86-64 and ARM64, are attached to the <a href="https://github.com/hellobertrand/zxhash/releases/latest">latest release</a>. They are signed and carry SLSA build provenance, which you can check with:</p>
+<pre class="code" data-lang="sh"><code>gh attestation verify zxhash-{{VERSION}}-linux-x86_64.tar.gz --repo hellobertrand/zxhash</code></pre>
+
+<p>The <a href="/docs/install/">installation guide</a> covers the signature, the systems each archive needs, the build options and run-time dispatch.</p>
+
+<h2 id="quality">Quality</h2>
+
+<ul>
+  <li><a href="https://gitlab.com/fwojcik/smhasher3">SMHasher3</a>: 252 of 252 tests passed by <code>zxh32</code>, <code>zxh64</code> and <code>zxh128</code>, all tests but speed, with <code>--extra</code>. The <a href="/docs/quality/">logs</a> are public, and <code>tests/smhasher3/run.sh</code> makes them again.</li>
+  <li>Collisions of <code>zxh64</code>, with <a href="https://github.com/Cyan4973/xxHash">xxHash</a>'s tester and 60&nbsp;billion hashes for each size: 100, 92 and 96 found on 16, 255 and 1024 bytes, for 98 expected.</li>
+  <li>Every backend is compared with a reference implementation, on Linux, macOS, Windows and WebAssembly, and on 32-bit and big-endian targets.</li>
+  <li>Fuzzing compares SIMD, scalar and streaming results on random inputs, with address and undefined-behavior sanitizers, every week and on pull requests that change the code.</li>
+  <li>Cppcheck, the Clang Static Analyzer, Valgrind and CodeQL on every change; pinned CI dependencies, tracked by the <a href="https://scorecard.dev/viewer/?uri=github.com/hellobertrand/zxhash">OpenSSF Scorecard</a>.</li>
+</ul>
+
+<h2 id="help">Getting help and contributing</h2>
+
+<p>Questions and ideas are welcome in <a href="https://github.com/hellobertrand/zxhash/discussions">GitHub Discussions</a>. Please report bugs on the <a href="https://github.com/hellobertrand/zxhash/issues">issue tracker</a>, and security problems privately as described in the <a href="https://github.com/hellobertrand/zxhash/security/policy">security policy</a>.</p>
+
+<p>Contributions are welcome; read the <a href="https://github.com/hellobertrand/zxhash/blob/main/.github/CONTRIBUTING.md">contribution guidelines</a> first. You can also support the project through <a href="https://github.com/sponsors/hellobertrand">GitHub Sponsors</a>.</p>
+
+<p class="note">zxhash is inspired by <a href="https://github.com/ccipherx/lanehash">lanehash</a> and <a href="https://github.com/Nicoshev/rapidhash">rapidhash</a>.</p>
+
+</div>
