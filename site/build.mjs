@@ -25,7 +25,7 @@
 // Only dependency: `marked` (Markdown -> HTML). Highlighting, slugs, link
 // rewriting and the sitemap are done here, with no other packages.
 
-import { readFile, writeFile, mkdir, rm, cp, stat } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rm, cp, readdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -711,19 +711,28 @@ ${lists}
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
   ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".xml": "application/xml", ".txt": "text/plain; charset=utf-8", ".ico": "image/x-icon" };
 
-function serve(port = Number(process.env.PORT) || 8080) {
-  createServer(async (req, res) => {
-    try {
-      let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
-      let file = path.join(OUT, p);
-      if (file !== OUT && !file.startsWith(OUT + path.sep)) throw new Error("bad path");
-      if (existsSync(file) && (await stat(file)).isDirectory()) file = path.join(file, "index.html");
-      if (!existsSync(file)) { res.writeHead(404, { "content-type": TYPES[".html"] }); res.end(await readFile(path.join(OUT, "404.html"))); return; }
-      res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
-      res.end(await readFile(file));
-    } catch { res.writeHead(400); res.end(); }
+async function serve(port = Number(process.env.PORT) || 8080) {
+  // The whole site is read first: requests are compared with this list, and never open a file.
+  const files = [];
+  for (const e of await readdir(OUT, { recursive: true, withFileTypes: true })) {
+    if (!e.isFile()) continue;
+    const file = path.join(e.parentPath, e.name);
+    const url = `/${path.relative(OUT, file).split(path.sep).join("/")}`;
+    const type = TYPES[path.extname(file)] || "application/octet-stream";
+    const body = await readFile(file);
+    files.push({ url, type, body });
+    if (e.name === "index.html") files.push({ url: url.slice(0, -e.name.length), type, body });
+  }
+  const notFound = files.find((f) => f.url === "/404.html");
+  createServer((req, res) => {
+    let p = null;
+    try { p = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { /* not found */ }
+    const found = files.find((f) => f.url === p || f.url === `${p}/`);
+    const { type, body } = found || notFound;
+    res.writeHead(found ? 200 : 404, { "content-type": type });
+    res.end(body);
   }).listen(port, "127.0.0.1", () => console.log(`preview on http://localhost:${port}`));
 }
 
 await build();
-if (process.argv.includes("--serve")) serve();
+if (process.argv.includes("--serve")) await serve();
