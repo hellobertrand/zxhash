@@ -91,7 +91,7 @@ for i = 0, 2, .. 14:  absorb(j[i] ^ K[i + 1], j[i + 1] ^ K[i])
 
 ## Stability
 
-The results of `zxh64`, `zxh32` and `zxh128` may change before version 1.0: do not store them long
+The results of `zxh32`, `zxh64` and `zxh128` may change before version 1.0: do not store them long
 term yet. Every such change will be announced in the release notes. Within a version, they are the
 same on every machine and backend.
 

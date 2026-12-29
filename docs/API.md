@@ -5,9 +5,9 @@ Everything is in `zxhash.h`: C99 or C++11, no allocation, no global state, nothi
 ```c
 #include <zxhash.h>
 
-uint64_t h  = zxh64(data, size, seed);
-uint32_t h4 = zxh32(data, size, seed);
-zxh128_t hh = zxh128(data, size, seed);   /* hh.lo, hh.hi */
+uint32_t h32 = zxh32(data, size, seed);
+uint64_t h64  = zxh64(data, size, seed);
+zxh128_t h128 = zxh128(data, size, seed);   /* h128.lo, h128.hi */
 ```
 
 | Function | Result |
@@ -84,7 +84,7 @@ program runs on. It has a file to compile: see
 
 | Function | Same as |
 |---|---|
-| `zxh64_dispatch`, `zxh32_dispatch`, `zxh128_dispatch` | `zxh64`, `zxh32`, `zxh128` |
+| `zxh32_dispatch`, `zxh64_dispatch`, `zxh128_dispatch` | `zxh32`, `zxh64`, `zxh128` |
 | `zxh_update_dispatch` | `zxh_update`; the other streaming functions are those of `zxhash.h` |
 | `zxh_backend_dispatch` | `zxh_backend` |
 

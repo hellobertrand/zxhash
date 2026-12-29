@@ -6,14 +6,15 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hellobertrand/zxhash/badge)](https://scorecard.dev/viewer/?uri=github.com/hellobertrand/zxhash)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
-zxhash is a very fast non-cryptographic hash for inputs of any size, from short keys to bulk data. It
-takes the lead on most CPUs from 4 KiB, the size of a memory page.
+zxhash is a very fast non-cryptographic hash, built for bulk data: files, pages, blocks and archives.
+With SIMD and data in cache, it leads on most CPUs from 4 KiB. It handles inputs of any size and stays 
+competitive on short keys.
 
 ```c
 #include "zxhash.h"
 
-uint64_t zxh64(const void* p, size_t len, uint64_t seed);
 uint32_t zxh32(const void* p, size_t len, uint64_t seed);
+uint64_t zxh64(const void* p, size_t len, uint64_t seed);
 zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 ```
 
@@ -29,9 +30,9 @@ zxh128_t zxh128(const void* p, size_t len, uint64_t seed);   /* .lo is zxh64 */
 - **Copies and transfers**: compare what arrived with the original.
 - **Caches and build tools**: tell whether a file changed.
 - **Deduplication** of your own data: find candidates with `zxh128`, then compare the bytes.
-- **Hash tables** with keys you trust: fast on short keys too.
+- **Hash tables** with keys you trust: competitive on short keys.
 
-Use `zxh64` by default, `zxh32` to save space, `zxh128` to compare billions of items.
+Use `zxh64` by default, `zxh128` to compare billions of items, `zxh32` to save space.
 
 zxhash is not made to resist attacks: collisions are easy to build on purpose. For untrusted data or
 authentication, use SHA-256 or BLAKE3; for passwords, Argon2; for hash tables with untrusted keys,
@@ -103,15 +104,15 @@ Every option is in the [man page](src/cli/zxhsum.1.md).
 
 ## Quality
 
-- **[SMHasher3](https://gitlab.com/fwojcik/smhasher3)**: 252 / 252 for `zxh64`, `zxh32`,
+- **[SMHasher3](https://gitlab.com/fwojcik/smhasher3)**: 252 / 252 for `zxh32`, `zxh64`, 
   `zxh128`, its high half alone, and `zxh64` and `zxh128` with short keys padded to reach each
   of the two loops. All tests but speed, with `--extra`. Reproduce with `tests/smhasher3/run.sh`.
   Logs, and those of rurban/smhasher: [docs/quality](docs/quality/README.md).
 
   | SMHasher3 name | Hash | Verification value |
   |:---|:---|:---|
-  | `zxhash-64` | `zxh64` | `0x49B8C42E` |
   | `zxhash-32` | `zxh32` | `0xEB1F33D9` |
+  | `zxhash-64` | `zxh64` | `0x49B8C42E` |
   | `zxhash-128` | `zxh128` | `0xE2D7C995` |
 
 - **Collisions**: 100, 92 and 96 found for 98 expected, with `zxh64` on 16, 255 and 1024 bytes,
@@ -123,7 +124,7 @@ Every option is in the [man page](src/cli/zxhsum.1.md).
   `make fuzz`.
 - **Same results everywhere**: CI runs the tests on Linux, macOS, Windows, WebAssembly, and
   32-bit and big-endian targets.
-
+    
 ## License & Credits
 
 Copyright (c) Bertrand Lebonnois, [BSD 3-Clause](LICENSE).

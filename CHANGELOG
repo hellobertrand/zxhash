@@ -1,4 +1,4 @@
-Unreleased
+[v0.1.0] - 2026-12-31
 api: Add LASX and LSX backends for LoongArch (#18)
 api: Add RVV backend for RISC-V (#16)
 api: Adds optional run-time CPU dispatch for x86-64 (#5)
