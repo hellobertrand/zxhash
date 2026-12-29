@@ -10,8 +10,8 @@
  * @brief The functions of zxhash.h, with the backend picked at run time.
  *
  * Optional: zxhash.h alone picks its backend at compile time. For one binary that uses AVX2 or
- * AVX-512 on the x86-64 CPUs that have them, or SVE2 on the ARM ones, with Linux or Android.
- * Elsewhere, these are the functions of zxhash.h.
+ * AVX-512 on the x86-64 CPUs that have them, SVE2 on the ARM ones, with Linux or Android, or LASX
+ * on the LoongArch ones, with Linux. Elsewhere, these are the functions of zxhash.h.
  * Same results as zxhash.h, on every CPU. Needs zxhash_dispatch.c, see docs/INSTALL.md.
  */
 #ifndef ZXHASH_DISPATCH_H

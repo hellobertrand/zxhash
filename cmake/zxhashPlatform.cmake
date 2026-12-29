@@ -50,6 +50,39 @@ unsigned long zxh_sve2_probe(void) {
         message(STATUS "zxhash: the compiler has no SVE2 - the run-time dispatch keeps to NEON.")
     endif()
 endif()
+# LSX and LASX are looked for at run time on Linux: older compilers cannot compile them.
+set(ZXH_TARGET_LOONGARCH_LASX OFF)
+unset(ZXH_COMPILER_LOONGARCH_LINUX CACHE)
+check_c_source_compiles("
+#if !defined(__loongarch64) || !defined(__linux__)
+#error not 64-bit LoongArch with Linux
+#endif
+int zxh_loongarch_probe;" ZXH_COMPILER_LOONGARCH_LINUX)
+if(ZXH_COMPILER_LOONGARCH_LINUX)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_FLAGS "-Werror -mlasx")
+    unset(ZXH_COMPILER_LASX CACHE)
+    check_c_source_compiles("
+#include <lasxintrin.h>
+#include <lsxintrin.h>
+#include <sys/auxv.h>
+#if !defined(__loongarch_sx) || !defined(__loongarch_asx)
+#error no LASX
+#endif
+unsigned long zxh_lasx_probe(void* p);
+unsigned long zxh_lasx_probe(void* p) {
+    __lasx_xvst(__lasx_xvreplgr2vr_d(1), p, 0);
+    __lsx_vst(__lsx_vreplgr2vr_d(1), p, 0);
+    return getauxval(AT_HWCAP);
+}" ZXH_COMPILER_LASX)
+    cmake_pop_check_state()
+    if(ZXH_COMPILER_LASX)
+        set(ZXH_TARGET_LOONGARCH_LASX ON)
+    else()
+        message(STATUS "zxhash: the compiler has no LASX - no run-time dispatch.")
+    endif()
+endif()
 set(CMAKE_TRY_COMPILE_TARGET_TYPE "${_zxh_try_type}")
 if(ZXH_COMPILER_X86_64)
     set(ZXH_TARGET_X86 ON)

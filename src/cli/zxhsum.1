@@ -26,7 +26,8 @@ attacks: somebody can build a different file with the same hash.
 Use \f[B]sha256sum\f[R](1) against that.
 .PP
 On x86\-64, the AVX\-512, AVX2 or SSE2 code is picked for the CPU in
-use, and on 64\-bit ARM with Linux, the SVE2 or NEON code.
+use; on 64\-bit ARM with Linux, the SVE2 or NEON code; on LoongArch with
+Linux, the LASX, LSX or scalar code.
 Elsewhere, the code is chosen when \f[B]zxhsum\f[R] is built: NEON by
 default on other 64\-bit ARM systems.
 Hashes are the same on every machine.

@@ -171,6 +171,15 @@ jobs:
             cross_prefix: loongarch64-linux-gnu
             cmake_processor: loongarch64
             qemu_binary: qemu-loongarch64
+            backend: lasx
+          - name: loong64-dispatch-lsx
+            tier: 2
+            cross_pkg: g++-loongarch64-linux-gnu
+            cross_prefix: loongarch64-linux-gnu
+            cmake_processor: loongarch64
+            qemu_binary: qemu-loongarch64
+            qemu_cpu: "la464,lasx=off"
+            backend: lsx
           - name: loong64-lasx
             tier: 2
             cross_pkg: g++-loongarch64-linux-gnu
@@ -186,6 +195,7 @@ jobs:
             cmake_processor: loongarch64
             cmake_c_flags: "-march=loongarch64"
             qemu_binary: qemu-loongarch64
+            backend: lasx
           # Tier 3
           - name: armv6
             tier: 3
