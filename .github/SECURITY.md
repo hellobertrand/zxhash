@@ -15,3 +15,9 @@ Only the latest release is maintained.
 **Please do not report security vulnerabilities through public GitHub issues.**
 
 If you have discovered a security issue in zxhash, please email us privately at **zxc.codec@gmail.com**.
+
+## Verifying a Release
+
+Each release has a `checksums.sha256` file signed with minisign, an SPDX SBOM and an SLSA provenance
+file, and each archive has a GitHub build attestation. The commands are in [docs/INSTALL.md](../docs/INSTALL.md#release-archives). If a
+check fails, do not use the file, and report it to the address above.

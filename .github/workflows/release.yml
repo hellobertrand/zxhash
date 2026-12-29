@@ -1,0 +1,305 @@
+name: Release
+
+# Every run builds and tests the release files. They are only published with a GitHub release.
+on:
+  workflow_dispatch:
+  push:
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, 'release/**' ]
+    paths:
+      - 'src/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'libzxhash.pc.in'
+      - 'sbom.spdx.json.in'
+      - '.github/workflows/release.yml'
+      - '.github/scripts/package-release.sh'
+  release:
+    types: [ published ]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
+concurrency:
+  # The event too: publishing creates the tag, and the tag's run must not cancel the release.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+jobs:
+  # vX.Y.0 must be on main and vX.Y.Z (Z > 0) on release/X.Y (see CONTRIBUTING.md),
+  # checked on the tag push and again before the release files are published.
+  tag-placement:
+    name: Check the tag's branch
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none # only the commit graph is needed
+          persist-credentials: false
+
+      - name: Check that the tag is reachable from its branch
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if [[ ! "$tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-.+)?$ ]]; then
+            echo "::error::$tag is not a vX.Y.Z tag"
+            exit 1
+          fi
+          line="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          if [ "${BASH_REMATCH[3]}" = 0 ]; then
+            branch=main
+          else
+            branch="release/$line"
+          fi
+          # ^{commit}: an annotated or signed tag is an object of its own.
+          commit=$(git rev-parse "refs/tags/$tag^{commit}")
+          if ! git rev-parse --verify --quiet "refs/remotes/origin/$branch" > /dev/null; then
+            echo "::error::$tag belongs on $branch, which does not exist: create it from v$line.0 first"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$commit" "origin/$branch"; then
+            echo "::error::$tag points to ${commit:0:10}, which is not on $branch"
+            exit 1
+          fi
+          echo "$tag (${commit:0:10}) is on $branch"
+
+  source:
+    name: Source archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the version, compare it with the tag
+        id: version
+        run: |
+          part() { sed -nE "s/^#define ZXH_VERSION_$1 ([0-9]+)$/\1/p" src/lib/zxhash.h; }
+          version="$(part MAJOR).$(part MINOR).$(part PATCH)"
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::no version in zxhash.h"; exit 1; }
+          # v1.0.0-rc1 is a pre-release of 1.0.0.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="${GITHUB_REF_NAME#v}"
+            if [ "${tag%%-*}" != "$version" ]; then
+              echo "::error::the tag is $GITHUB_REF_NAME, zxhash.h says $version"
+              exit 1
+            fi
+            version="$tag"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Archive
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: git archive --format=tar --prefix="zxhash-$VERSION/" HEAD | gzip -n -9 > "zxhash-$VERSION.tar.gz"
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-source
+          path: zxhash-*.tar.gz
+          if-no-files-found: error
+
+  binary:
+    name: ${{ matrix.platform }}
+    needs: source
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x86_64, os: ubuntu-24.04 }
+          - { platform: linux-arm64, os: ubuntu-24.04-arm }
+          - { platform: macos-x86_64, os: macos-26-intel, flags: -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 }
+          - { platform: macos-arm64, os: macos-26, flags: -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 }
+          # The C runtime is inside: no Visual C++ redistributable to install.
+          - { platform: windows-x86_64, os: windows-2025, flags: -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded }
+          - { platform: windows-arm64, os: windows-11-arm, flags: -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded }
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+      PLATFORM: ${{ matrix.platform }}
+      FLAGS: ${{ matrix.flags }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: |
+          [ "$RUNNER_OS" != Linux ] || export CC=gcc-14
+          # shellcheck disable=SC2086 # no flag on Linux
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZXH_NATIVE_ARCH=OFF $FLAGS
+          cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --parallel 4
+
+      - name: Package
+        run: .github/scripts/package-release.sh build "$VERSION" "$PLATFORM"
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.platform }}
+          path: zxhash-${{ env.VERSION }}-${{ matrix.platform }}.*
+          if-no-files-found: error
+
+  sbom:
+    name: SBOM
+    needs: source
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fill in the template
+        env:
+          VERSION: ${{ needs.source.outputs.version }}
+        run: |
+          # The purl names a Git ref: the tag, or the commit when there is none.
+          [ "$GITHUB_REF_TYPE" = tag ] && ref="$GITHUB_REF_NAME" || ref="$GITHUB_SHA"
+          sbom="zxhash-$VERSION-sbom.spdx.json"
+          sed -e "s|@VERSION@|$VERSION|g" -e "s|@COMMIT@|$GITHUB_SHA|g" -e "s|@REF@|$ref|g" \
+              -e "s|@CREATED@|$(date -u +%Y-%m-%dT%H:%M:%SZ)|g" sbom.spdx.json.in > "$sbom"
+          jq . "$sbom"
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-sbom
+          path: zxhash-*-sbom.spdx.json
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    if: github.event_name == 'release'
+    needs: [ tag-placement, source, binary, sbom ]
+    outputs:
+      digests: ${{ steps.sums.outputs.digests }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release-signing
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download the archives and the SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+
+      - name: Write checksums.sha256
+        id: sums
+        working-directory: release
+        run: |
+          ls -l
+          [ "$(find . -type f | wc -l)" -eq 8 ] || { echo "::error::expected 7 archives and the SBOM"; exit 1; }
+          sha256sum -- * > "$RUNNER_TEMP/checksums.sha256"
+          mv "$RUNNER_TEMP/checksums.sha256" .
+          echo "digests=$(base64 -w0 < checksums.sha256)" >> "$GITHUB_OUTPUT"
+
+      - name: Sign checksums.sha256
+        working-directory: release
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          [ -n "$MINISIGN_SECRET_KEY" ] || { echo "::error::the MINISIGN_SECRET_KEY secret is missing"; exit 1; }
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends minisign
+          # Never inside release/, which is uploaded whole.
+          key="$RUNNER_TEMP/minisign.key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key")
+          printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s "$key" -m checksums.sha256
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/zxhash-*
+
+      - name: Attach the files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" release/* --clobber
+
+  provenance:
+    name: SLSA provenance
+    needs: publish
+    permissions:
+      actions: read
+      contents: write
+      id-token: write # keyless signing via Sigstore
+    # By tag, not by commit: the generator refuses anything else.
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
+    with:
+      base64-subjects: ${{ needs.publish.outputs.digests }}
+      upload-assets: false
+
+  attach-provenance:
+    name: Attach SLSA provenance
+    needs: provenance
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      PROVENANCE: ${{ needs.provenance.outputs.provenance-name }}
+    steps:
+      - name: Download the provenance
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.PROVENANCE }}
+
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" "$PROVENANCE" --clobber
+
+  # Publishing ticks "Set as the latest release" by default: a patch on an older line
+  # (v1.0.1 after v1.1.0) hands the badge back to the newest version.
+  latest-release:
+    name: Keep the newest version as latest
+    needs: tag-placement
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Mark the newest release as latest
+        run: |
+          released=$(gh api --paginate "repos/$GH_REPO/releases" \
+              --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
+          # This release counts too: the list may not include it yet.
+          newest=$(printf '%s\n' "$GITHUB_REF_NAME" "$released" |
+            { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -n 1)
+          if [ -n "$newest" ] && [ "$newest" != "$GITHUB_REF_NAME" ]; then
+            echo "$GITHUB_REF_NAME is older than $newest: $newest stays the latest release"
+            gh release edit "$newest" --latest
+          fi
