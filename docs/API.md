@@ -80,7 +80,7 @@ than promised gives wrong results.
 
 `zxhash_dispatch.h`, optional, holds the same functions with the backend picked for the CPU the
 program runs on. It has a file to compile: see
-[INSTALL.md](INSTALL.md#one-binary-for-several-x86-64-cpus).
+[INSTALL.md](INSTALL.md#one-binary-for-several-cpus).
 
 | Function | Same as |
 |---|---|
@@ -88,8 +88,8 @@ program runs on. It has a file to compile: see
 | `zxh_update_dispatch` | `zxh_update`; the other streaming functions are those of `zxhash.h` |
 | `zxh_backend_dispatch` | `zxh_backend` |
 
-Results are the same. On x86-64 it chooses between AVX-512, AVX2 and SSE2; elsewhere there is one
-backend, and nothing to choose.
+Results are the same. On x86-64 it chooses between AVX-512, AVX2 and SSE2, and on 64-bit ARM with
+Linux or Android between SVE2 and NEON; elsewhere there is one backend, and nothing to choose.
 
 ## What it is not for
 

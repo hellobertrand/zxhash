@@ -18,6 +18,9 @@
 #else
 #include <intrin.h>
 #endif
+#elif defined(ZXH_DISPATCH_ARM64)
+#include <setjmp.h>
+#include <signal.h>
 #endif
 
 typedef struct {
@@ -27,13 +30,17 @@ typedef struct {
     void (*update)(zxh_state_t* st, const void* p, size_t len);
 } variant_t;
 
-#if defined(ZXH_DISPATCH_X86)
+#if defined(ZXH_DISPATCH_X86) || defined(ZXH_DISPATCH_ARM64)
 #define DECLARE(isa)                                                 \
     uint64_t zxh64_##isa(const void* p, size_t len, uint64_t seed);  \
     zxh128_t zxh128_##isa(const void* p, size_t len, uint64_t seed); \
     void zxh_update_##isa(zxh_state_t* st, const void* p, size_t len);
+#endif
+#if defined(ZXH_DISPATCH_X86)
 DECLARE(avx2)
 DECLARE(avx512)
+#elif defined(ZXH_DISPATCH_ARM64)
+DECLARE(sve2)
 #endif
 
 #if defined(ZXH_DISPATCH_X86)
@@ -72,6 +79,19 @@ static const char* expected_backend(void) {
     if ((r[1] & wide) == wide && (saved & 0xE0) == 0xE0) return "avx512";
     return r[1] >> 5 & 1 ? "avx2" : "sse2";
 }
+#elif defined(ZXH_DISPATCH_ARM64)
+/* The same by running an SVE2 instruction. Only once: the signal stays blocked afterwards. */
+static jmp_buf no_sve2;
+static void on_sigill(int sig) {
+    (void)sig;
+    longjmp(no_sve2, 1);
+}
+static const char* expected_backend(void) {
+    if (signal(SIGILL, on_sigill) == SIG_ERR || setjmp(no_sve2)) return "neon";
+    __asm__ volatile(".inst 0x44c24820" : : : "v0"); /* umlalb z0.d, z1.s, z2.s */
+    signal(SIGILL, SIG_DFL);
+    return "sve2";
+}
 #endif
 
 static uint8_t data[70000];
@@ -100,6 +120,14 @@ int main(void) {
         printf("FAIL this CPU should get %s\n", expected_backend());
         failures++;
     }
+#elif defined(ZXH_DISPATCH_ARM64)
+    if (!strcmp(zxh_backend(), "neon")) {
+        const char* const want = expected_backend();
+        if (strcmp(best, want)) {
+            printf("FAIL this CPU should get %s\n", want);
+            failures++;
+        }
+    }
 #endif
 
     v[n].name = "dispatch";
@@ -122,6 +150,13 @@ int main(void) {
         v[n].hash64 = zxh64_avx512;
         v[n].hash128 = zxh128_avx512;
         v[n++].update = zxh_update_avx512;
+    }
+#elif defined(ZXH_DISPATCH_ARM64)
+    if (!strcmp(best, "sve2")) {
+        v[n].name = "sve2";
+        v[n].hash64 = zxh64_sve2;
+        v[n].hash128 = zxh128_sve2;
+        v[n++].update = zxh_update_sve2;
     }
 #endif
 

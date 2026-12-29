@@ -112,6 +112,24 @@ jobs:
             cmake_c_flags: "-march=armv9-a"
             qemu_binary: qemu-aarch64
             qemu_cpu: "max,sve256=on,sve512=on"
+          # Built for NEON: the run-time dispatch must pick SVE2 only on the CPUs that have it.
+          # The A64FX has SVE, but not SVE2.
+          - name: arm64-dispatch-sve2
+            tier: 2
+            cross_pkg: g++-aarch64-linux-gnu
+            cross_prefix: aarch64-linux-gnu
+            cmake_processor: aarch64
+            qemu_binary: qemu-aarch64
+            qemu_cpu: neoverse-n2
+            backend: sve2
+          - name: arm64-dispatch-neon
+            tier: 2
+            cross_pkg: g++-aarch64-linux-gnu
+            cross_prefix: aarch64-linux-gnu
+            cmake_processor: aarch64
+            qemu_binary: qemu-aarch64
+            qemu_cpu: a64fx
+            backend: neon
           - name: ppc64le
             tier: 2
             cross_pkg: g++-powerpc64le-linux-gnu
@@ -286,6 +304,12 @@ jobs:
           fi
 
           cmake --build build --parallel
+
+          if [ -n "${{ matrix.backend }}" ]; then
+              ${EMULATOR//;/ } ./build/zxhash_test_dispatch | tee dispatch.txt
+              grep -q 'dispatched to ${{ matrix.backend }}$' dispatch.txt
+          fi
+
           ctest --test-dir build --output-on-failure -L quick -j"$(nproc)"
 
   # ===========================================================================
