@@ -18,6 +18,11 @@
 #if defined(_WIN32) && (defined(ZXH_AVX2) || defined(ZXH_AVX512))
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(ZXH_SVE2) && defined(__linux__)
+#include <sys/auxv.h>
+#if !defined(HWCAP2_SVE2) /* musl */
+#define HWCAP2_SVE2 (1U << 1)
+#endif
 #endif
 
 static void* xmalloc(size_t n) {
@@ -643,6 +648,8 @@ static int cpu_ok(void) {
     return __builtin_cpu_supports("avx512f") != 0;
 #elif defined(ZXH_AVX2) && defined(__GNUC__)
     return __builtin_cpu_supports("avx2") != 0;
+#elif defined(ZXH_SVE2) && defined(__linux__)
+    return (getauxval(AT_HWCAP2) & HWCAP2_SVE2) != 0;
 #else
     return 1;
 #endif
