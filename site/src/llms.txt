@@ -1,0 +1,51 @@
+# zxhash
+
+> zxhash (libzxhash) is a very fast non-cryptographic hash in a single C99 header (no dependency, BSD 3-Clause), built for bulk data: files, pages, blocks and archives. It returns 32, 64 or 128 bits, the same on every machine. Current release: {{VERSION}}.
+
+## When to use it
+
+- Detecting damaged data, comparing copies, caches and build tools, deduplication of your own data, hash tables with trusted keys.
+- Use `zxh64` by default, `zxh128` to compare billions of items, `zxh32` to save space.
+- Not for anything an attacker can influence: collisions are easy to build on purpose, for every output size. Use SHA-256 or BLAKE3 for untrusted data, Argon2 for passwords, SipHash for hash tables with untrusted keys.
+- Results may change before version 1.0: do not store them long term yet.
+- Below 4 KiB, rapidhash or XXH3 is often faster, mostly on x86. Without SIMD, rapidhash is more than twice as fast.
+
+## C API
+
+```c
+#include "zxhash.h"
+
+uint64_t h64  = zxh64(data, size, 0);    /* 0 is the seed */
+uint32_t h32  = zxh32(data, size, 0);
+zxh128_t h128 = zxh128(data, size, 0);   /* h128.lo is h64 */
+
+zxh_state_t st;                          /* no allocation */
+zxh_init(&st, 0);
+zxh_update(&st, data, size);             /* as many times as needed */
+uint64_t h = zxh_digest64(&st);          /* also zxh_digest32, zxh_digest128 */
+```
+
+- The functions are `static inline`: copy `src/lib/zxhash.h`, there is nothing to link.
+- `data` needs no alignment and may be `NULL` when `size` is 0. No function can fail.
+- One-shot and streaming results are equal. A digest does not change the state: more data can follow.
+- One state must not be used by two threads at once. Do not store a state: only results are portable.
+- To store a result, write it in a fixed byte order.
+- The SIMD backend is picked at compile time from the compiler flags (`-mavx2`, `-march=native`...). For one binary that adapts to the CPU, compile `zxhash_dispatch.c` and call `zxh64_dispatch()`, `zxh32_dispatch()`, `zxh128_dispatch()` and `zxh_update_dispatch()`.
+
+## Command line
+
+`zxhsum FILE...` prints hashes, `zxhsum -c LIST` checks them, `-a 32|64|128` picks the size, `-s N` the seed, `--tag` and `-j` (JSON Lines) the format.
+
+## Install
+
+- Header: `https://raw.githubusercontent.com/hellobertrand/zxhash/v{{VERSION}}/src/lib/zxhash.h`
+- CMake target `zxhash::zxhash` (subdirectory, FetchContent or `find_package(zxhash)`), pkg-config `libzxhash`.
+
+## Documentation
+
+{{DOCS}}
+- [Source code](https://github.com/hellobertrand/zxhash)
+
+## Benchmarks
+
+{{BENCH}}

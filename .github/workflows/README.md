@@ -13,5 +13,6 @@
 | `release.yml` | PR (sources), tag `v*`, GitHub release | Builds and tests the archives for Linux, macOS and Windows, and the SPDX SBOM; checks that the tag is on its branch; publishes the files, signed and with their SLSA provenance, with a GitHub release only (needs the `MINISIGN_SECRET_KEY` and `MINISIGN_PASSWORD` secrets) |
 | `changelog.yml` | push to `bump/**` and `release/**`, manual | Generates `CHANGELOG` with git-cliff, as an artifact |
 | `scorecard.yml` | weekly, push to main | OSSF Scorecard |
+| `pages.yml` | push to main and PR (`site/**`), GitHub release, manual | Builds [libzxhash.org](https://libzxhash.org) from [`site/`](../../site/README.md) and the docs of the newest release; deploys it to Cloudflare from `main` or for the newest release only, so not for PRs, manual runs on other branches, prereleases or older releases (needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets of the `cloudflare` environment) |
 
 "Push" means push to `main` or `release/**`. Every workflow can also be started by hand.

@@ -8,3 +8,10 @@ updates:
     labels:
       - "dependencies"
       - "ci"
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: monthly
+    labels:
+      - "dependencies"
+      - "website"

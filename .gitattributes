@@ -1,2 +1,5 @@
 # Sources: LF everywhere, clang-format and the SPDX check rely on it.
 * text=auto eol=lf
+
+# Kept out of `git archive`, GitHub's source tarballs and the release source archive.
+/site export-ignore
