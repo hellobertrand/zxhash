@@ -15,7 +15,7 @@
 
 zxhash is a very fast non-cryptographic hash. It detects accidents, such as a damaged copy or a failing disk, not attacks: somebody can build a different file with the same hash. Use **sha256sum**(1) against that.
 
-On x86-64, the AVX-512, AVX2 or SSE2 code is picked for the CPU in use, and on 64-bit ARM with Linux, the SVE2 or NEON code. Elsewhere, the code is chosen when **zxhsum** is built: NEON by default on other 64-bit ARM systems. Hashes are the same on every machine.
+On x86-64, the AVX-512, AVX2 or SSE2 code is picked for the CPU in use; on 64-bit ARM with Linux, the SVE2 or NEON code; on LoongArch with Linux, the LASX, LSX or scalar code. Elsewhere, the code is chosen when **zxhsum** is built: NEON by default on other 64-bit ARM systems. Hashes are the same on every machine.
 
 ## OPTIONS
 Short options can be grouped (**-cq**), and options may follow files. `--` ends the options.

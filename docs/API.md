@@ -66,7 +66,7 @@ a result.
 The backend follows the compiler flags: `-mavx2`, `-mavx512f`, `-march=native`, `/arch:AVX2`.
 Without any, x86-64 gets SSE2 and AArch64 gets NEON. SVE2, about 20 % faster on Neoverse V2, needs
 `-march=armv9-a`. LoongArch gets LSX if the compiler enables it, as GCC 14 does by default; else
-`-mlsx`. LASX, about 30 % faster in the cache, needs `-mlasx`. To choose at run time, see below.
+`-mlsx`. LASX, up to twice faster in the cache, needs `-mlasx`. To choose at run time, see below.
 
 RISC-V gets the scalar backend, which runs on any 64-bit CPU. The RVV backend needs the vector
 extension, version 1.0: `-march=rv64gcv`. It then uses 128 bits of the registers. When every target
@@ -88,8 +88,9 @@ program runs on. It has a file to compile: see
 | `zxh_update_dispatch` | `zxh_update`; the other streaming functions are those of `zxhash.h` |
 | `zxh_backend_dispatch` | `zxh_backend` |
 
-Results are the same. On x86-64 it chooses between AVX-512, AVX2 and SSE2, and on 64-bit ARM with
-Linux or Android between SVE2 and NEON; elsewhere there is one backend, and nothing to choose.
+Results are the same. On x86-64 it chooses between AVX-512, AVX2 and SSE2, on 64-bit ARM with Linux
+or Android between SVE2 and NEON, and on 64-bit LoongArch with Linux between LASX, LSX and scalar
+code; elsewhere there is one backend, and nothing to choose.
 
 ## What it is not for
 

@@ -76,7 +76,7 @@ tar cf - photos | zxhsum</code></pre>
   <li><strong>One header.</strong> C99 or C++11, no dependency, no allocation, no global state. The functions are thread-safe.</li>
   <li><strong>Same result everywhere.</strong> AVX-512, AVX2, SSE2, SVE2, NEON, RVV, LASX, LSX, WebAssembly SIMD128 and scalar code all agree, on little-endian and big-endian machines.</li>
   <li><strong>One-shot or streaming.</strong> The result does not depend on how the data was cut. The state takes about 1.2&nbsp;KB, on the stack if you like.</li>
-  <li><strong>One binary for several CPUs.</strong> <a href="/docs/api/#run-time-dispatch">Run-time dispatch</a>, optional, picks AVX-512, AVX2 or SSE2 on x86-64, and SVE2 or NEON on 64-bit ARM with Linux or Android.</li>
+  <li><strong>One binary for several CPUs.</strong> <a href="/docs/api/#run-time-dispatch">Run-time dispatch</a>, optional, picks AVX-512, AVX2 or SSE2 on x86-64, SVE2 or NEON on 64-bit ARM with Linux or Android, and LASX or LSX on LoongArch with Linux.</li>
   <li><strong>Any input.</strong> No alignment needed, nothing read outside the buffer, more than 4&nbsp;GiB in a stream on 32-bit machines too.</li>
   <li><strong>Specified.</strong> The <a href="/docs/specification/">specification</a> is enough to write another implementation, and comes with reference values.</li>
 </ul>
@@ -119,7 +119,7 @@ tar cf - photos | zxhsum</code></pre>
     <tr><td>x86-64</td><td>AVX-512, AVX2, SSE2</td><td>At compile time, or at run time with <code>zxhash_dispatch.h</code></td></tr>
     <tr><td>64-bit ARM</td><td>SVE2, NEON</td><td>The same, at run time with Linux or Android</td></tr>
     <tr><td>RISC-V</td><td>RVV 1.0</td><td>With <code>-march=rv64gcv</code></td></tr>
-    <tr><td>LoongArch</td><td>LASX, LSX</td><td>With <code>-mlasx</code> or <code>-mlsx</code></td></tr>
+    <tr><td>LoongArch</td><td>LASX, LSX</td><td>With <code>-mlasx</code> or <code>-mlsx</code>, or at run time with Linux</td></tr>
     <tr><td>WebAssembly</td><td>SIMD128</td><td></td></tr>
     <tr><td>Other targets</td><td>Scalar code</td><td>32-bit and big-endian machines included</td></tr>
     <tr><td>Language, dependencies</td><td>C99 or C++11, none</td><td></td></tr>

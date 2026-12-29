@@ -35,10 +35,11 @@ cc app.c $(pkg-config --cflags libzxhash)
 
 ## One binary for several CPUs
 
-`zxhash.h` picks its backend when it is compiled: SSE2 on x86-64 and NEON on 64-bit ARM, unless the
-compiler is told otherwise. To use AVX2, AVX-512 or SVE2 on the CPUs that have them, link to the
-optional `zxhash::dispatch` instead, from a subdirectory or FetchContent (it is not installed), and
-call the [`_dispatch` functions](API.md#run-time-dispatch):
+`zxhash.h` picks its backend when it is compiled: SSE2 on x86-64, NEON on 64-bit ARM and LSX on
+LoongArch with a recent compiler, unless the compiler is told otherwise. To use AVX2, AVX-512, SVE2
+or LASX on the CPUs that have them, link to the optional `zxhash::dispatch` instead, from a
+subdirectory or FetchContent (it is not installed), and call the
+[`_dispatch` functions](API.md#run-time-dispatch):
 
 ```cmake
 add_subdirectory(third_party/zxhash)
@@ -60,11 +61,20 @@ cc -O3 -DZXH_DISPATCH_ARM64 -c zxhash_dispatch.c -o dispatch.o
 cc -O3 -DZXH_VARIANT=sve2 -march=armv8-a+sve2 -c zxhash_dispatch.c -o sve2.o
 ```
 
+On 64-bit LoongArch with Linux, with GCC 14, Clang 18 or later:
+
+```bash
+cc -O3 -DZXH_DISPATCH_LOONGARCH -c zxhash_dispatch.c -o dispatch.o
+cc -O3 -DZXH_VARIANT=lsx -mlsx -c zxhash_dispatch.c -o lsx.o
+cc -O3 -DZXH_VARIANT=lasx -mlasx -c zxhash_dispatch.c -o lasx.o
+```
+
 For a shared library, add `-fPIC -fvisibility=hidden` to these commands; CMake does it already.
 On other CPUs, compile the file once, without `-D` or `-m` options.
 
 The dispatcher goes up from the flags of your build, never below them: for a binary meant for other
-machines, do not build with `-march=native`, `-mavx2` or `-march=armv9-a`, with CMake or without.
+machines, do not build with `-march=native`, `-mavx2`, `-march=armv9-a` or `-mlasx`, with CMake or
+without.
 
 On Windows before 10 version 2004, and on Server 2019, the system does not report AVX2 and AVX-512:
 SSE2 is used, with the same results. On ARM, macOS and Windows always get NEON.

@@ -13,13 +13,17 @@
  * On 64-bit ARM with Linux or Android:
  *   cc -O3 -DZXH_DISPATCH_ARM64 -c zxhash_dispatch.c -o dispatch.o
  *   cc -O3 -DZXH_VARIANT=sve2 -march=armv8-a+sve2 -c zxhash_dispatch.c -o sve2.o
+ * On 64-bit LoongArch with Linux:
+ *   cc -O3 -DZXH_DISPATCH_LOONGARCH -c zxhash_dispatch.c -o dispatch.o
+ *   cc -O3 -DZXH_VARIANT=lsx -mlsx -c zxhash_dispatch.c -o lsx.o
+ *   cc -O3 -DZXH_VARIANT=lasx -mlasx -c zxhash_dispatch.c -o lasx.o
  * In a shared library, add -fPIC -fvisibility=hidden. Hidden, because two libraries that export
  * these functions, from two versions of zxhash, could call each other's and get other results.
  * Without ZXH_DISPATCH_* the dispatcher needs no variant, and calls zxhash.h as compiled.
  *
  * A variant must hold nothing the rest of the program could call by accident: a function shared
- * with other files, compiled here with AVX or SVE2, would crash the CPUs without it. zxhash.h is
- * safe, its functions are static.
+ * with other files, compiled here with AVX, SVE2 or LASX, would crash the CPUs without it.
+ * zxhash.h is safe, its functions are static.
  */
 #include "zxhash_dispatch.h"
 
@@ -31,6 +35,8 @@
 ZXH_DECLARE(avx2)
 ZXH_DECLARE(avx512)
 ZXH_DECLARE(sve2)
+ZXH_DECLARE(lsx)
+ZXH_DECLARE(lasx)
 
 #if defined(ZXH_VARIANT)
 
@@ -39,6 +45,8 @@ ZXH_DECLARE(sve2)
 #define ZXH_ID_avx2 2
 #define ZXH_ID_avx512 512
 #define ZXH_ID_sve2 9
+#define ZXH_ID_lsx 128
+#define ZXH_ID_lasx 256
 #define ZXH_ID_(isa) ZXH_ID_##isa
 #define ZXH_ID(isa) ZXH_ID_(isa)
 #if ZXH_ID(ZXH_VARIANT) == 2 && !defined(__AVX2__)
@@ -50,8 +58,15 @@ ZXH_DECLARE(sve2)
 #elif ZXH_ID(ZXH_VARIANT) == 9 && !defined(__ARM_FEATURE_SVE2)
 /* cppcheck-suppress preprocessorErrorDirective */
 #error "ZXH_VARIANT=sve2 needs -march=armv8-a+sve2"
-#elif ZXH_ID(ZXH_VARIANT) != 2 && ZXH_ID(ZXH_VARIANT) != 512 && ZXH_ID(ZXH_VARIANT) != 9
-#error "ZXH_VARIANT is avx2, avx512 or sve2"
+#elif ZXH_ID(ZXH_VARIANT) == 128 && !defined(__loongarch_sx)
+/* cppcheck-suppress preprocessorErrorDirective */
+#error "ZXH_VARIANT=lsx needs -mlsx"
+#elif ZXH_ID(ZXH_VARIANT) == 256 && !defined(__loongarch_asx)
+/* cppcheck-suppress preprocessorErrorDirective */
+#error "ZXH_VARIANT=lasx needs -mlasx"
+#elif ZXH_ID(ZXH_VARIANT) != 2 && ZXH_ID(ZXH_VARIANT) != 512 && ZXH_ID(ZXH_VARIANT) != 9 && \
+    ZXH_ID(ZXH_VARIANT) != 128 && ZXH_ID(ZXH_VARIANT) != 256
+#error "ZXH_VARIANT is avx2, avx512, sve2, lsx or lasx"
 #endif
 
 #define ZXH_DEFINE_(isa)                                                                           \
@@ -64,12 +79,18 @@ ZXH_DECLARE(sve2)
 #define ZXH_DEFINE(isa) ZXH_DEFINE_(isa)
 ZXH_DEFINE(ZXH_VARIANT)
 
-#elif defined(ZXH_DISPATCH_X86) || defined(ZXH_DISPATCH_ARM64)
+#elif defined(ZXH_DISPATCH_X86) || defined(ZXH_DISPATCH_ARM64) || defined(ZXH_DISPATCH_LOONGARCH)
 
 #if defined(ZXH_DISPATCH_ARM64)
 #include <sys/auxv.h>
 #if !defined(HWCAP2_SVE2) /* musl */
 #define HWCAP2_SVE2 (1U << 1)
+#endif
+#elif defined(ZXH_DISPATCH_LOONGARCH)
+#include <sys/auxv.h>
+#if !defined(HWCAP_LOONGARCH_LASX) /* musl */
+#define HWCAP_LOONGARCH_LSX (1U << 4)
+#define HWCAP_LOONGARCH_LASX (1U << 5)
 #endif
 #elif defined(_MSC_VER)
 #define WIN32_LEAN_AND_MEAN
@@ -87,6 +108,9 @@ typedef struct {
 static const zxh_table_t zxh_base = {zxh64, zxh128, zxh_update, zxh_backend};
 #if defined(ZXH_DISPATCH_ARM64)
 static const zxh_table_t zxh_sve2 = {zxh64_sve2, zxh128_sve2, zxh_update_sve2, zxh_backend_sve2};
+#elif defined(ZXH_DISPATCH_LOONGARCH)
+static const zxh_table_t zxh_lsx = {zxh64_lsx, zxh128_lsx, zxh_update_lsx, zxh_backend_lsx};
+static const zxh_table_t zxh_lasx = {zxh64_lasx, zxh128_lasx, zxh_update_lasx, zxh_backend_lasx};
 #else
 static const zxh_table_t zxh_avx2 = {zxh64_avx2, zxh128_avx2, zxh_update_avx2, zxh_backend_avx2};
 static const zxh_table_t zxh_avx512 = {zxh64_avx512, zxh128_avx512, zxh_update_avx512,
@@ -97,6 +121,10 @@ static const zxh_table_t zxh_avx512 = {zxh64_avx512, zxh128_avx512, zxh_update_a
 static const zxh_table_t* zxh_detect(void) {
 #if defined(ZXH_DISPATCH_ARM64)
     if (getauxval(AT_HWCAP2) & HWCAP2_SVE2) return &zxh_sve2;
+#elif defined(ZXH_DISPATCH_LOONGARCH)
+    const unsigned long caps = getauxval(AT_HWCAP);
+    if (caps & HWCAP_LOONGARCH_LASX) return &zxh_lasx;
+    if (caps & HWCAP_LOONGARCH_LSX) return &zxh_lsx;
 #elif defined(_MSC_VER)
     if (IsProcessorFeaturePresent(41)) { /* PF_AVX512F_INSTRUCTIONS_AVAILABLE */
         /* /arch:AVX512 also lets the compiler use DQ, CD, BW and VL */
@@ -114,9 +142,10 @@ static const zxh_table_t* zxh_detect(void) {
     return &zxh_base;
 }
 
-/* Threads may race to set it: they all store the same address, of a constant. */
+/* Threads may race to set it: they all store the same address, of a constant. Not atomic on
+ * LoongArch, where gcc adds a memory barrier to the read: about 20 ns per call on 3C5000L. */
 static const zxh_table_t* zxh_table(void) {
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) || defined(ZXH_DISPATCH_LOONGARCH)
     static const zxh_table_t* volatile table;
     const zxh_table_t* t = table;
     if (!t) table = t = zxh_detect();

@@ -18,7 +18,7 @@
 #else
 #include <intrin.h>
 #endif
-#elif defined(ZXH_DISPATCH_ARM64)
+#elif defined(ZXH_DISPATCH_ARM64) || defined(ZXH_DISPATCH_LOONGARCH)
 #include <setjmp.h>
 #include <signal.h>
 #endif
@@ -30,7 +30,7 @@ typedef struct {
     void (*update)(zxh_state_t* st, const void* p, size_t len);
 } variant_t;
 
-#if defined(ZXH_DISPATCH_X86) || defined(ZXH_DISPATCH_ARM64)
+#if defined(ZXH_DISPATCH_X86) || defined(ZXH_DISPATCH_ARM64) || defined(ZXH_DISPATCH_LOONGARCH)
 #define DECLARE(isa)                                                 \
     uint64_t zxh64_##isa(const void* p, size_t len, uint64_t seed);  \
     zxh128_t zxh128_##isa(const void* p, size_t len, uint64_t seed); \
@@ -41,6 +41,9 @@ DECLARE(avx2)
 DECLARE(avx512)
 #elif defined(ZXH_DISPATCH_ARM64)
 DECLARE(sve2)
+#elif defined(ZXH_DISPATCH_LOONGARCH)
+DECLARE(lsx)
+DECLARE(lasx)
 #endif
 
 #if defined(ZXH_DISPATCH_X86)
@@ -92,6 +95,19 @@ static const char* expected_backend(void) {
     signal(SIGILL, SIG_DFL);
     return "sve2";
 }
+#elif defined(ZXH_DISPATCH_LOONGARCH)
+/* The same by running a LASX instruction. Only once: the signal stays blocked afterwards. */
+static jmp_buf no_lasx;
+static void on_sigill(int sig) {
+    (void)sig;
+    longjmp(no_lasx, 1);
+}
+static const char* expected_backend(void) {
+    if (signal(SIGILL, on_sigill) == SIG_ERR || setjmp(no_lasx)) return "lsx";
+    __asm__ volatile(".word 0x769f0c00" : : : "$f0"); /* xvreplgr2vr.d $xr0, $zero */
+    signal(SIGILL, SIG_DFL);
+    return "lasx";
+}
 #endif
 
 static uint8_t data[70000];
@@ -128,6 +144,14 @@ int main(void) {
             failures++;
         }
     }
+#elif defined(ZXH_DISPATCH_LOONGARCH)
+    if (!strcmp(zxh_backend(), "lsx")) {
+        const char* const want = expected_backend();
+        if (strcmp(best, want)) {
+            printf("FAIL this CPU should get %s\n", want);
+            failures++;
+        }
+    }
 #endif
 
     v[n].name = "dispatch";
@@ -157,6 +181,19 @@ int main(void) {
         v[n].hash64 = zxh64_sve2;
         v[n].hash128 = zxh128_sve2;
         v[n++].update = zxh_update_sve2;
+    }
+#elif defined(ZXH_DISPATCH_LOONGARCH)
+    if (!strcmp(best, "lsx") || !strcmp(best, "lasx")) {
+        v[n].name = "lsx";
+        v[n].hash64 = zxh64_lsx;
+        v[n].hash128 = zxh128_lsx;
+        v[n++].update = zxh_update_lsx;
+    }
+    if (!strcmp(best, "lasx")) {
+        v[n].name = "lasx";
+        v[n].hash64 = zxh64_lasx;
+        v[n].hash128 = zxh128_lasx;
+        v[n++].update = zxh_update_lasx;
     }
 #endif
 

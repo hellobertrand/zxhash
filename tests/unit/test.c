@@ -23,6 +23,12 @@
 #if !defined(HWCAP2_SVE2) /* musl */
 #define HWCAP2_SVE2 (1U << 1)
 #endif
+#elif (defined(ZXH_LASX) || defined(ZXH_LSX)) && defined(__linux__)
+#include <sys/auxv.h>
+#if !defined(HWCAP_LOONGARCH_LASX) /* musl */
+#define HWCAP_LOONGARCH_LSX (1U << 4)
+#define HWCAP_LOONGARCH_LASX (1U << 5)
+#endif
 #endif
 
 static void* xmalloc(size_t n) {
@@ -650,6 +656,10 @@ static int cpu_ok(void) {
     return __builtin_cpu_supports("avx2") != 0;
 #elif defined(ZXH_SVE2) && defined(__linux__)
     return (getauxval(AT_HWCAP2) & HWCAP2_SVE2) != 0;
+#elif defined(ZXH_LASX) && defined(__linux__)
+    return (getauxval(AT_HWCAP) & HWCAP_LOONGARCH_LASX) != 0;
+#elif defined(ZXH_LSX) && defined(__linux__)
+    return (getauxval(AT_HWCAP) & HWCAP_LOONGARCH_LSX) != 0;
 #else
     return 1;
 #endif
