@@ -37,10 +37,6 @@ MACHINES = [
     ("Neoverse V2", "Neoverse V2", "SVE2"),
     ("EPYC 9B45", "AMD Zen 5", "AVX-512"),
     ("EPYC 7B13", "AMD Zen 3", "AVX2"),
-]
-
-# Only in the curves.
-MORE_MACHINES = [
     ("Loongson 3C5000L", "Loongson 3C5000L", "LASX"),
     ("SpacemiT X60", "SpacemiT X60", "RVV"),
 ]
@@ -195,10 +191,9 @@ def curve_plot(box, rows, names, step, every, highest=0):
 def chart_curves(curves, names):
     """Every size from 1 byte to 2 MiB, one panel per CPU, with an inset for the short ones."""
     top, w, h, gap, at = 172, 384, 250, 76, 512 << 10
-    machines = MACHINES + MORE_MACHINES
-    lines = math.ceil(len(machines) / 2)
+    lines = math.ceil(len(MACHINES) / 2)
     body = [unit(top + i * (h + gap), h) for i in range(lines)]
-    for i, (cpu, name, simd) in enumerate(machines):
+    for i, (cpu, name, simd) in enumerate(MACHINES):
         rows = curves[cpu]
         x0, y0 = 64 + (i % 2) * 456, top + (i // 2) * (h + gap)
         body.append(f'<text x="{x0}" y="{y0 - 14}" class="pt">{name} '
@@ -238,8 +233,9 @@ def chart_curves(curves, names):
 
 def chart_stream(stream):
     """BENCHMARKS: 512 KiB given to the streaming API in pieces, one panel per machine."""
-    top, h = 172, 240
-    body = [unit(top, h)]
+    top, h, gap = 172, 240, 76
+    lines = math.ceil(len(MACHINES) / 3)
+    body = [unit(top + i * (h + gap), h) for i in range(lines)]
     ahead = None  # the first piece from which zxhash leads on every CPU
     for i, (_, name, simd) in enumerate(MACHINES):
         col = next((c for c in stream if c.split(" (")[0] in name), None)
@@ -251,35 +247,36 @@ def chart_stream(stream):
         while lead and rows[pieces[lead - 1]][0] > rows[pieces[lead - 1]][1]:
             lead -= 1
         ahead = lead if ahead is None else max(ahead, lead)
-        x0, w = 54 + 230 * i, 196
+        x0, y0, w = 54 + 306 * (i % 3), top + (i // 3) * (h + gap), 272
         note = f"{simd}, {col.split('(', 1)[1].rstrip(')')}" if "(" in col else simd
-        b, scale = panel((x0, top, w, h), name, note, max(max(v) for v in rows.values()))
+        b, scale = panel((x0, y0, w, h), name, note, max(max(v) for v in rows.values()))
         body += b
         xs = [x0 + 14 + (w - 28) * k / (len(pieces) - 1) for k in range(len(pieces))]
         for k, hname in ((1, "XXH3-64"), (0, "zxh64")):  # zxhash drawn last, on top
             c = COLORS[hname]
-            pts = [(round(x, 1), round(top + h - v[k] * scale, 1)) for x, v in zip(xs, rows.values())]
+            pts = [(round(x, 1), round(y0 + h - v[k] * scale, 1)) for x, v in zip(xs, rows.values())]
             body.append(f'<path class="ln k{c}" d="M' + "L".join(f"{fmt(x)} {fmt(y)}" for x, y in pts)
                         + '"/>')
             body += [f'<circle class="s{c} ring" cx="{fmt(x)}" cy="{fmt(y)}" r="4.5"/>' for x, y in pts]
         last = rows[pieces[-1]]
         body.append(f'<text x="{fmt(round(xs[-1], 1))}" '
-                    f'y="{fmt(round(top + h - last[0] * scale - 10, 1))}" class="num b m">{last[0]:.1f}</text>')
-        body.append(pill(x0 + w / 2, top + 4, last[0] / last[1], " at 64 KiB"))
+                    f'y="{fmt(round(y0 + h - last[0] * scale - 10, 1))}" class="num b m">{last[0]:.1f}</text>')
+        body.append(pill(x0 + w / 2, y0 + 4, last[0] / last[1], " at 64 KiB"))
         for x, piece in zip(xs, pieces):
             short = piece.replace(" bytes", "").replace(" KiB", "K")
-            body.append(f'<text x="{fmt(round(x, 1))}" y="{top + h + 17}" class="mu num m">{short}</text>')
+            body.append(f'<text x="{fmt(round(x, 1))}" y="{y0 + h + 17}" class="mu num m">{short}</text>')
     title = "Streaming"
     if ahead < len(pieces):
-        title += f": faster than XXH3 from {pieces[ahead]} pieces on these four CPUs"
+        title += f": faster than XXH3 from {pieces[ahead]} pieces on these six CPUs"
     note = "512 KiB given to the update function in pieces, by size of the piece, each CPU on its own scale."
     label = (
         "Streaming throughput of zxhash and XXH3, 64 and 128-bit, when 512 KiB are given in pieces "
-        "of 64 bytes to 64 KiB, on four CPUs"
+        "of 64 bytes to 64 KiB, on six CPUs"
     )
     # The 128-bit hashes share the update function: their curves are the same.
     keys = legend(42, 108, ["zxh64", "XXH3-64"], labels=["zxh64, zxh128", "XXH3-64, XXH3-128"])
-    return svg(960, top + h + 40, label, heading(title, note, RIGHT) + keys + body)
+    height = top + lines * (h + gap) - gap + 40
+    return svg(960, height, label, heading(title, note, RIGHT) + keys + body)
 
 
 def main():
