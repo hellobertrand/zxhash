@@ -140,9 +140,11 @@ static void color_init(color_t mode) {
 
 static void print_version(void) {
     const uint16_t one = 1;
-    printf("zxhsum v%d.%d.%d (build %s %d-bit %s, %s), by Bertrand Lebonnois\n", ZXH_VERSION_MAJOR,
-           ZXH_VERSION_MINOR, ZXH_VERSION_PATCH, ARCH, (int)(8 * sizeof(void*)),
-           *(const uint8_t*)&one ? "LE" : "BE", zxh_backend_dispatch());
+    const char* p;
+    printf("zxhsum v%d.%d.%d (build %s %d-bit %s + ", ZXH_VERSION_MAJOR, ZXH_VERSION_MINOR,
+           ZXH_VERSION_PATCH, ARCH, (int)(8 * sizeof(void*)), *(const uint8_t*)&one ? "LE" : "BE");
+    for (p = zxh_backend_dispatch(); *p; p++) putchar(toupper((unsigned char)*p));
+    printf("), by Bertrand Lebonnois\n");
 }
 
 /* A name holding a line break or a backslash is escaped, and its line starts with a backslash, as

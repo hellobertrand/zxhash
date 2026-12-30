@@ -68,7 +68,7 @@ Benchmark:
 Others:
 
 **-V**, **--version**
-: Print the version, the architecture and the code in use, such as `avx2` or `neon`.
+: Print the version, the architecture and the code in use, such as `AVX2` or `NEON`.
 
 **-h**, **--help**
 : Print a short help.

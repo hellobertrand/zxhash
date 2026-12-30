@@ -126,7 +126,7 @@ foreach(option -h --help)
     run(0 "^Usage" ${option})
 endforeach()
 foreach(option -V --version)
-    run(0 "^zxhsum v[0-9.]+ \\(build [a-z0-9_]+ (32|64)-bit (LE|BE), [a-z0-9-]+\\), by " ${option})
+    run(0 "^zxhsum v[0-9.]+ \\(build [a-z0-9_]+ (32|64)-bit (LE|BE) \\+ [A-Z0-9-]+\\), by " ${option})
 endforeach()
 
 # Seeds: decimal or hexadecimal, up to 2^64 - 1; kept in the list, so that -c needs none.
