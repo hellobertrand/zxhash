@@ -669,25 +669,24 @@ static void data_grow(data_t* d, size_t room) {
 static int data_load(data_t* d, const char* name) {
     const int from_stdin = !strcmp(name, "-");
     FILE* const f = from_stdin ? stdin : open_file(name);
-    size_t n;
+    size_t n, wanted;
     int error;
     if (!f) {
         complain(name, strerror(errno));
         return 0;
     }
     errno = 0;
-    do {
-        if (d->size == d->room) {
-            if (d->room > SIZE_MAX / 4) {
-                if (!from_stdin) fclose(f);
-                complain(name, "too large");
-                return 0;
-            }
-            data_grow(d, d->room ? 2 * d->room : sizeof buffer);
+    do { /* the block is full, or there is none yet */
+        if (d->room > SIZE_MAX / 4) {
+            if (!from_stdin) fclose(f);
+            complain(name, "too large");
+            return 0;
         }
-        n = fread(d->p + d->size, 1, d->room - d->size, f);
+        data_grow(d, d->room ? 2 * d->room : sizeof buffer);
+        wanted = d->room - d->size;
+        n = fread(d->p + d->size, 1, wanted, f);
         d->size += n;
-    } while (d->size == d->room); /* less is the end or an error */
+    } while (n == wanted); /* less is the end or an error */
     error = ferror(f) ? (errno ? errno : EIO) : 0;
     if (!from_stdin) fclose(f);
     if (error || !d->size) {
