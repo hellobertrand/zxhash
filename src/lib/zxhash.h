@@ -660,9 +660,13 @@ ZXH_INLINE void zxh_join(uint64_t* j, const uint64_t* a) {
 /* Software prefetch distance in bytes, 0 for none. Speed only: it never faults. */
 #if !defined(ZXH_PREFETCH)
 #if defined(__AVX512F__)
-#define ZXH_PREFETCH 1024 * 3
+#define ZXH_PREFETCH (64 * 48)
 #elif defined(ZXH_LASX) || defined(ZXH_LSX)
-#define ZXH_PREFETCH 320
+#define ZXH_PREFETCH (64 * 5)
+#elif defined(ZXH_AVX2)
+#define ZXH_PREFETCH (64 * 8)
+#elif defined(ZXH_SVE2)
+#define ZXH_PREFETCH (64 * 96)
 #else
 #define ZXH_PREFETCH 0
 #endif
@@ -679,13 +683,19 @@ ZXH_INLINE void zxh_join(uint64_t* j, const uint64_t* a) {
 #define ZXH_FETCH(q) __builtin_prefetch((const void*)(q))
 #endif
 #if defined(ZXH_FETCH)
-ZXH_INLINE void zxh_prefetch(const uint8_t* p) {
-    const uintptr_t q = (uintptr_t)p + ZXH_PREFETCH;
+/* Not past the last stride, but with AVX-512 */
+ZXH_INLINE void zxh_prefetch(const uint8_t* p, const uint8_t* last) {
+    uintptr_t q = (uintptr_t)p + ZXH_PREFETCH;
     int i;
+#if defined(ZXH_AVX512)
+    (void)last;
+#else
+    if (q > (uintptr_t)last) q = (uintptr_t)last;
+#endif
     for (i = 0; i < ZXH_STRIDE; i += 64) ZXH_FETCH(q + (uintptr_t)i);
 }
 #else
-#define zxh_prefetch(p) ((void)0)
+#define zxh_prefetch(p, last) ((void)0)
 #endif
 
 /* s[2] for zxh_mid. The last block counts twice: with weight 2, a word read again loses a bit. */
@@ -735,7 +745,7 @@ ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t s
         const zxh_v vs = ZXH_SET1(seed);
         ZXH_REGS(ZXH_INIT)
         do {
-            zxh_prefetch(p);
+            zxh_prefetch(p, last);
             ZXH_STEPS
             p += ZXH_STRIDE;
         } while (p < last);
@@ -867,17 +877,26 @@ ZXH_INLINE size_t zxh_pending(const zxh_state_t* st) {
     return st->len ? (size_t)((st->len - 1) % ZXH_STRIDE) + 1 : 0;
 }
 
-/* Absorbs n > 0 strides. */
-ZXH_NOSCHED ZXH_NOINLINE void zxh_strides(uint64_t* a, const uint8_t* p, size_t n) {
+/* Absorbs n > 0 strides: the one at p, then those from rest on. In one call, so that the state is
+ * loaded and stored once. */
+ZXH_NOSCHED ZXH_NOINLINE void zxh_strides(uint64_t* a, const uint8_t* p, const uint8_t* rest,
+                                          size_t n) {
 #if defined(ZXH_W)
     ZXH_REGS(ZXH_GET)
-    do {
-        zxh_prefetch(p);
+    for (;;) {
+#if defined(ZXH_AVX512) /* slower on the others, from the cache */
+        zxh_prefetch(p, p);
+#endif
         ZXH_STEPS
-        p += ZXH_STRIDE;
-    } while (--n);
+        if (--n == 0) break;
+        p = rest;
+        rest += ZXH_STRIDE;
+    }
     ZXH_REGS(ZXH_PUT)
 #else
+    zxh_step(a, p);
+    n--;
+    p = rest;
     /* The copy cannot overlap p, so that clang vectorizes where it may; not worth it when short. */
     if (n >= 8) {
         uint64_t b[ZXH_LANES];
@@ -939,6 +958,7 @@ static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
     const uint8_t* p = (const uint8_t*)ptr;
     const size_t n = zxh_pending(st), room = ZXH_STRIDE - n;
     uint8_t* const next = st->buf + ZXH_STRIDE;
+    size_t strides;
     if (len == 0) return;
     st->len += len;
     if (len <= room) {
@@ -949,16 +969,15 @@ static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
         ZXH_MEMCPY(next + n, p, room);
         p += room;
         len -= room;
-        zxh_strides(st->a, next, 1);
-        ZXH_MEMCPY(st->buf, next, ZXH_STRIDE);
     }
-    if (len > ZXH_STRIDE) { /* straight from the input */
-        const size_t strides = (len - 1) / ZXH_STRIDE;
-        zxh_strides(st->a, p, strides);
-        p += strides * ZXH_STRIDE;
-        len -= strides * ZXH_STRIDE;
-        ZXH_MEMCPY(st->buf, p - ZXH_STRIDE, ZXH_STRIDE);
-    }
+    strides = (len - 1) / ZXH_STRIDE; /* straight from the input, at least one if n is 0 */
+    if (n)
+        zxh_strides(st->a, next, p, strides + 1);
+    else
+        zxh_strides(st->a, p, p + ZXH_STRIDE, strides);
+    p += strides * ZXH_STRIDE;
+    len -= strides * ZXH_STRIDE;
+    ZXH_MEMCPY(st->buf, strides ? p - ZXH_STRIDE : next, ZXH_STRIDE);
     ZXH_MEMCPY(next, p, len);
 }
 

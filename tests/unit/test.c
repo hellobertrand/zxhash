@@ -260,6 +260,17 @@ static void t_streaming(void) {
             check(zxh_digest64(&st) == zxh64(s, n, n), "stream, two pieces", n, i);
         }
     }
+    for (i = 1; i <= 384; i++) /* pending bytes, then a piece that ends around each stride */
+        for (k = 384; k <= 5 * 384; k += 384)
+            for (t = 0; t < 3; t++) {
+                n = k + t - 1;
+                zxh_init(&st, n);
+                feed(&st, s, i);
+                feed(&st, s + i, n);
+                same(&st, zxh128(s, i + n, n), "stream, pending then strides", i, n);
+                feed(&st, s + i + n, 1000); /* what it kept is right too */
+                check(zxh_digest64(&st) == zxh64(s, i + n + 1000, n), "stream, third piece", i, n);
+            }
     for (t = 0; t < 400; t++) { /* random pieces, empty ones included */
         const uint64_t seed = rnd();
         n = (size_t)(rnd() % (t % 4 ? 6000 : N));
