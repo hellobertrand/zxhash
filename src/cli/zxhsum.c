@@ -51,7 +51,7 @@ static void print_version(void);
 static void print_help(void) {
     print_version();
     printf(
-        "Print or check file hashes using the very fast non-cryptographic hash zxhash\n\n"
+        "Print or check file hashes using the very fast non-cryptographic hash ZXHASH\n\n"
         "Usage: zxhsum [<options>] [<file>]...\n\n"
         "With no file, or when file is -, reads the standard input.\n\n"
         "Options:\n"
@@ -144,7 +144,7 @@ static void color_init(color_t mode) {
 static void print_version(void) {
     const uint16_t one = 1;
     const char* p;
-    printf("zxhsum v%d.%d.%d (build %s %d-bit %s + ", ZXH_VERSION_MAJOR, ZXH_VERSION_MINOR,
+    printf("ZXHASH CLI v%d.%d.%d (build %s %d-bit %s + ", ZXH_VERSION_MAJOR, ZXH_VERSION_MINOR,
            ZXH_VERSION_PATCH, ARCH, (int)(8 * sizeof(void*)), *(const uint8_t*)&one ? "LE" : "BE");
     for (p = zxh_backend_dispatch(); *p; p++) putchar(toupper((unsigned char)*p));
     printf("), by Bertrand Lebonnois\n");
