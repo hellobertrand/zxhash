@@ -5,14 +5,15 @@
  * Copyright (c) Bertrand Lebonnois.
  */
 
-/* zxhsum: prints or checks the hashes of files, in the manner of sha256sum. */
+/* zxhsum: prints or checks the hashes of files, in the manner of sha256sum, or measures the speed
+ * of the hashes. */
 
 /* Files of 2 GiB and more on 32-bit systems. Before the first include. */
 #if !defined(_FILE_OFFSET_BITS)
 #define _FILE_OFFSET_BITS 64
 #endif
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
-#define _POSIX_C_SOURCE 200809L /* lstat() */
+#define _POSIX_C_SOURCE 200809L /* lstat(), clock_gettime() */
 #endif
 
 #include <ctype.h>
@@ -33,6 +34,7 @@
 #endif
 #else
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -44,11 +46,14 @@ typedef struct {
     uint64_t seed;
 } algo_t;
 
+static void print_version(void);
+
 static void print_help(void) {
+    print_version();
     printf(
+        "Print or check file hashes using the very fast non-cryptographic hash zxhash\n\n"
         "Usage: zxhsum [<options>] [<file>]...\n\n"
-        "Prints or checks the zxhash hashes of files. With no file, or when file is -,\n"
-        "reads the standard input.\n\n"
+        "With no file, or when file is -, reads the standard input.\n\n"
         "Options:\n"
         "  -a, --algo N          Algorithm, by its size in bits: 32, 64 or 128 {64}\n"
         "  -s, --seed N          Seed, decimal or 0x hexadecimal {0}\n"
@@ -62,6 +67,10 @@ static void print_help(void) {
         "      --ignore-missing  Skip the files that do not exist\n"
         "  -w, --warn            Tell which lines are not understood\n"
         "      --color MODE      Color the results: auto, always or never {auto}\n\n"
+        "Benchmark:\n"
+        "  -b, --bench           Measure the speed on each file, or on a sample of 100 KB\n"
+        "                        without any: all the algorithms, or that of -a\n"
+        "  -i, --iterations N    Runs of about 1 second, the best is kept {3}\n\n"
         "Special Options:\n"
         "  -V, --version         Show version information\n"
         "  -h, --help            Show this help message\n\n"
@@ -134,9 +143,11 @@ static void color_init(color_t mode) {
 
 static void print_version(void) {
     const uint16_t one = 1;
-    printf("zxhsum v%d.%d.%d (build %s %d-bit %s, %s), by Bertrand Lebonnois\n", ZXH_VERSION_MAJOR,
-           ZXH_VERSION_MINOR, ZXH_VERSION_PATCH, ARCH, (int)(8 * sizeof(void*)),
-           *(const uint8_t*)&one ? "LE" : "BE", zxh_backend_dispatch());
+    const char* p;
+    printf("zxhsum v%d.%d.%d (build %s %d-bit %s + ", ZXH_VERSION_MAJOR, ZXH_VERSION_MINOR,
+           ZXH_VERSION_PATCH, ARCH, (int)(8 * sizeof(void*)), *(const uint8_t*)&one ? "LE" : "BE");
+    for (p = zxh_backend_dispatch(); *p; p++) putchar(toupper((unsigned char)*p));
+    printf("), by Bertrand Lebonnois\n");
 }
 
 /* A name holding a line break or a backslash is escaped, and its line starts with a backslash, as
@@ -504,7 +515,8 @@ static int parse(char* line, size_t len, entry_t* e) {
 
 typedef struct {
     algo_t algo;
-    int algo_given, files_from, check;
+    int bits_given, algo_given, files_from, check;
+    int bench, iterations;                   /* 0 iterations: not given */
     int quiet, status, ignore_missing, warn; /* with check only */
     color_t color;
 } settings_t;
@@ -618,6 +630,173 @@ static int do_list(const char* name, const settings_t* set) {
     return !error && n.ok && !(n.corrupted + n.unreadable + n.malformed);
 }
 
+/* Benchmark (-b): the speed of the one-shot functions on data in memory. */
+#define BENCH_SAMPLE 102400 /* bytes, as xxhsum */
+#define BENCH_ITERATIONS 3
+#define BENCH_SECONDS 1.0 /* aim of each run */
+
+static double now(void) {
+#if defined(_WIN32)
+    LARGE_INTEGER t, frequency;
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&t);
+    return (double)t.QuadPart / (double)frequency.QuadPart;
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
+#endif
+}
+
+/* Bytes in memory, aligned so that two runs of the program compare. */
+typedef struct {
+    void* block; /* to free */
+    uint8_t* p;
+    size_t size, room;
+} data_t;
+
+static void data_grow(data_t* d, size_t room) {
+    void* const block = resize(NULL, room + 63);
+    uint8_t* const p = (uint8_t*)block + (63 & (0 - (uintptr_t)block));
+    if (d->size) memcpy(p, d->p, d->size);
+    free(d->block);
+    d->block = block;
+    d->p = p;
+    d->room = room;
+}
+
+/* Reads a whole file. Returns 0 on failure, after a message. */
+static int data_load(data_t* d, const char* name) {
+    const int from_stdin = !strcmp(name, "-");
+    FILE* const f = from_stdin ? stdin : open_file(name);
+    size_t n, wanted;
+    int error;
+    if (!f) {
+        complain(name, strerror(errno));
+        return 0;
+    }
+    errno = 0;
+    do { /* the block is full, or there is none yet */
+        if (d->room > SIZE_MAX / 4) {
+            if (!from_stdin) fclose(f);
+            complain(name, "too large");
+            return 0;
+        }
+        data_grow(d, d->room ? 2 * d->room : sizeof buffer);
+        wanted = d->room - d->size;
+        n = fread(d->p + d->size, 1, wanted, f);
+        d->size += n;
+    } while (n == wanted); /* less is the end or an error */
+    error = ferror(f) ? (errno ? errno : EIO) : 0;
+    if (!from_stdin) fclose(f);
+    if (error || !d->size) {
+        complain(name, error ? strerror(error) : "nothing to measure, it is empty");
+        return 0;
+    }
+    return 1;
+}
+
+/* Seconds per hash, over a run of about BENCH_SECONDS. *passes is the number of hashes to start
+ * with, updated for the next run. */
+static double bench_run(const data_t* d, algo_t algo, uint64_t* passes) {
+    static volatile uint64_t sink;
+    for (;;) {
+        uint64_t h = algo.seed, i;
+        const double start = now();
+        double took;
+        for (i = 0; i < *passes; i++) { /* each hash waits for the previous one, its seed */
+            if (algo.bits == 32) {
+                h = zxh32_dispatch(d->p, d->size, h);
+            } else if (algo.bits == 64) {
+                h = zxh64_dispatch(d->p, d->size, h);
+            } else {
+                const zxh128_t v = zxh128_dispatch(d->p, d->size, h);
+                h = v.lo ^ v.hi;
+            }
+        }
+        took = now() - start;
+        sink = h;
+        (void)sink;
+        if (took >= BENCH_SECONDS / 2) {
+            const double each = took / (double)*passes;
+            *passes = (uint64_t)(BENCH_SECONDS / each) + 1;
+            return each;
+        }
+        /* too short to be scaled up precisely at first */
+        *passes = took < BENCH_SECONDS / 100
+                      ? *passes * 16
+                      : (uint64_t)((double)*passes * BENCH_SECONDS / took) + 1;
+    }
+}
+
+/* Best speed of an algorithm, on one line. name: NULL for the sample. */
+static void bench_algo(const char* name, const data_t* d, algo_t algo, int iterations) {
+    const int progress = !json_out && color_terminal(2);
+    uint64_t passes = 1;
+    double best = 0, speed = 0; /* seconds per hash, MB/s */
+    int i;
+    for (i = 1; i <= iterations; i++) {
+        double each;
+        if (progress) {
+            fprintf(stderr, "\rZXH%-3d  run %d/%d", algo.bits, i, iterations);
+            if (i > 1) fprintf(stderr, "  %10.1f MB/s", speed);
+            fflush(stderr);
+        }
+        each = bench_run(d, algo, &passes);
+        if (i == 1 || each < best) best = each;
+        speed = (double)d->size / best / 1e6;
+    }
+    if (progress) {
+        fprintf(stderr, "\r%50s\r", "");
+        fflush(stderr);
+    }
+    if (json_out) {
+        fputs("{\"file\":", stdout);
+        if (name)
+            print_json_name(name);
+        else
+            fputs("null", stdout);
+        printf(
+            ",\"size\":%llu,\"function\":\"ZXH%d\",\"seed\":\"%llu\",\"backend\":\"%s\","
+            "\"iterations\":%d,\"speed_mbps\":%.3f,\"hashes_per_second\":%.3f}\n",
+            (unsigned long long)d->size, algo.bits, (unsigned long long)algo.seed,
+            zxh_backend_dispatch(), iterations, speed, 1 / best);
+    } else {
+        printf("ZXH%-3d  %10.1f MB/s  %12.1f hashes/s\n", algo.bits, speed, 1 / best);
+    }
+    fflush(stdout); /* the next one takes a while */
+}
+
+/* name: NULL for the sample. */
+static int do_bench(const char* name, const settings_t* set) {
+    const int iterations = set->iterations ? set->iterations : BENCH_ITERATIONS;
+    data_t d = {NULL, NULL, 0, 0};
+    algo_t algo = set->algo;
+    int ok = 1;
+    if (name) {
+        ok = data_load(&d, name);
+    } else {
+        data_grow(&d, BENCH_SAMPLE);
+        for (; d.size < BENCH_SAMPLE; d.size++)
+            d.p[d.size] = (uint8_t)(((uint32_t)d.size * 2654435761U) >> 13);
+    }
+    if (ok) {
+        if (!json_out) {
+            if (name && needs_escape(name)) putchar('\\');
+            print_name(stdout, name ? name : "Sample");
+            printf(": %llu bytes, best of %d run(s)\n", (unsigned long long)d.size, iterations);
+            fflush(stdout);
+        }
+        if (set->bits_given)
+            bench_algo(name, &d, algo, iterations);
+        else
+            for (algo.bits = 32; algo.bits <= 128; algo.bits *= 2)
+                bench_algo(name, &d, algo, iterations);
+    }
+    free(d.block);
+    return ok;
+}
+
 static int bad_usage(const char* what, const char* arg) {
     fprintf(stderr, "zxhsum: %s%s\nTry 'zxhsum --help'.\n", what, arg);
     return 2;
@@ -630,11 +809,11 @@ static const struct {
     int letter;
     const char* name;
     int has_value;
-} options[] = {{'a', "algo", 1},  {'s', "seed", 1},      {FILES_FROM, "files-from", 0},
-               {'c', "check", 0}, {TAG, "tag", 0},       {'j', "json", 0},
-               {'q', "quiet", 0}, {STATUS, "status", 0}, {IGNORE_MISSING, "ignore-missing", 0},
-               {'w', "warn", 0},  {COLOR, "color", 1},   {'V', "version", 0},
-               {'h', "help", 0}};
+} options[] = {{'a', "algo", 1},       {'s', "seed", 1},      {FILES_FROM, "files-from", 0},
+               {'c', "check", 0},      {TAG, "tag", 0},       {'j', "json", 0},
+               {'q', "quiet", 0},      {STATUS, "status", 0}, {IGNORE_MISSING, "ignore-missing", 0},
+               {'w', "warn", 0},       {COLOR, "color", 1},   {'b', "bench", 0},
+               {'i', "iterations", 1}, {'V', "version", 0},   {'h', "help", 0}};
 enum { OPTIONS = sizeof options / sizeof *options };
 
 /* Returns the exit status if the program ends here, else -1. */
@@ -646,7 +825,7 @@ static int apply(settings_t* set, int letter, const char* value) {
             if (!number(value, 10, &v, &end) || *end || (v != 32 && v != 64 && v != 128))
                 return bad_usage("the algorithm is 32, 64 or 128, not ", value);
             set->algo.bits = (int)v;
-            set->algo_given = 1;
+            set->bits_given = set->algo_given = 1;
             return -1;
         case 's': {
             const int hexa = value[0] == '0' && (value[1] == 'x' || value[1] == 'X');
@@ -656,6 +835,14 @@ static int apply(settings_t* set, int letter, const char* value) {
             set->algo_given = 1;
             return -1;
         }
+        case 'b':
+            set->bench = 1;
+            return -1;
+        case 'i':
+            if (!number(value, 10, &v, &end) || *end || !v || v > 1000)
+                return bad_usage("the number of iterations is from 1 to 1000, not ", value);
+            set->iterations = (int)v;
+            return -1;
         case 'c':
             set->check = 1;
             return -1;
@@ -732,11 +919,12 @@ static int parse_option(settings_t* set, int argc, char** argv, int* i) {
 }
 
 static int do_argument(const char* name, const settings_t* set) {
+    if (set->bench) return do_bench(name, set);
     return set->check || set->files_from ? do_list(name, set) : print_sum(name, set->algo);
 }
 
 static int run(int argc, char** argv) {
-    settings_t set = {{64, 0}, 0, 0, 0, 0, 0, 0, 0, COLOR_AUTO};
+    settings_t set = {{64, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, COLOR_AUTO};
     const char* alone;
     int files = 0, ended = 0, ok = 1, i;
     for (i = 1; i < argc; i++) { /* options may follow files, which are moved to argv[0..] */
@@ -749,6 +937,9 @@ static int run(int argc, char** argv) {
             if (status >= 0) return status;
         }
     }
+    if (set.bench && (set.check || set.files_from || tag_out))
+        return bad_usage("-b has no use with -c, --files-from or --tag", "");
+    if (set.iterations && !set.bench) return bad_usage("-i needs -b", "");
     if (set.check && set.algo_given)
         return bad_usage("-a and -s have no use with -c: the list holds them", "");
     if (set.check && set.files_from) return bad_usage("--files-from has no use with -c", "");
@@ -761,8 +952,9 @@ static int run(int argc, char** argv) {
     if (alone && !set.check) return bad_usage(alone, " needs -c");
     if (set.check) color_init(set.color);
 
+    if (set.bench && !json_out) print_version();
     if (!files) {
-        ok = do_argument("-", &set);
+        ok = do_argument(set.bench ? NULL : "-", &set); /* a benchmark has its own sample */
     } else {
         for (i = 0; i < files; i++)
             if (!do_argument(argv[i], &set)) ok = 0;
