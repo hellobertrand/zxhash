@@ -14,6 +14,10 @@
 \f[B]zxhsum\f[R] \f[B]\-c\f[R] [\f[B]\-q\f[R]] [\f[B]\-w\f[R]]
 [\f[B]\-\-status\f[R]] [\f[B]\-\-ignore\-missing\f[R]] [\f[B]\-j\f[R]]
 [\f[B]\-\-color\f[R] \f[I]MODE\f[R]] [\f[I]LIST\f[R]]...
+.PP
+\f[B]zxhsum\f[R] \f[B]\-b\f[R] [\f[B]\-i\f[R] \f[I]N\f[R]]
+[\f[B]\-a\f[R] \f[I]N\f[R]] [\f[B]\-s\f[R] \f[I]N\f[R]] [\f[B]\-j\f[R]]
+[\f[I]FILE\f[R]]...
 .SH DESCRIPTION
 \f[B]zxhsum\f[R] prints the zxhash hash of each \f[I]FILE\f[R], one line
 per file, or checks files against such lines.
@@ -89,6 +93,17 @@ Color the results: \f[CR]always\f[R], \f[CR]never\f[R] or
 \f[CR]auto\f[R] (default), that is only on a terminal, and not when
 \f[CR]NO_COLOR\f[R] is set or \f[CR]TERM\f[R] is \f[CR]dumb\f[R].
 JSON never has colors.
+.PP
+Benchmark:
+.TP
+\f[B]\-b\f[R], \f[B]\-\-bench\f[R]
+Measure the speed of the hashes on each \f[I]FILE\f[R], or on a sample
+of 100 KB when there is none, see \f[B]BENCHMARK\f[R].
+All the algorithms are measured, or only that of \f[B]\-a\f[R].
+.TP
+\f[B]\-i\f[R], \f[B]\-\-iterations\f[R] \f[I]N\f[R]
+Number of runs for each algorithm, from 1 to 1000 (default: 3).
+Needs \f[B]\-b\f[R].
 .PP
 Others:
 .TP
@@ -182,6 +197,33 @@ as without \f[B]\-j\f[R].
 .PP
 JSON is always UTF\-8: in a name that is not, each invalid byte is
 written as U+FFFD.
+.SH BENCHMARK
+With \f[B]\-b\f[R], each \f[I]FILE\f[R] is first read into memory, so
+that the disk does not count: it must fit there.
+\f[CR]\-\f[R] is the standard input.
+An empty file is an error.
+.PP
+Each run hashes the data again and again for about one second, on one
+core, and the best run is kept.
+Each hash is the seed of the next one, and \f[B]\-s\f[R] gives the first
+seed.
+There is one line per algorithm, with the speed in MB/s (10\(ha6 bytes
+per second) and in hashes per second:
+.IP
+.EX
+Sample: 102400 bytes, best of 3 run(s)
+ZXH64      75879.7 MB/s      741012.9 hashes/s
+.EE
+.PP
+With \f[B]\-j\f[R], each line is an object, where \f[CR]file\f[R] is
+\f[CR]null\f[R] for the sample:
+.IP
+.EX
+{\(dqfile\(dq:null,\(dqsize\(dq:102400,\(dqfunction\(dq:\(dqZXH64\(dq,\(dqseed\(dq:\(dq0\(dq,\(dqbackend\(dq:\(dqneon\(dq,\(dqiterations\(dq:3,\(dqspeed_mbps\(dq:75879.721,\(dqhashes_per_second\(dq:741012.900}
+.EE
+.PP
+Small files fit in the cache of the CPU, large ones measure its memory
+too.
 .SH EXIT STATUS
 .TP
 \f[B]0\f[R]
@@ -253,6 +295,14 @@ zxhsum \-cqj sums.txt | jq \-r .file
 .IP
 .EX
 tar cf \- photos | zxhsum
+.EE
+.PP
+\f[B]The speed of each algorithm, then that of zxh128 on a file, with 5
+runs:\f[R]
+.IP
+.EX
+zxhsum \-b
+zxhsum \-b \-i 5 \-a 128 disk.iso
 .EE
 .SH BUGS
 Report bugs at \c

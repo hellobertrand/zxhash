@@ -34,7 +34,7 @@ uint64_t h = zxh_digest64(&st);          /* also zxh_digest32, zxh_digest128 */
 
 ## Command line
 
-`zxhsum FILE...` prints hashes, `zxhsum -c LIST` checks them, `-a 32|64|128` picks the size, `-s N` the seed, `--tag` and `-j` (JSON Lines) the format.
+`zxhsum FILE...` prints hashes, `zxhsum -c LIST` checks them, `-a 32|64|128` picks the size, `-s N` the seed, `--tag` and `-j` (JSON Lines) the format. `zxhsum -b [FILE...]` measures the speed, `-i N` sets the number of runs (default 3).
 
 ## Install
 

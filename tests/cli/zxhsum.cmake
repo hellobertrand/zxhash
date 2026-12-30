@@ -346,3 +346,22 @@ run(1 "^{\"file\":\"empty\",\"status\":\"corrupted\"}\n{[^\n]*unreadable\"}\n$" 
 file(WRITE "${DIR}/list" "\\db58c89da514b48d  a\"\\\\\\n\n")
 run(1 "^{\"file\":\"a.\"..?.?.?u000a\",\"status\":\"unreadable\"}\n$" -c -j list)
 run(2 "^$" --json=1 empty)
+
+# Benchmark: the speeds vary, not the lines. Each run takes about a second.
+set(speed " +[0-9.]+ MB/s +[0-9.]+ hashes/s\n")
+run(0 "^zxhsum v[^\n]*\nSample: 102400 bytes, best of 1 run.s.\nZXH32${speed}ZXH64${speed}ZXH128${speed}$"
+    --bench --iterations=1)
+run(0 "^zxhsum v[^\n]*\nbig: 640000 bytes, best of 3 run.s.\nZXH32${speed}$" -b -a 32 big)
+set(INPUT big)
+run(1 "^{\"file\":\"-\",\"size\":640000,\"function\":\"ZXH128\",\"seed\":\"7\",\"backend\":\"[a-z0-9]+\",\"iterations\":1,\"speed_mbps\":[0-9.]+,\"hashes_per_second\":[0-9.]+}\n$"
+    -bj -i1 -a128 -s7 - empty gone)
+unset(INPUT)
+expect_err("^zxhsum: empty: nothing to measure[^\n]*\nzxhsum: gone: [^\n]*\n$")
+foreach(count 0 -1 1x 1001 "")
+    run(2 "^$" -b "--iterations=${count}")
+endforeach()
+run(2 "^$" -b -i)
+run(2 "^$" -i 3 empty)
+foreach(option -c --files-from --tag -q)
+    run(2 "^$" -b ${option} empty)
+endforeach()

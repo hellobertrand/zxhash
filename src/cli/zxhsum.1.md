@@ -10,6 +10,8 @@
 
 **zxhsum** **-c** [**-q**] [**-w**] [**--status**] [**--ignore-missing**] [**-j**] [**--color** *MODE*] [*LIST*]...
 
+**zxhsum** **-b** [**-i** *N*] [**-a** *N*] [**-s** *N*] [**-j**] [*FILE*]...
+
 ## DESCRIPTION
 **zxhsum** prints the zxhash hash of each *FILE*, one line per file, or checks files against such lines. With no *FILE*, *NAMES* or *LIST*, or when it is `-`, it reads the standard input.
 
@@ -54,6 +56,14 @@ These options need **-c**:
 
 **--color** *MODE*
 : Color the results: `always`, `never` or `auto` (default), that is only on a terminal, and not when `NO_COLOR` is set or `TERM` is `dumb`. JSON never has colors.
+
+Benchmark:
+
+**-b**, **--bench**
+: Measure the speed of the hashes on each *FILE*, or on a sample of 100 KB when there is none, see **BENCHMARK**. All the algorithms are measured, or only that of **-a**.
+
+**-i**, **--iterations** *N*
+: Number of runs for each algorithm, from 1 to 1000 (default: 3). Needs **-b**.
 
 Others:
 
@@ -103,6 +113,20 @@ The seed is a string, because many programs round numbers above 2^53. With **-c*
 The status is `ok`, `corrupted` or `unreadable`. Messages still go to the standard error, and the exit status is the same as without **-j**.
 
 JSON is always UTF-8: in a name that is not, each invalid byte is written as U+FFFD.
+
+## BENCHMARK
+With **-b**, each *FILE* is first read into memory, so that the disk does not count: it must fit there. `-` is the standard input. An empty file is an error.
+
+Each run hashes the data again and again for about one second, on one core, and the best run is kept. Each hash is the seed of the next one, and **-s** gives the first seed. There is one line per algorithm, with the speed in MB/s (10^6 bytes per second) and in hashes per second:
+
+    Sample: 102400 bytes, best of 3 run(s)
+    ZXH64      75879.7 MB/s      741012.9 hashes/s
+
+With **-j**, each line is an object, where `file` is `null` for the sample:
+
+    {"file":null,"size":102400,"function":"ZXH64","seed":"0","backend":"neon","iterations":3,"speed_mbps":75879.721,"hashes_per_second":741012.900}
+
+Small files fit in the cache of the CPU, large ones measure its memory too.
 
 ## EXIT STATUS
 **0**
@@ -155,6 +179,11 @@ JSON is always UTF-8: in a name that is not, each invalid byte is written as U+F
 **From a pipe:**
 
     tar cf - photos | zxhsum
+
+**The speed of each algorithm, then that of zxh128 on a file, with 5 runs:**
+
+    zxhsum -b
+    zxhsum -b -i 5 -a 128 disk.iso
 
 ## BUGS
 Report bugs at <https://github.com/hellobertrand/zxhash/issues>.
