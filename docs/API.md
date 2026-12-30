@@ -73,6 +73,9 @@ extension, version 1.0: `-march=rv64gcv`. It then uses 128 bits of the registers
 CPU has wider ones, say so: `-march=rv64gcv_zvl256b`, or `zvl512b`. A CPU with narrower registers
 than promised gives wrong results.
 
+If every target CPU reads unaligned words fast, as the SpacemiT X60 does, `-mtune=generic-ooo` with
+GCC 14 speeds up inputs of up to 640 bytes.
+
 `ZXH_VERSION_MAJOR`, `ZXH_VERSION_MINOR`, `ZXH_VERSION_PATCH` and `ZXH_VERSION_NUMBER`
 (for example 100 for 0.1.0) give the version.
 

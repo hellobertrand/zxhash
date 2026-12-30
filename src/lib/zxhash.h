@@ -131,26 +131,104 @@ static const uint64_t zxh_k[52] = {
     0xCC06C31652EBF438ULL, 0xECEE65630A691E37ULL, 0x3E84ECB1763E79ADULL, 0x690ED476743AAE49ULL,
     0x774615D7B1A1F2E1ULL, 0x22B353F04F4F52DAULL, 0xE3DDD86BA71A5EB1ULL, 0xDF268ADEB6513356ULL};
 
-ZXH_INLINE uint64_t zxh_le64(const uint8_t* p) {
-    uint64_t v;
-#if defined(ZXH_BIG_ENDIAN)
-    int i;
-    v = 0;
-    for (i = 7; i >= 0; i--) v = (v << 8) | p[i];
+/* Hides where x comes from, so that the compiler neither vectorizes the scalar mixing nor rebuilds
+ * the keys 16 bits at a time: both are slower. */
+#if (defined(__x86_64__) || defined(__aarch64__) || defined(__loongarch64) || \
+     (defined(__riscv) && __riscv_xlen == 64)) &&                             \
+    defined(__GNUC__)
+#define ZXH_HIDE(x) __asm__("" : "+r"(x))
 #else
-    ZXH_MEMCPY(&v, p, sizeof v);
+#define ZXH_HIDE(x) ((void)0)
 #endif
-    return v;
-}
+
+/* By default, RISC-V compilers read every word byte by byte, even the aligned ones. */
+#if defined(__riscv) && defined(__GNUC__) && !defined(__riscv_misaligned_fast) && \
+    !defined(ZXH_BIG_ENDIAN)
+#define ZXH_STRICT_ALIGN 1
+#endif
 
 ZXH_INLINE uint64_t zxh_le32(const uint8_t* p) {
-#if defined(ZXH_BIG_ENDIAN)
+#if defined(ZXH_BIG_ENDIAN) || defined(ZXH_STRICT_ALIGN)
     return (uint64_t)p[0] | ((uint64_t)p[1] << 8) | ((uint64_t)p[2] << 16) | ((uint64_t)p[3] << 24);
 #else
     uint32_t v;
     ZXH_MEMCPY(&v, p, sizeof v);
     return v;
 #endif
+}
+
+/* p from zxh_align() or zxh_pair() */
+ZXH_INLINE uint64_t zxh_word(const uint8_t* p) {
+    uint64_t v;
+#if defined(ZXH_BIG_ENDIAN)
+    int i;
+    v = 0;
+    for (i = 7; i >= 0; i--) v = (v << 8) | p[i];
+#elif defined(ZXH_STRICT_ALIGN)
+    ZXH_MEMCPY(&v, __builtin_assume_aligned(p, 8), sizeof v);
+#else
+    ZXH_MEMCPY(&v, p, sizeof v);
+#endif
+    return v;
+}
+
+#if defined(ZXH_STRICT_ALIGN)
+ZXH_INLINE uint64_t zxh_bytes(const uint8_t* p) {
+    uint64_t v;
+#if defined(ZXH_RVV) /* a vector load */
+    ZXH_MEMCPY(&v, p, sizeof v);
+#else
+    v = zxh_le32(p) | (zxh_le32(p + 4) << 32);
+#endif
+    ZXH_HIDE(v); /* else clang reads aligned words this way too */
+    return v;
+}
+#endif
+
+ZXH_INLINE uint64_t zxh_le64(const uint8_t* p) {
+#if defined(ZXH_STRICT_ALIGN)
+    if ((uintptr_t)p % 8) return zxh_bytes(p);
+#endif
+    return zxh_word(p);
+}
+
+/* p, or w with its 16 bytes if reads must be aligned */
+ZXH_INLINE const uint8_t* zxh_pair(const uint8_t* p, uint64_t w[2]) {
+#if defined(ZXH_STRICT_ALIGN)
+    if ((uintptr_t)p % 8 == 0) {
+        w[0] = zxh_word(p);
+        w[1] = zxh_word(p + 8);
+    } else {
+#if defined(ZXH_RVV)
+        uint64_t v[2];
+        ZXH_MEMCPY(v, p, sizeof v);
+        w[0] = v[0];
+        w[1] = v[1];
+        ZXH_HIDE(w[0]);
+        ZXH_HIDE(w[1]);
+#else
+        w[0] = zxh_bytes(p);
+        w[1] = zxh_bytes(p + 8);
+#endif
+    }
+    return (const uint8_t*)w;
+#else
+    (void)w;
+    return p;
+#endif
+}
+
+/* p, or its n bytes copied to t if it is not aligned */
+ZXH_INLINE const uint8_t* zxh_align(const uint8_t* p, size_t n, uint64_t* t) {
+#if defined(ZXH_STRICT_ALIGN)
+    if ((uintptr_t)p % 8) {
+        ZXH_MEMCPY(t, p, n);
+        return (const uint8_t*)t;
+    }
+#endif
+    (void)n;
+    (void)t;
+    return p;
 }
 
 /* the two halves of the 128-bit product a * b */
@@ -180,14 +258,6 @@ ZXH_INLINE uint64_t zxh_fold(uint64_t a, uint64_t b) {
     return lo ^ hi;
 }
 
-/* Hides where x comes from, so that the compiler neither vectorizes the scalar mixing nor rebuilds
- * the keys 16 bits at a time: both are slower. */
-#if (defined(__x86_64__) || defined(__aarch64__) || defined(__loongarch64)) && defined(__GNUC__)
-#define ZXH_HIDE(x) __asm__("" : "+r"(x))
-#else
-#define ZXH_HIDE(x) ((void)0)
-#endif
-
 /* Mixes two words into the pair s. Adding them to their own product keeps a zero factor from
  * erasing the other one. */
 ZXH_INLINE void zxh_absorb(uint64_t s[2], uint64_t a, uint64_t b) {
@@ -202,11 +272,12 @@ ZXH_INLINE void zxh_absorb(uint64_t s[2], uint64_t a, uint64_t b) {
 /* The 16 bytes at p under key pair i. */
 ZXH_INLINE void zxh_piece(uint64_t s[3], const uint8_t* p, const uint64_t* k, size_t i,
                           uint64_t seed) {
-    uint64_t ka = k[2 * i] + seed, kb = k[2 * i + 1] + seed;
+    uint64_t ka = k[2 * i] + seed, kb = k[2 * i + 1] + seed, w[2];
     ZXH_HIDE(ka);
     ZXH_HIDE(kb);
-    s[2] += zxh_le64(p) + zxh_le64(p + 8);
-    zxh_absorb(s, zxh_le64(p) ^ ka, zxh_le64(p + 8) ^ kb);
+    p = zxh_pair(p, w);
+    s[2] += zxh_word(p) + zxh_word(p + 8);
+    zxh_absorb(s, zxh_word(p) ^ ka, zxh_word(p + 8) ^ kb);
 }
 
 /** @brief 128-bit result. */
@@ -284,8 +355,8 @@ ZXH_INLINE void zxh_short(uint64_t s[3], const uint64_t* k, const uint8_t* p, si
 /* ZXH_SHORT_MAX < len <= ZXH_MID_MAX. Four chains hide the latency of the multiplier. */
 #define ZXH_CHAIN(i)                                        \
     {                                                       \
-        const uint64_t a = zxh_le64(p + 16 * i) ^ x##i;     \
-        const uint64_t b = zxh_le64(p + 16 * i + 8) ^ y##i; \
+        const uint64_t a = zxh_word(p + 16 * i) ^ x##i;     \
+        const uint64_t b = zxh_word(p + 16 * i + 8) ^ y##i; \
         zxh_mul(a, b, &x##i, &y##i);                        \
         ZXH_HIDE(x##i);                                     \
         ZXH_HIDE(y##i);                                     \
@@ -293,8 +364,8 @@ ZXH_INLINE void zxh_short(uint64_t s[3], const uint64_t* k, const uint8_t* p, si
 #define ZXH_CHAIN_FIRST(i)                                       \
     uint64_t x##i = k[2 * i] + seed, y##i = k[2 * i + 1] + seed; \
     {                                                            \
-        const uint64_t a = zxh_le64(p + 16 * i) ^ x##i;          \
-        const uint64_t b = zxh_le64(p + 16 * i + 8) ^ y##i;      \
+        const uint64_t a = zxh_word(p + 16 * i) ^ x##i;          \
+        const uint64_t b = zxh_word(p + 16 * i + 8) ^ y##i;      \
         zxh_mul(a, b, &x##i, &y##i);                             \
         x##i ^= a;                                               \
         y##i += b;                                               \
@@ -304,6 +375,7 @@ ZXH_INLINE void zxh_short(uint64_t s[3], const uint64_t* k, const uint8_t* p, si
 ZXH_INLINE void zxh_mid(uint64_t s[2], const uint64_t* k, const uint8_t* p, size_t len,
                         uint64_t seed) {
     const uint8_t* const last = p + len - 64;
+    uint64_t t[8];
     ZXH_CHAIN_FIRST(0)
     ZXH_CHAIN_FIRST(1)
     ZXH_CHAIN_FIRST(2)
@@ -317,7 +389,7 @@ ZXH_INLINE void zxh_mid(uint64_t s[2], const uint64_t* k, const uint8_t* p, size
         p += 64;
         ZXH_HIDE(p);
     } while (p < last);
-    p = last;
+    p = zxh_align(last, sizeof t, t);
     ZXH_CHAIN(0)
     ZXH_CHAIN(1)
     ZXH_CHAIN(2)
@@ -472,44 +544,54 @@ typedef __m128i zxh_v;
 #define ZXH_EVENS(a, x, y) __lsx_vmaddwev_d_wu((a), (x), (y))
 #define ZXH_ODDS(a, x, y) __lsx_vmaddwod_d_wu((a), (x), (y))
 #elif defined(ZXH_RVV)
-/* ZXH_W is the register size promised to the compiler; wider registers are only partly used. */
-typedef vuint64m1_t zxh_v;
-#if __riscv_v_min_vlen >= 512
+/* ZXH_W is the register size promised to the compiler, in pairs for 256 bits; wider registers are
+ * only partly used. */
+#if __riscv_v_min_vlen >= 256 && __riscv_v_min_vlen < 512
+typedef vuint64m2_t zxh_v;
 #define ZXH_W 64
-#elif __riscv_v_min_vlen >= 256
-#define ZXH_W 32
+#define ZXH_M "m2"
+#define ZXH_M_HALF "m1"
+#define ZXH_LOAD(p) \
+    __riscv_vreinterpret_v_u8m2_u64m2(__riscv_vle8_v_u8m2((const uint8_t*)(p), ZXH_W))
+#define ZXH_LOAD_WORDS(p) __riscv_vle64_v_u64m2((p), ZXH_VL)
+#define ZXH_STORE(p, v) __riscv_vse64_v_u64m2((uint64_t*)(void*)(p), (v), ZXH_VL)
+#define ZXH_SET1(x) __riscv_vmv_v_x_u64m2((x), ZXH_VL)
+#define ZXH_ADD(a, b) __riscv_vadd_vv_u64m2((a), (b), ZXH_VL)
+#define ZXH_32(x) __riscv_vreinterpret_v_u64m2_u32m2(x)
+typedef vuint64m4_t zxh_wide;
+#define ZXH_MUL(x, y) __riscv_vwmulu_vv_u64m4(ZXH_32(x), ZXH_32(y), 2 * ZXH_VL)
+#define ZXH_MLA(a, x, y) __riscv_vwmaccu_vv_u64m4((a), ZXH_32(x), ZXH_32(y), 2 * ZXH_VL)
+/* the lanes of the mask, packed */
+#define ZXH_PICK(x, mask)              \
+    __riscv_vlmul_trunc_v_u64m4_u64m2( \
+        __riscv_vcompress_vm_u64m4((x), __riscv_vlm_v_b16((mask), 2 * ZXH_VL), 2 * ZXH_VL))
 #else
-#define ZXH_W 16
-#endif
-#define ZXH_VL (ZXH_W / 8)
-/* by bytes: 64-bit loads of unaligned addresses may trap */
-#define ZXH_8(x) __riscv_vreinterpret_v_u64m1_u8m1(x)
-#define ZXH_64(x) __riscv_vreinterpret_v_u8m1_u64m1(x)
-#define ZXH_LOAD(p) ZXH_64(__riscv_vle8_v_u8m1((const uint8_t*)(p), ZXH_W))
-#define ZXH_STORE(p, v) __riscv_vse8_v_u8m1((uint8_t*)(p), ZXH_8(v), ZXH_W)
+typedef vuint64m1_t zxh_v;
+#define ZXH_M "m1"
+#define ZXH_M_HALF "mf2"
+#define ZXH_LOAD(p) \
+    __riscv_vreinterpret_v_u8m1_u64m1(__riscv_vle8_v_u8m1((const uint8_t*)(p), ZXH_W))
+#define ZXH_LOAD_WORDS(p) __riscv_vle64_v_u64m1((p), ZXH_VL)
+#define ZXH_STORE(p, v) __riscv_vse64_v_u64m1((uint64_t*)(void*)(p), (v), ZXH_VL)
 #define ZXH_SET1(x) __riscv_vmv_v_x_u64m1((x), ZXH_VL)
 #define ZXH_ADD(a, b) __riscv_vadd_vv_u64m1((a), (b), ZXH_VL)
-#define ZXH_XOR(a, b) ZXH_64(__riscv_vxor_vv_u8m1(ZXH_8(a), ZXH_8(b), ZXH_W))
-/* ZXH_EVEN / ZXH_ODD pack the low / high 64 bits of each 128-bit piece at the bottom. */
-#if ZXH_W == 16
-#define ZXH_EVEN(x) (x)
-#define ZXH_ODD(x) __riscv_vslidedown_vx_u64m1((x), 1, 1)
+#define ZXH_32(x) __riscv_vreinterpret_v_u64m1_u32m1(x)
+typedef vuint64m2_t zxh_wide;
+#define ZXH_MUL(x, y) __riscv_vwmulu_vv_u64m2(ZXH_32(x), ZXH_32(y), 2 * ZXH_VL)
+#define ZXH_MLA(a, x, y) __riscv_vwmaccu_vv_u64m2((a), ZXH_32(x), ZXH_32(y), 2 * ZXH_VL)
+#if __riscv_v_min_vlen >= 512
+#define ZXH_W 64
+#define ZXH_PICK(x, mask)              \
+    __riscv_vlmul_trunc_v_u64m2_u64m1( \
+        __riscv_vcompress_vm_u64m2((x), __riscv_vlm_v_b32((mask), 2 * ZXH_VL), 2 * ZXH_VL))
 #else
-/* one bit of the mask per 64-bit lane */
-#define ZXH_PICK(x, mask)       \
-    __riscv_vcompress_vm_u64m1( \
-        (x), __riscv_vreinterpret_v_u8m1_b64(__riscv_vmv_v_x_u8m1((mask), 1)), ZXH_VL)
-#define ZXH_EVEN(x) ZXH_PICK(x, 0x55)
-#define ZXH_ODD(x) ZXH_PICK(x, 0xAA)
+#define ZXH_W 16
+#define ZXH_PICK(x, mask)              \
+    __riscv_vlmul_trunc_v_u64m2_u64m1( \
+        (mask)[0] == 0x33 ? (x) : __riscv_vslidedown_vx_u64m2((x), 2, 2 * ZXH_VL))
 #endif
-#define ZXH_32(x) __riscv_vlmul_trunc_v_u32m1_u32mf2(__riscv_vreinterpret_v_u64m1_u32m1(x))
-#define ZXH_MLA(a, x, y) __riscv_vwmaccu_vv_u64m1((a), ZXH_32(x), ZXH_32(y), ZXH_VL)
-#define ZXH_LO(a, x, y) ZXH_MLA(a, ZXH_EVEN(x), ZXH_EVEN(y))
-#define ZXH_HI(a, x, y) ZXH_MLA(a, ZXH_ODD(x), ZXH_ODD(y))
-#define ZXH_NARROW(x, n) __riscv_vnsrl_wx_u32mf2((x), (n), ZXH_VL)
-#define ZXH_EVENS(a, x, y) __riscv_vwmaccu_vv_u64m1((a), ZXH_NARROW(x, 0), ZXH_NARROW(y, 0), ZXH_VL)
-#define ZXH_ODDS(a, x, y) \
-    __riscv_vwmaccu_vv_u64m1((a), ZXH_NARROW(x, 32), ZXH_NARROW(y, 32), ZXH_VL)
+#endif
+#define ZXH_VL (ZXH_W / 8)
 #endif
 
 #if defined(ZXH_LASX) || defined(ZXH_LSX)
@@ -544,12 +626,15 @@ ZXH_INLINE zxh_v zxh_read(const uint8_t* p) {
 #    define ZXH_COLS(F) F(0, 4, 8, 12, 16, 20) F(1, 5, 9, 13, 17, 21) \
                         F(2, 6, 10, 14, 18, 22) F(3, 7, 11, 15, 19, 23)
 #  endif
-#  define ZXH_INIT(i) zxh_v v##i = ZXH_ADD(ZXH_LOAD((const uint8_t*)zxh_k + ZXH_W * i), vs);
-#  define ZXH_GET(i) zxh_v v##i = ZXH_LOAD((const uint8_t*)a + ZXH_W * i);
+#  if !defined(ZXH_LOAD_WORDS) /* aligned */
+#    define ZXH_LOAD_WORDS(p) ZXH_LOAD(p)
+#  endif
+#  define ZXH_INIT(i) zxh_v v##i = ZXH_ADD(ZXH_LOAD_WORDS(zxh_k + ZXH_W / 8 * i), vs);
+#  define ZXH_GET(i) zxh_v v##i = ZXH_LOAD_WORDS(a + ZXH_W / 8 * i);
 #  define ZXH_PUT(i) ZXH_STORE((uint8_t*)a + ZXH_W * i, v##i);
 #  define ZXH_IN(i) ZXH_XOR(v##i, ZXH_LOAD(p + ZXH_W * i))
-/* The three pairs are independent. Last to first gives fewer spills on Arm and RISC-V. */
-#  if defined(__aarch64__) || defined(ZXH_RVV)
+/* The three pairs are independent. Last to first gives fewer spills on Arm. */
+#  if defined(__aarch64__)
 #    define ZXH_ORDER(P, Q, R) R Q P
 #  else
 #    define ZXH_ORDER(P, Q, R) P Q R
@@ -594,6 +679,42 @@ ZXH_INLINE zxh_v zxh_read(const uint8_t* p) {
             ZXH_REGS(ZXH_READ)                               \
             ZXH_COLS(ZXH_STEP)                               \
         }
+#  elif defined(ZXH_RVV)
+/* In assembly: gcc copies every register of the state. The one copy left is a vadd, on SpacemiT X60
+ * twice as fast as vmv. */
+#    define ZXH_STR_(x) #x
+#    define ZXH_STR(x) ZXH_STR_(x)
+#    define ZXH_READ(v, row) \
+        "addi %[q], %[p], 64 * " #row "\n vle8.v %[" #v "], (%[q])\n"
+#    define ZXH_EOR(v, x, y) "vxor.vv %[" #v "], %[" #x "], %[" #y "]\n"
+#    define ZXH_LOW(v, x) "vnsrl.wi %[" #v "], %[" #x "], 0\n"
+#    define ZXH_HIGH(v, x) "vnsrl.wx %[" #v "], %[" #x "], %[half]\n"
+#    define ZXH_MAC(v, x, y) "vwmaccu.vv %[" #v "], %[" #x "], %[" #y "]\n"
+#    define ZXH_STEP(a, b, c, d, e, f)                                                            \
+        {                                                                                         \
+            typedef struct {                                                                      \
+                uint8_t x[ZXH_STRIDE];                                                            \
+            } bytes;                                                                              \
+            zxh_v t0, t1, t2, t3, t4, t5, t6;                                                     \
+            const uint8_t* q;                                                                     \
+            __asm__(                                                                              \
+                "li %[q], " ZXH_STR(ZXH_W) "\n vsetvli zero, %[q], e8, " ZXH_M ", ta, ma\n"       \
+                "vle8.v %[T], (%[p])\n" ZXH_READ(P, 3) ZXH_READ(Q, 4) ZXH_EOR(T, T, A)            \
+                ZXH_EOR(A, P, D) ZXH_READ(P, 1) ZXH_EOR(D, Q, E) ZXH_READ(Q, 2) ZXH_EOR(E, P, B)  \
+                ZXH_READ(P, 5) ZXH_EOR(B, Q, C) ZXH_EOR(C, P, F) "vadd.vi %[F], %[T], 0\n"        \
+                "vsetivli zero, " ZXH_STR(ZXH_W) " / 8, e32, " ZXH_M_HALF ", ta, ma\n"            \
+                ZXH_LOW(Q, D) ZXH_LOW(R, C) ZXH_LOW(T, F) ZXH_HIGH(P, F) ZXH_MAC(F, Q, R)         \
+                ZXH_HIGH(Q, D) ZXH_HIGH(R, C) ZXH_LOW(S, E) ZXH_HIGH(U, E) ZXH_MAC(E, Q, R)       \
+                ZXH_LOW(Q, B) ZXH_LOW(R, A) ZXH_HIGH(V, B) ZXH_MAC(D, Q, R) ZXH_HIGH(R, A)        \
+                ZXH_MAC(B, T, S) ZXH_MAC(A, P, U) ZXH_MAC(C, V, R)                                \
+                : [A] "+vr"(v##a), [B] "+vr"(v##b), [C] "+vr"(v##c), [D] "+vr"(v##d),             \
+                  [E] "+vr"(v##e), [F] "+vr"(v##f), [P] "=&vr"(t0), [Q] "=&vr"(t1),               \
+                  [R] "=&vr"(t2), [S] "=&vr"(t3), [T] "=&vr"(t4), [U] "=&vr"(t5),                 \
+                  [V] "=&vr"(t6), [q] "=&r"(q)                                                    \
+                : [p] "r"(p + ZXH_W * a), [half] "r"(32), "m"(*(const bytes*)p)                   \
+                : "vl", "vtype");                                                                 \
+        }
+#    define ZXH_STEPS ZXH_COLS(ZXH_STEP)
 #  else
 /* Even products first: the other way, gcc keeps a register of the state in memory with AVX2. */
 #    define ZXH_STEP(a, b, c, d, e, f)                                          \
@@ -606,6 +727,18 @@ ZXH_INLINE zxh_v zxh_read(const uint8_t* p) {
         }
 #    define ZXH_STEPS ZXH_COLS(ZXH_STEP)
 #  endif
+#  if defined(ZXH_RVV)
+/* Low and high halves together, split at the end. */
+#    define ZXH_JOIN(a, b, c, d, e, f)                                           \
+      {                                                                          \
+          const zxh_v x = ZXH_ADD(ZXH_ADD(v##b, v##d), v##f);                    \
+          const zxh_v y = ZXH_ADD(ZXH_ADD(v##a, v##c), v##e);                    \
+          const uint8_t lo[2] = {0x33, 0x33}, hi[2] = {0xCC, 0xCC};              \
+          const zxh_wide t = ZXH_MLA(ZXH_MLA(ZXH_MUL(v##a, v##d), v##c, v##f), v##e, v##b); \
+          ZXH_STORE(j + ZXH_VL * a, ZXH_ADD(x, ZXH_PICK(t, hi)));                \
+          ZXH_STORE(j + ZXH_VL * b, ZXH_ADD(y, ZXH_PICK(t, lo)));                \
+      }
+#  else
 #  define ZXH_JOIN(a, b, c, d, e, f)                                      \
       {                                                                   \
           zxh_v x = ZXH_ADD(ZXH_ADD(v##b, v##d), v##f);                   \
@@ -615,6 +748,7 @@ ZXH_INLINE zxh_v zxh_read(const uint8_t* p) {
           ZXH_STORE((uint8_t*)j + ZXH_W * a, x);                          \
           ZXH_STORE((uint8_t*)j + ZXH_W * b, y);                          \
       }
+#  endif
 /* clang-format on */
 #else
 /* n plus the product of the low / high halves of x and y */
@@ -625,11 +759,13 @@ ZXH_INLINE uint64_t zxh_hi(uint64_t n, uint64_t x, uint64_t y) { return n + (x >
 /* By columns: the six lanes that depend on each other fit in registers, so that nothing but the
  * state goes through memory. */
 ZXH_INLINE void zxh_step(uint64_t* a, const uint8_t* p) {
+    uint64_t t[ZXH_LANES];
     int k;
+    p = zxh_align(p, sizeof t, t);
     for (k = 0; k < 8; k++, p += 8) {
-        const uint64_t x0 = a[k] ^ zxh_le64(p), y0 = a[k + 8] ^ zxh_le64(p + 64);
-        const uint64_t x1 = a[k + 16] ^ zxh_le64(p + 128), y1 = a[k + 24] ^ zxh_le64(p + 192);
-        const uint64_t x2 = a[k + 32] ^ zxh_le64(p + 256), y2 = a[k + 40] ^ zxh_le64(p + 320);
+        const uint64_t x0 = a[k] ^ zxh_word(p), y0 = a[k + 8] ^ zxh_word(p + 64);
+        const uint64_t x1 = a[k + 16] ^ zxh_word(p + 128), y1 = a[k + 24] ^ zxh_word(p + 192);
+        const uint64_t x2 = a[k + 32] ^ zxh_word(p + 256), y2 = a[k + 40] ^ zxh_word(p + 320);
         a[k] = zxh_hi(y1, x0, y0);
         a[k + 8] = zxh_lo(x1, x0, y0);
         a[k + 16] = zxh_hi(y2, x1, y1);
@@ -718,10 +854,10 @@ ZXH_INLINE uint64_t zxh_sum(const uint8_t* p, size_t len) {
 #else
     for (i = 0; i < 64; i += 8) t += 2 * zxh_le64(last + i);
     for (; p < last; p += 64) { /* unrolled by hand: gcc -O2 does not */
-        const uint64_t a = zxh_le64(p) + zxh_le64(p + 8);
-        const uint64_t b = zxh_le64(p + 16) + zxh_le64(p + 24);
-        const uint64_t c = zxh_le64(p + 32) + zxh_le64(p + 40);
-        const uint64_t d = zxh_le64(p + 48) + zxh_le64(p + 56);
+        const uint64_t a = zxh_word(p) + zxh_word(p + 8);
+        const uint64_t b = zxh_word(p + 16) + zxh_word(p + 24);
+        const uint64_t c = zxh_word(p + 32) + zxh_word(p + 40);
+        const uint64_t d = zxh_word(p + 48) + zxh_word(p + 56);
         t += (a + b) + (c + d);
     }
 #endif
@@ -770,23 +906,25 @@ ZXH_INLINE void zxh_long(uint64_t s[2], const uint8_t* p, size_t len, uint64_t s
 /* Out of line, so that short calls do not save registers for the loops. */
 ZXH_NOINLINE uint64_t zxh_mid64(const uint8_t* p, size_t len, uint64_t seed) {
     const uint64_t* k = zxh_k;
-    uint64_t s[3] = {0, 0, 0};
+    uint64_t s[3] = {0, 0, 0}, t[ZXH_MID_MAX / 8];
     ZXH_HIDE(k);
+    p = zxh_align(p, len, t);
     zxh_mid(s, k, p, len, seed);
     return zxh_end64(s, k, len, seed);
 }
 ZXH_NOINLINE zxh128_t zxh_mid128(const uint8_t* p, size_t len, uint64_t seed) {
     const uint64_t* k = zxh_k;
-    uint64_t s[3] = {0, 0, 0};
+    uint64_t s[3] = {0, 0, 0}, t[ZXH_MID_MAX / 8];
     ZXH_HIDE(k);
+    p = zxh_align(p, len, t);
     s[2] = zxh_sum(p, len);
     zxh_mid(s, k, p, len, seed);
     return zxh_end128(s, k, len, seed);
 }
 
 /* Out of line for the same reason. gcc's first scheduling pass causes spills: without it, 44 to
- * 54 GB/s on Neoverse V2, 2.2 to 3.1 on SpacemiT X60. */
-#if (defined(__aarch64__) || defined(ZXH_RVV)) && defined(__GNUC__) && !defined(__clang__)
+ * 54 GB/s on Neoverse V2. */
+#if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__)
 #define ZXH_NOSCHED __attribute__((optimize("no-schedule-insns")))
 #else
 #define ZXH_NOSCHED
@@ -1037,16 +1175,16 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_GOLDEN
 #undef ZXH_MEMCPY
 #undef ZXH_LOAD
+#undef ZXH_LOAD_WORDS
 #undef ZXH_STORE
 #undef ZXH_SET1
 #undef ZXH_ADD
 #undef ZXH_XOR
 #undef ZXH_32
-#undef ZXH_8
-#undef ZXH_64
 #undef ZXH_VL
-#undef ZXH_EVEN
-#undef ZXH_ODD
+#undef ZXH_M
+#undef ZXH_M_HALF
+#undef ZXH_MUL
 #undef ZXH_PICK
 #undef ZXH_MLA
 #undef ZXH_MLAL
@@ -1070,7 +1208,13 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_SPLIT
 #undef ZXH_EVENS
 #undef ZXH_ODDS
-#undef ZXH_NARROW
+#undef ZXH_READ
+#undef ZXH_EOR
+#undef ZXH_LOW
+#undef ZXH_HIGH
+#undef ZXH_MAC
+#undef ZXH_STR
+#undef ZXH_STR_
 #undef ZXH_W
 
 #endif /* ZXHASH_H */
