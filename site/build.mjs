@@ -271,7 +271,7 @@ function makeMarkdown(doc) {
 // Content hashes for cache busting, so CSS/JS can be cached as immutable.
 const ASSET_V = { css: "", js: "", bench: "", try: "", wasm: "" };
 // Filled in by build().
-const META = { version: "", stars: null };
+const META = { version: "", stars: null, hasWasm: false };
 
 // ---------------------------------------------------------------------------
 // Page chrome (masthead with navigation, footer)
@@ -305,7 +305,7 @@ function starSentence() {
 
 function header(active) {
   const current = (href) => (active === href ? ' aria-current="page"' : "");
-  const links = NAV.map((item) => (item
+  const links = NAV.filter((item) => META.hasWasm || item?.[0] !== "/#try").map((item) => (item
     ? `<li><a href="${item[0]}"${current(item[0])}>${item[1]}</a></li>`
     : '<li class="sep" aria-hidden="true"></li>')).join("");
   return `<a class="skip" href="#main">Skip to content</a>
@@ -504,7 +504,8 @@ function renderTry() {
     <label class="seed">Seed <input type="text" data-try-seed value="0" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
   </div>
   <div class="try-status"><span data-try-status role="status"></span><progress max="1" aria-label="Part of the file read" hidden></progress></div>
-  ${["zxh64", "zxh128", "zxh32"].map(row).join("\n  ")}
+  ${["zxh32", "zxh64", "zxh128"].map(row).join("\n  ")}
+  <span class="copied" data-try-copied role="status"></span>
 </div>`;
 }
 
@@ -649,8 +650,8 @@ async function build() {
   await cp(path.join(SRC, "_headers"), path.join(OUT, "_headers"));
   await cp(path.join(SRC, "assets/favicon.ico"), path.join(OUT, "favicon.ico"));
   await cp(path.join(REPO, "docs/images"), path.join(OUT, "docs/images"), { recursive: true });
-  const hasWasm = buildWasm(path.join(OUT, "assets/zxhash.wasm"));
-  if (hasWasm) ASSET_V.wasm = await hash8("assets/zxhash.wasm", OUT);
+  META.hasWasm = buildWasm(path.join(OUT, "assets/zxhash.wasm"));
+  if (META.hasWasm) ASSET_V.wasm = await hash8("assets/zxhash.wasm", OUT);
 
   // Landing page
   const landing = (await readFile(path.join(SRC, "index.html"), "utf8"))
@@ -659,7 +660,7 @@ async function build() {
     .replaceAll("{{STARS}}", () => starSentence())
     .replace("{{HERO_FACTS}}", () => renderHeroFacts(cpus))
     .replace("{{BENCH_FIGURE}}", () => renderFigure(cpus))
-    .replace("{{TRY}}", () => (hasWasm ? renderTry() : ""))
+    .replace("{{TRY}}", () => (META.hasWasm ? renderTry() : ""))
     .replace("{{BENCH_TABLE_64}}", () => renderBenchTable(cpus, GROUPS[0]))
     .replace("{{BENCH_TABLE_128}}", () => renderBenchTable(cpus, GROUPS[1]));
   await write("/", layout({
@@ -669,7 +670,7 @@ async function build() {
     body: highlightHtml(landing),
     active: "/",
     modules: `\n<script type="module" src="/assets/bench.js?v=${ASSET_V.bench}"></script>` +
-      (hasWasm ? `\n<script type="module" src="/assets/try.js?v=${ASSET_V.try}"></script>` : ""),
+      (META.hasWasm ? `\n<script type="module" src="/assets/try.js?v=${ASSET_V.try}"></script>` : ""),
     jsonLd: {
       "@context": "https://schema.org",
       "@type": "SoftwareSourceCode",

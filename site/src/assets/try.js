@@ -45,6 +45,7 @@ function init(box) {
   const picker = box.querySelector('input[type="file"]');
   const progress = box.querySelector("progress");
   const status = box.querySelector("[data-try-status]");
+  const copied = box.querySelector("[data-try-copied]"); // for screen readers
   const outputs = [...box.querySelectorAll("[data-digest]")];
 
   const hasher = load(box.getAttribute("data-try"));
@@ -152,7 +153,11 @@ function init(box) {
     const btn = el.querySelector("button");
     const say = (label) => {
       btn.textContent = label;
-      setTimeout(() => { btn.textContent = "copy"; }, 1500);
+      copied.textContent = `${el.getAttribute("data-digest")}: ${label}`;
+      setTimeout(() => {
+        btn.textContent = "copy";
+        copied.textContent = "";
+      }, 1500);
     };
     btn.hidden = !navigator.clipboard;
     btn.addEventListener("click", () => {
