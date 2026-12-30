@@ -46,11 +46,14 @@ typedef struct {
     uint64_t seed;
 } algo_t;
 
+static void print_version(void);
+
 static void print_help(void) {
+    print_version();
     printf(
+        "Print or check file hashes using the very fast non-cryptographic hash zxhash\n\n"
         "Usage: zxhsum [<options>] [<file>]...\n\n"
-        "Prints or checks the zxhash hashes of files. With no file, or when file is -,\n"
-        "reads the standard input.\n\n"
+        "With no file, or when file is -, reads the standard input.\n\n"
         "Options:\n"
         "  -a, --algo N          Algorithm, by its size in bits: 32, 64 or 128 {64}\n"
         "  -s, --seed N          Seed, decimal or 0x hexadecimal {0}\n"
