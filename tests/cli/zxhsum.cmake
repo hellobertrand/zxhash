@@ -123,10 +123,10 @@ endif()
 file(WRITE "${DIR}/-c" "")
 run(0 "  -c\n$" -- -c)
 foreach(option -h --help)
-    run(0 "^zxhsum v[^\n]*\nPrint or check [^\n]*\n\nUsage: " ${option})
+    run(0 "^ZXHASH CLI v[^\n]*\nPrint or check [^\n]*\n\nUsage: " ${option})
 endforeach()
 foreach(option -V --version)
-    run(0 "^zxhsum v[0-9.]+ \\(build [a-z0-9_]+ (32|64)-bit (LE|BE) \\+ [A-Z0-9-]+\\), by " ${option})
+    run(0 "^ZXHASH CLI v[0-9.]+ \\(build [a-z0-9_]+ (32|64)-bit (LE|BE) \\+ [A-Z0-9-]+\\), by " ${option})
 endforeach()
 
 # Seeds: decimal or hexadecimal, up to 2^64 - 1; kept in the list, so that -c needs none.
@@ -349,9 +349,9 @@ run(2 "^$" --json=1 empty)
 
 # Benchmark: the speeds vary, not the lines. Each run takes about a second.
 set(speed " +[0-9.]+ MB/s +[0-9.]+ hashes/s\n")
-run(0 "^zxhsum v[^\n]*\nSample: 102400 bytes, best of 1 run.s.\nZXH32${speed}ZXH64${speed}ZXH128${speed}$"
+run(0 "^ZXHASH CLI v[^\n]*\nSample: 102400 bytes, best of 1 run.s.\nZXH32${speed}ZXH64${speed}ZXH128${speed}$"
     --bench --iterations=1)
-run(0 "^zxhsum v[^\n]*\nbig: 640000 bytes, best of 3 run.s.\nZXH32${speed}$" -b -a 32 big)
+run(0 "^ZXHASH CLI v[^\n]*\nbig: 640000 bytes, best of 3 run.s.\nZXH32${speed}$" -b -a 32 big)
 set(INPUT big)
 run(1 "^{\"file\":\"-\",\"size\":640000,\"function\":\"ZXH128\",\"seed\":\"7\",\"backend\":\"[a-z0-9]+\",\"iterations\":1,\"speed_mbps\":[0-9.]+,\"hashes_per_second\":[0-9.]+}\n$"
     -bj -i1 -a128 -s7 - empty gone)
