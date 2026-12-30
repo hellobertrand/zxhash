@@ -12,7 +12,8 @@
 //
 // Inputs read from the zxhash repository (the parent folder, or REPO_ROOT), so the
 // site never drifts from the code:
-//   src/lib/zxhash.h          library version
+//   src/lib/zxhash.h          library version, and the hasher of the landing page (needs
+//                             clang and lld, for WebAssembly)
 //   docs/*.md, docs/quality/README.md, src/cli/zxhsum.1.md, CHANGELOG
 //                             documentation pages
 //   docs/images/*             figures of the docs and of the landing page
@@ -268,14 +269,15 @@ function makeMarkdown(doc) {
 }
 
 // Content hashes for cache busting, so CSS/JS can be cached as immutable.
-const ASSET_V = { css: "", js: "", bench: "" };
+const ASSET_V = { css: "", js: "", bench: "", try: "", wasm: "" };
 // Filled in by build().
-const META = { version: "", stars: null };
+const META = { version: "", stars: null, hasWasm: false };
 
 // ---------------------------------------------------------------------------
 // Page chrome (masthead with navigation, footer)
 // ---------------------------------------------------------------------------
 const NAV = [
+  ["/#try", "Try it"],
   ["/#benchmarks", "Benchmarks"],
   ["/docs/", "Docs"],
   ["/docs/api/", "API"],
@@ -303,7 +305,7 @@ function starSentence() {
 
 function header(active) {
   const current = (href) => (active === href ? ' aria-current="page"' : "");
-  const links = NAV.map((item) => (item
+  const links = NAV.filter((item) => META.hasWasm || item?.[0] !== "/#try").map((item) => (item
     ? `<li><a href="${item[0]}"${current(item[0])}>${item[1]}</a></li>`
     : '<li class="sep" aria-hidden="true"></li>')).join("");
   return `<a class="skip" href="#main">Skip to content</a>
@@ -487,6 +489,26 @@ function renderBenchTable(cpus, hashes) {
   </table></div>`;
 }
 
+/** "Try it": the hasher in the page, run by try.js. */
+function renderTry() {
+  const row = (name) => `<div class="digest" data-digest="${name}"><code>${name}</code><output>&mdash;</output><button type="button" class="copy" aria-label="Copy ${name}" disabled>copy</button></div>`;
+  return `<h2 id="try">Try it</h2>
+
+<p>This is <code>zxhash.h</code> ${esc(META.version)} compiled to WebAssembly, running in your browser: nothing is uploaded. The results are those of the C functions and of <code>zxhsum</code>, so you can check another implementation against them.</p>
+<noscript><p>It needs JavaScript.</p></noscript>
+<div class="try" data-try="/assets/zxhash.wasm?v=${ASSET_V.wasm}" hidden>
+  <textarea aria-label="Text to hash" spellcheck="false" autocomplete="off" autocapitalize="off">Hello, zxhash!</textarea>
+  <div class="try-source">
+    <button type="button" data-try-file>Hash a file&hellip;</button><input type="file" hidden>
+    <span class="note">or drop one here</span>
+    <label class="seed">Seed <input type="text" data-try-seed value="0" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+  </div>
+  <div class="try-status"><span data-try-status role="status"></span><progress max="1" aria-label="Part of the file read" hidden></progress></div>
+  ${["zxh32", "zxh64", "zxh128"].map(row).join("\n  ")}
+  <span class="copied" data-try-copied role="status"></span>
+</div>`;
+}
+
 /** llms.txt: the documentation index and the headline speeds, as Markdown. */
 function renderLlms(template, cpus, entries, version) {
   const hashes = GROUPS.flat();
@@ -551,6 +573,28 @@ async function buildDoxygen(version) {
 }
 
 // ---------------------------------------------------------------------------
+// WebAssembly module of "Try it"
+// ---------------------------------------------------------------------------
+/** Compiles src/wasm/try.c with the zxhash.h of REPO. Returns false if skipped. */
+function buildWasm(out) {
+  // Apple's clang has no WebAssembly target: the one of Emscripten will do, if installed.
+  const emscripten = spawnSync("em-config", ["LLVM_ROOT"], { encoding: "utf8" }).stdout?.trim();
+  const bins = process.env.CLANG ? [process.env.CLANG] : ["clang", ...(emscripten ? [path.join(emscripten, "clang")] : [])];
+  const args = ["--target=wasm32", "-std=c99", "-O3", "-msimd128", "-mbulk-memory", "-ffreestanding", "-nostdlib",
+    "-Wl,--no-entry", "-Wl,--strip-all", `-I${path.join(REPO, "src/lib")}`, "-o", out, path.join(SRC, "wasm/try.c")];
+  const errors = [];
+  for (const bin of bins) {
+    const r = spawnSync(bin, args, { encoding: "utf8" });
+    if (r.status === 0) return true;
+    errors.push(`${bin}: ${(r.error?.message || r.stderr).trim()}`);
+  }
+  // CI must publish it; a local preview can do without it.
+  if (process.env.CI) throw new Error(`No WebAssembly module\n${errors.join("\n")}`);
+  console.warn(`skip: no "Try it", it needs clang and lld with the WebAssembly target\n${errors.join("\n")}`);
+  return false;
+}
+
+// ---------------------------------------------------------------------------
 // Build
 // ---------------------------------------------------------------------------
 // Star count at build time, so the footer reads right without JavaScript;
@@ -587,10 +631,11 @@ async function build() {
   META.version = version;
   META.stars = await githubStars();
 
-  const hash8 = async (f) => createHash("sha256").update(await readFile(path.join(SRC, f))).digest("hex").slice(0, 8);
+  const hash8 = async (f, dir = SRC) => createHash("sha256").update(await readFile(path.join(dir, f))).digest("hex").slice(0, 8);
   ASSET_V.css = await hash8("assets/site.css");
   ASSET_V.js = await hash8("assets/site.js");
   ASSET_V.bench = await hash8("assets/bench.js");
+  ASSET_V.try = await hash8("assets/try.js");
 
   const pages = [];
   const write = async (urlPath, html) => {
@@ -605,6 +650,8 @@ async function build() {
   await cp(path.join(SRC, "_headers"), path.join(OUT, "_headers"));
   await cp(path.join(SRC, "assets/favicon.ico"), path.join(OUT, "favicon.ico"));
   await cp(path.join(REPO, "docs/images"), path.join(OUT, "docs/images"), { recursive: true });
+  META.hasWasm = buildWasm(path.join(OUT, "assets/zxhash.wasm"));
+  if (META.hasWasm) ASSET_V.wasm = await hash8("assets/zxhash.wasm", OUT);
 
   // Landing page
   const landing = (await readFile(path.join(SRC, "index.html"), "utf8"))
@@ -613,6 +660,7 @@ async function build() {
     .replaceAll("{{STARS}}", () => starSentence())
     .replace("{{HERO_FACTS}}", () => renderHeroFacts(cpus))
     .replace("{{BENCH_FIGURE}}", () => renderFigure(cpus))
+    .replace("{{TRY}}", () => (META.hasWasm ? renderTry() : ""))
     .replace("{{BENCH_TABLE_64}}", () => renderBenchTable(cpus, GROUPS[0]))
     .replace("{{BENCH_TABLE_128}}", () => renderBenchTable(cpus, GROUPS[1]));
   await write("/", layout({
@@ -621,7 +669,8 @@ async function build() {
     urlPath: "/",
     body: highlightHtml(landing),
     active: "/",
-    modules: `\n<script type="module" src="/assets/bench.js?v=${ASSET_V.bench}"></script>`,
+    modules: `\n<script type="module" src="/assets/bench.js?v=${ASSET_V.bench}"></script>` +
+      (META.hasWasm ? `\n<script type="module" src="/assets/try.js?v=${ASSET_V.try}"></script>` : ""),
     jsonLd: {
       "@context": "https://schema.org",
       "@type": "SoftwareSourceCode",
@@ -709,7 +758,8 @@ ${lists}
 // Local preview server (no dependency)
 // ---------------------------------------------------------------------------
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
-  ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".xml": "application/xml", ".txt": "text/plain; charset=utf-8", ".ico": "image/x-icon" };
+  ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json", ".xml": "application/xml", ".txt": "text/plain; charset=utf-8", ".ico": "image/x-icon",
+  ".wasm": "application/wasm" };
 
 async function serve(port = Number(process.env.PORT) || 8080) {
   // The whole site is read first: requests are compared with this list, and never open a file.

@@ -34,7 +34,7 @@
   if (menu && menu.hidePopover) {
     var closeMenu = function () { if (menu.matches(":popover-open")) menu.hidePopover(); };
     menu.addEventListener("click", function (e) { if (e.target.closest("a")) closeMenu(); });
-    window.matchMedia("(max-width: 70rem)").addEventListener("change", closeMenu);
+    window.matchMedia("(max-width: 73rem)").addEventListener("change", closeMenu);
   }
 
   // GitHub star count: refresh the build-time figure,
