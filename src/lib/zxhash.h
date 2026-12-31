@@ -1286,27 +1286,42 @@ static inline void zxh_init(zxh_state_t* st, uint64_t seed) {
     st->seed = seed;
 }
 
-/**
- * @brief Adds the next bytes. Pieces of 4 KiB and more run at close to full speed.
- * @param st  State set up by zxh_init().
- * @param ptr Data, not needed after the call; may be NULL when @p len is 0.
- * @param len Size in bytes.
- */
-static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
-    const uint8_t* p = (const uint8_t*)ptr;
-    const size_t n = zxh_pending(st), room = ZXH_STRIDE - n;
+/* Copies n <= ZXH_STRIDE bytes in line: a library call can cost more than the copy. */
+ZXH_INLINE void zxh_copy(uint8_t* d, const uint8_t* s, size_t n) {
+#if defined(ZXH_STRICT_ALIGN) /* byte by byte in line */
+    ZXH_MEMCPY(d, s, n);
+#else
+    size_t i;
+    if (n >= 32) { /* both ends as they come, the rest at 32-byte boundaries */
+        ZXH_MEMCPY(d, s, 32);
+        for (i = 32 - (size_t)((uintptr_t)d & 31); i + 32 < n; i += 32)
+            ZXH_MEMCPY(d + i, s + i, 32);
+        ZXH_MEMCPY(d + n - 32, s + n - 32, 32);
+    } else if (n >= 16) {
+        ZXH_MEMCPY(d, s, 16);
+        ZXH_MEMCPY(d + n - 16, s + n - 16, 16);
+    } else if (n >= 8) {
+        ZXH_MEMCPY(d, s, 8);
+        ZXH_MEMCPY(d + n - 8, s + n - 8, 8);
+    } else if (n >= 4) {
+        ZXH_MEMCPY(d, s, 4);
+        ZXH_MEMCPY(d + n - 4, s + n - 4, 4);
+    } else if (n) {
+        d[0] = s[0];
+        if (n > 1) ZXH_MEMCPY(d + n - 2, s + n - 2, 2);
+    }
+#endif
+}
+
+/* zxh_update() when the len bytes at p do not fit after the n pending ones. */
+ZXH_NOINLINE void zxh_refill(zxh_state_t* st, const uint8_t* p, size_t len, size_t n) {
+    const size_t room = ZXH_STRIDE - n;
     uint64_t* const a = ZXH_A(st);
     uint8_t* const buf = (uint8_t*)(a + ZXH_LANES);
     uint8_t* const next = buf + ZXH_STRIDE;
     size_t strides;
-    if (len == 0) return;
-    st->len += len;
-    if (len <= room) {
-        ZXH_MEMCPY(next + n, p, len);
-        return;
-    }
     if (n) { /* completes the pending stride */
-        ZXH_MEMCPY(next + n, p, room);
+        zxh_copy(next + n, p, room);
         p += room;
         len -= room;
     }
@@ -1317,8 +1332,28 @@ static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
         zxh_strides(a, p, p + ZXH_STRIDE, strides);
     p += strides * ZXH_STRIDE;
     len -= strides * ZXH_STRIDE;
-    ZXH_MEMCPY(buf, strides ? p - ZXH_STRIDE : next, ZXH_STRIDE);
-    ZXH_MEMCPY(next, p, len);
+    zxh_copy(buf, strides ? p - ZXH_STRIDE : next, ZXH_STRIDE);
+    zxh_copy(next, p, len);
+}
+
+/**
+ * @brief Adds the next bytes. Pieces of 4 KiB and more run at close to full speed.
+ * @param st  State set up by zxh_init().
+ * @param ptr Data, not needed after the call; may be NULL when @p len is 0.
+ * @param len Size in bytes.
+ */
+static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
+    const uint8_t* p = (const uint8_t*)ptr;
+    const size_t n = zxh_pending(st);
+    if (len == 0) return;
+#if defined(__GNUC__) && !defined(__clang__)
+    __asm__("" : "+r"(p)); /* else GCC warns about paths a short input never takes */
+#endif
+    st->len += len;
+    if (len <= ZXH_STRIDE - n)
+        zxh_copy((uint8_t*)(ZXH_A(st) + ZXH_LANES) + ZXH_STRIDE + n, p, len);
+    else
+        zxh_refill(st, p, len, n);
 }
 
 /** @brief zxh64() of the bytes received so far. More can be added afterwards. */
