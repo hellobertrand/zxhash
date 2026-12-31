@@ -1205,9 +1205,17 @@ typedef struct {
 #endif
 } zxh_state_t;
 
+/* x / ZXH_STRIDE, which is 128 * 3, by a multiplication: some compilers would divide. */
+ZXH_INLINE uint64_t zxh_whole(uint64_t x) {
+    uint64_t lo, hi;
+    zxh_mul(x >> 7, 0xAAAAAAAAAAAAAAABULL, &lo, &hi);
+    (void)lo;
+    return hi >> 1;
+}
+
 /* Pending bytes. A full stride waits for the next byte: the last one is absorbed differently. */
 ZXH_INLINE size_t zxh_pending(const zxh_state_t* st) {
-    return st->len ? (size_t)((st->len - 1) % ZXH_STRIDE) + 1 : 0;
+    return st->len ? (size_t)(st->len - 1 - zxh_whole(st->len - 1) * ZXH_STRIDE) + 1 : 0;
 }
 
 /* Absorbs n > 0 strides: the one at p, then those from rest on. In one call, so that the state is
@@ -1325,7 +1333,7 @@ ZXH_NOINLINE void zxh_refill(zxh_state_t* st, const uint8_t* p, size_t len, size
         p += room;
         len -= room;
     }
-    strides = (len - 1) / ZXH_STRIDE; /* straight from the input, at least one if n is 0 */
+    strides = (size_t)zxh_whole(len - 1); /* straight from the input, at least one if n is 0 */
     if (n)
         zxh_strides(a, next, p, strides + 1);
     else
