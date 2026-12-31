@@ -1253,7 +1253,7 @@ ZXH_NOSCHED ZXH_NOINLINE void zxh_strides(uint64_t* a, const uint8_t* p, const u
 ZXH_NOINLINE void zxh_finish(uint64_t s[3], const zxh_state_t* st, int sum) {
     const size_t n = zxh_pending(st);
     const uint64_t* const lanes = ZXH_A(st);
-    const uint8_t* const buf = (const uint8_t*)(lanes + ZXH_LANES);
+    const uint8_t* const buf = (const uint8_t*)(const void*)(lanes + ZXH_LANES);
     if (st->len <= ZXH_SHORT_MAX) {
         zxh_short(s, zxh_k, buf + ZXH_STRIDE, n, st->seed);
     } else if (st->len <= ZXH_MID_MAX) { /* buf still holds everything, the pending bytes last */
@@ -1332,7 +1332,7 @@ ZXH_INLINE void zxh_copy(uint8_t* d, const uint8_t* s, size_t n) {
 ZXH_NOINLINE void zxh_refill(zxh_state_t* st, const uint8_t* p, size_t len, size_t n) {
     const size_t room = ZXH_STRIDE - n;
     uint64_t* const a = ZXH_A(st);
-    uint8_t* const buf = (uint8_t*)(a + ZXH_LANES);
+    uint8_t* const buf = (uint8_t*)(void*)(a + ZXH_LANES);
     uint8_t* const next = buf + ZXH_STRIDE;
     size_t strides;
     if (n) { /* completes the pending stride */
@@ -1362,11 +1362,13 @@ static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
     const size_t n = zxh_pending(st);
     if (len == 0) return;
 #if defined(__GNUC__) && !defined(__clang__)
-    __asm__("" : "+r"(p)); /* else GCC warns about paths a short input never takes */
+    /* else GCC warns about paths never taken */
+    __asm__("" : "+r"(p));
+    if (__builtin_constant_p(len) && len > ZXH_STRIDE && n > ZXH_STRIDE) __builtin_unreachable();
 #endif
     st->len += len;
     if (len <= ZXH_STRIDE - n)
-        zxh_copy((uint8_t*)(ZXH_A(st) + ZXH_LANES) + ZXH_STRIDE + n, p, len);
+        zxh_copy((uint8_t*)(void*)(ZXH_A(st) + ZXH_LANES) + ZXH_STRIDE + n, p, len);
     else
         zxh_refill(st, p, len, n);
 }
