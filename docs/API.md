@@ -61,7 +61,7 @@ a result.
 | `ZXH_SCALAR` | No SIMD. For code that may not touch vector registers, such as a kernel; much slower on long inputs |
 | `ZXH_NO_INT128` | Do not use `unsigned __int128` |
 | `ZXH_MEMCPY(dst, src, n)` | Your own `memcpy`. Default: `__builtin_memcpy` with GCC and Clang, else `memcpy` |
-| `ZXH_PREFETCH` | Software prefetch distance in bytes, 0 for none. Default: 3072 with AVX-512, 6144 with SVE2, 512 with AVX2, 320 with LASX and LSX, 0 elsewhere. With AVX-512, LASX and LSX, streaming prefetches too |
+| `ZXH_PREFETCH` | Software prefetch distance in bytes, 0 for none. Default: 3072 with AVX-512, 6144 with SVE2, 512 with AVX2, 320 with LASX and LSX (1024 with `-march=la664`), 0 elsewhere. With AVX-512, LASX and LSX, streaming prefetches too |
 
 The backend follows the compiler flags: `-mavx2`, `-mavx512f`, `-march=native`, `/arch:AVX2`.
 Without any, x86-64 gets SSE2 and AArch64 gets NEON. SVE2, about 20 % faster on Neoverse V2, needs

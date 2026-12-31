@@ -1188,12 +1188,23 @@ static inline uint32_t zxh32(const void* p, size_t len, uint64_t seed) {
  * one-shot functions are faster.
  * @{
  */
+/* On LoongArch, zxh_init() puts the lanes at a 32-byte boundary: twice faster on small pieces. */
+#if defined(__loongarch__)
+#define ZXH_STATE_PAD 3
+#define ZXH_A(st) ((st)->w + (st)->skip)
+#else
+#define ZXH_STATE_PAD 0
+#define ZXH_A(st) ((st)->w)
+#endif
 /** @brief Streaming state, about 1.2 KB. No allocation; may be copied. The fields are private. */
 typedef struct {
-    uint64_t a[ZXH_LANES];       /**< Lanes, every stride but the pending one absorbed. */
-    uint8_t buf[2 * ZXH_STRIDE]; /**< The last stride absorbed, then the pending bytes. */
-    uint64_t len;                /**< Bytes received. */
-    uint64_t seed;               /**< Seed given to zxh_init(). */
+    /** Lanes, then the last stride absorbed and the pending bytes. */
+    uint64_t w[ZXH_STATE_PAD + ZXH_LANES + ZXH_STRIDE / 4];
+    uint64_t len;  /**< Bytes received. */
+    uint64_t seed; /**< Seed given to zxh_init(). */
+#if ZXH_STATE_PAD
+    uint64_t skip; /**< Words of w before the lanes. */
+#endif
 } zxh_state_t;
 
 /* Pending bytes. A full stride waits for the next byte: the last one is absorbed differently. */
@@ -1235,22 +1246,24 @@ ZXH_NOSCHED ZXH_NOINLINE void zxh_strides(uint64_t* a, const uint8_t* p, const u
 /* The pair s for everything received so far, and s[2] if sum is set: only zxh128 needs it. */
 ZXH_NOINLINE void zxh_finish(uint64_t s[3], const zxh_state_t* st, int sum) {
     const size_t n = zxh_pending(st);
+    const uint64_t* const lanes = ZXH_A(st);
+    const uint8_t* const buf = (const uint8_t*)(lanes + ZXH_LANES);
     if (st->len <= ZXH_SHORT_MAX) {
-        zxh_short(s, zxh_k, st->buf + ZXH_STRIDE, n, st->seed);
+        zxh_short(s, zxh_k, buf + ZXH_STRIDE, n, st->seed);
     } else if (st->len <= ZXH_MID_MAX) { /* buf still holds everything, the pending bytes last */
         const size_t len = (size_t)st->len;
-        const uint8_t* const p = st->buf + ZXH_STRIDE + n - len;
+        const uint8_t* const p = buf + ZXH_STRIDE + n - len;
         zxh_mids(s, zxh_k, p, len, st->seed, sum);
     } else {
-        const uint8_t* const p = st->buf + n; /* the last ZXH_STRIDE bytes received */
+        const uint8_t* const p = buf + n; /* the last ZXH_STRIDE bytes received */
 #if defined(ZXH_W)
-        const uint64_t* const a = st->a;
+        const uint64_t* const a = lanes;
         ZXH_REGS(ZXH_GET)
         ZXH_STEPS
         ZXH_FOLD(s)
 #else
         uint64_t a[ZXH_LANES], j[ZXH_JOINED];
-        ZXH_MEMCPY(a, st->a, sizeof a);
+        ZXH_MEMCPY(a, lanes, sizeof a);
         zxh_step(a, p);
         zxh_join(j, a);
         zxh_reduce(s, j);
@@ -1264,8 +1277,13 @@ ZXH_NOINLINE void zxh_finish(uint64_t s[3], const zxh_state_t* st, int sum) {
  * @param seed Same meaning as for zxh64().
  */
 static inline void zxh_init(zxh_state_t* st, uint64_t seed) {
+    uint64_t* a;
     int i;
-    for (i = 0; i < ZXH_LANES; i++) st->a[i] = zxh_k[i] + seed;
+#if ZXH_STATE_PAD
+    st->skip = (0 - (uintptr_t)st->w) % 32 / 8;
+#endif
+    a = ZXH_A(st);
+    for (i = 0; i < ZXH_LANES; i++) a[i] = zxh_k[i] + seed;
     st->len = 0;
     st->seed = seed;
 }
@@ -1279,7 +1297,9 @@ static inline void zxh_init(zxh_state_t* st, uint64_t seed) {
 static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
     const uint8_t* p = (const uint8_t*)ptr;
     const size_t n = zxh_pending(st), room = ZXH_STRIDE - n;
-    uint8_t* const next = st->buf + ZXH_STRIDE;
+    uint64_t* const a = ZXH_A(st);
+    uint8_t* const buf = (uint8_t*)(a + ZXH_LANES);
+    uint8_t* const next = buf + ZXH_STRIDE;
     size_t strides;
     if (len == 0) return;
     st->len += len;
@@ -1294,12 +1314,12 @@ static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
     }
     strides = (len - 1) / ZXH_STRIDE; /* straight from the input, at least one if n is 0 */
     if (n)
-        zxh_strides(st->a, next, p, strides + 1);
+        zxh_strides(a, next, p, strides + 1);
     else
-        zxh_strides(st->a, p, p + ZXH_STRIDE, strides);
+        zxh_strides(a, p, p + ZXH_STRIDE, strides);
     p += strides * ZXH_STRIDE;
     len -= strides * ZXH_STRIDE;
-    ZXH_MEMCPY(st->buf, strides ? p - ZXH_STRIDE : next, ZXH_STRIDE);
+    ZXH_MEMCPY(buf, strides ? p - ZXH_STRIDE : next, ZXH_STRIDE);
     ZXH_MEMCPY(next, p, len);
 }
 
@@ -1383,9 +1403,22 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_INIT
 #undef ZXH_ORDER
 #undef ZXH_JOIN
+#undef ZXH_OUT
+#undef ZXH_SWAP
+#undef ZXH_MULQ
+#undef ZXH_FOLD
+#undef ZXH_EVEN4
+#undef ZXH_ODD4
+#undef ZXH_ALL4
+#undef ZXH_EVEN2
+#undef ZXH_ODD2
+#undef ZXH_ROUND2
+#undef ZXH_A
+#undef ZXH_STATE_PAD
 #undef ZXH_HIDE
 #undef ZXH_NOSCHED
 #undef ZXH_FETCH
+#undef ZXH_FETCH_AT
 #undef ZXH_STEP
 #undef ZXH_STEPS
 #undef ZXH_MIX
