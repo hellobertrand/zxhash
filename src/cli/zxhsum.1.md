@@ -41,7 +41,7 @@ Short options can be grouped (**-cq**), and options may follow files. `--` ends 
 : Print one JSON object per line, see **JSON OUTPUT**. **-c** does not read that format.
 
 **-T**, **--threads** *N*
-: Number of threads, from 1 (default) to 256, or 0 for one per processor. The output is the same, in the same order. See **THREADS**.
+: Number of threads, from 1 (default) to 256, or 0 for one per processor. The output is the same, in the same order. See **THREADS** and, for **-b**, **BENCHMARK**.
 
 These options need **-c**:
 
@@ -127,16 +127,18 @@ A result is printed after those of all the files before it. There are fewer thre
 ## BENCHMARK
 With **-b**, each *FILE* is first read into memory, so that the disk does not count: it must fit there. `-` is the standard input. An empty file is an error.
 
-Each run hashes the data again and again for about one second, on one core, and the best run is kept. Each hash is the seed of the next one, and **-s** gives the first seed. There is one line per algorithm, with the speed in MB/s (10^6 bytes per second) and in hashes per second:
+Each run hashes the data again and again for about one second, on one core without **-T**, and the best run is kept. Each hash is the seed of the next one, and **-s** gives the first seed. There is one line per algorithm, with the speed in MB/s (10^6 bytes per second) and in hashes per second:
 
     Sample: 102400 bytes, best of 3 run(s)
     ZXH64      75879.7 MB/s      741012.9 hashes/s
 
 With **-j**, each line is an object, where `file` is `null` for the sample:
 
-    {"file":null,"size":102400,"function":"ZXH64","seed":"0","backend":"neon","iterations":3,"speed_mbps":75879.721,"hashes_per_second":741012.900}
+    {"file":null,"size":102400,"function":"ZXH64","seed":"0","backend":"neon","threads":1,"iterations":3,"speed_mbps":75879.721,"hashes_per_second":741012.900}
 
 Small files fit in the cache of the CPU, large ones measure its memory too.
+
+With **-T**, all the threads hash the same data at the same time, each on its own, and the speeds are those of all of them together. The first line tells how many there are: `Sample: 102400 bytes, 8 threads, best of 3 run(s)`.
 
 ## EXIT STATUS
 **0**

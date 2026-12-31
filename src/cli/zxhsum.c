@@ -290,7 +290,7 @@ typedef struct {
     algo_t algo;
     int bits_given, algo_given, files_from, check;
     int bench, iterations; /* 0 iterations: not given */
-    int threads, threads_given;
+    int threads;
     int quiet, status, ignore_missing, warn; /* with check only */
     color_t color;
 } settings_t;
@@ -313,6 +313,7 @@ typedef struct {
 /* Threads (-T): POSIX or Windows ones, or none. One mutex guards all they share. */
 #define MAX_THREADS 256
 #define MAX_THREADS_TEXT "256"
+static int threads = 1; /* running, the main one included */
 #if defined(_WIN32)
 #define HAS_THREADS 1
 typedef CONDITION_VARIABLE cond_t;
@@ -358,7 +359,7 @@ static int processors(void) {
 static job_t jobs[JOBS];
 static unsigned long long jobs_added, jobs_taken, jobs_printed; /* the last by the main thread */
 static cond_t work = COND_INIT; /* something to do, or for the main thread to print */
-static int threads = 1, idle;   /* the main thread counts in both */
+static int idle;                /* threads, the main one included */
 static int main_waits;
 
 #if defined(ZXHSUM_PTHREAD)
@@ -592,7 +593,11 @@ static void work_or_wait(uint8_t* buf) {
     }
 }
 
+static void bench_forever(void);
+
+/* buf: NULL for a benchmark. */
 static void work_forever(uint8_t* buf) {
+    if (!buf) bench_forever();
     lock();
     for (;;) work_or_wait(buf);
 }
@@ -632,21 +637,25 @@ static int openable(int n) {
 
 /* Works with n threads, this one included, or as many as the system allows. They end with the
  * program. */
-static void threads_start(int n) {
+static void threads_start(int n, int bench) {
 #if HAS_THREADS
-    uint8_t* p; /* never freed: in use until the end */
+    uint8_t* p = NULL; /* never freed: in use until the end */
     int i;
+    if (!bench) { /* which opens no file in the threads */
 #if defined(ZXHSUM_PTHREAD)
-    n = openable(n);
-    if (n < 2) return;
-    p = (uint8_t*)resize(NULL, SLOTS * CHUNK);
-    for (i = 0; i < SLOTS; i++) slots[i].p = p + (size_t)i * CHUNK;
+        n = openable(n);
+        if (n < 2) return;
+        p = (uint8_t*)resize(NULL, SLOTS * CHUNK);
+        for (i = 0; i < SLOTS; i++) slots[i].p = p + (size_t)i * CHUNK;
 #endif
-    p = (uint8_t*)resize(NULL, (size_t)(n - 1) * CHUNK);
-    for (i = 1; i < n && thread_start(p); i++) p += CHUNK;
+        p = (uint8_t*)resize(NULL, (size_t)(n - 1) * CHUNK);
+    }
+    for (i = 1; i < n && thread_start(p); i++)
+        if (p) p += CHUNK;
     threads = i;
 #else
     (void)n;
+    (void)bench;
 #endif
 }
 
@@ -1043,7 +1052,7 @@ static int data_load(data_t* d, const char* name) {
 /* Seconds per hash, over a run of about BENCH_SECONDS. *passes is the number of hashes to start
  * with, updated for the next run. */
 static double bench_run(const data_t* d, algo_t algo, uint64_t* passes) {
-    static volatile uint64_t sink;
+    volatile uint64_t sink;
     for (;;) {
         uint64_t h = algo.seed, i;
         const double start = now();
@@ -1073,22 +1082,78 @@ static double bench_run(const data_t* d, algo_t algo, uint64_t* passes) {
     }
 }
 
+#if HAS_THREADS
+/* A run of all the threads: each one hashes the same data and measures its own speed. */
+static struct {
+    const data_t* d;
+    algo_t algo;
+    unsigned long long number; /* of the run, from 1 */
+    int first;                 /* on these data with this algorithm */
+    int left;                  /* threads that measure, without the main one */
+    double rate;               /* hashes per second of those that are done */
+} team;
+static cond_t team_done = COND_INIT;
+
+static void bench_forever(void) {
+    unsigned long long number = 0;
+    uint64_t passes = 1;
+    lock();
+    for (;;) {
+        double each;
+        while (team.number == number) wait_for(&work);
+        number = team.number;
+        if (team.first) passes = 1;
+        unlock(); /* the main thread changes nothing until all are done */
+        each = bench_run(team.d, team.algo, &passes);
+        lock();
+        team.rate += 1 / each;
+        if (!--team.left) wake(&team_done);
+    }
+}
+#endif
+
+/* Hashes per second of all the threads together, over a run. first, passes: see team, bench_run. */
+static double bench_threads(const data_t* d, algo_t algo, int first, uint64_t* passes) {
+    double rate;
+#if HAS_THREADS
+    lock();
+    team.d = d;
+    team.algo = algo;
+    team.number++;
+    team.first = first;
+    team.left = threads - 1;
+    team.rate = 0;
+    wake_all(&work);
+    unlock();
+#else
+    (void)first;
+#endif
+    rate = 1 / bench_run(d, algo, passes);
+#if HAS_THREADS
+    lock();
+    while (team.left) wait_for(&team_done);
+    rate += team.rate;
+    unlock();
+#endif
+    return rate;
+}
+
 /* Best speed of an algorithm, on one line. name: NULL for the sample. */
 static void bench_algo(const char* name, const data_t* d, algo_t algo, int iterations) {
     const int progress = !json_out && color_terminal(2);
     uint64_t passes = 1;
-    double best = 0, speed = 0; /* seconds per hash, MB/s */
+    double best = 0, speed = 0; /* hashes per second, MB/s */
     int i;
     for (i = 1; i <= iterations; i++) {
-        double each;
+        double rate;
         if (progress) {
             fprintf(stderr, "\rZXH%-3d  run %d/%d", algo.bits, i, iterations);
             if (i > 1) fprintf(stderr, "  %10.1f MB/s", speed);
             fflush(stderr);
         }
-        each = bench_run(d, algo, &passes);
-        if (i == 1 || each < best) best = each;
-        speed = (double)d->size / best / 1e6;
+        rate = bench_threads(d, algo, i == 1, &passes);
+        if (rate > best) best = rate;
+        speed = (double)d->size * best / 1e6;
     }
     if (progress) {
         fprintf(stderr, "\r%50s\r", "");
@@ -1102,11 +1167,11 @@ static void bench_algo(const char* name, const data_t* d, algo_t algo, int itera
             fputs("null", stdout);
         printf(
             ",\"size\":%llu,\"function\":\"ZXH%d\",\"seed\":\"%llu\",\"backend\":\"%s\","
-            "\"iterations\":%d,\"speed_mbps\":%.3f,\"hashes_per_second\":%.3f}\n",
+            "\"threads\":%d,\"iterations\":%d,\"speed_mbps\":%.3f,\"hashes_per_second\":%.3f}\n",
             (unsigned long long)d->size, algo.bits, (unsigned long long)algo.seed,
-            zxh_backend_dispatch(), iterations, speed, 1 / best);
+            zxh_backend_dispatch(), threads, iterations, speed, best);
     } else {
-        printf("ZXH%-3d  %10.1f MB/s  %12.1f hashes/s\n", algo.bits, speed, 1 / best);
+        printf("ZXH%-3d  %10.1f MB/s  %12.1f hashes/s\n", algo.bits, speed, best);
     }
     fflush(stdout); /* the next one takes a while */
 }
@@ -1128,7 +1193,9 @@ static int do_bench(const char* name, const settings_t* set) {
         if (!json_out) {
             if (name && needs_escape(name)) putchar('\\');
             print_name(stdout, name ? name : "Sample");
-            printf(": %llu bytes, best of %d run(s)\n", (unsigned long long)d.size, iterations);
+            printf(": %llu bytes, ", (unsigned long long)d.size);
+            if (threads > 1) printf("%d threads, ", threads);
+            printf("best of %d run(s)\n", iterations);
             fflush(stdout);
         }
         if (set->bits_given)
@@ -1193,7 +1260,6 @@ static int apply(settings_t* set, int letter, const char* value) {
                 return bad_usage("the number of threads is from 0 to " MAX_THREADS_TEXT ", not ",
                                  value);
             set->threads = v ? (int)v : processors();
-            set->threads_given = 1;
             return -1;
         case 'c':
             set->check = 1;
@@ -1279,7 +1345,7 @@ static int do_argument(const char* name, const settings_t* set, counts_t* n) {
 }
 
 static int run(int argc, char** argv) {
-    settings_t set = {{64, 0}, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, COLOR_AUTO};
+    settings_t set = {{64, 0}, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, COLOR_AUTO};
     counts_t n = {0, 0, 0, 0, 0};
     const char* alone;
     int files = 0, ended = 0, ok = 1, i;
@@ -1295,7 +1361,6 @@ static int run(int argc, char** argv) {
     }
     if (set.bench && (set.check || set.files_from || tag_out))
         return bad_usage("-b has no use with -c, --files-from or --tag", "");
-    if (set.bench && set.threads_given) return bad_usage("-T has no use with -b", "");
     if (set.iterations && !set.bench) return bad_usage("-i needs -b", "");
     if (set.check && set.algo_given)
         return bad_usage("-a and -s have no use with -c: the list holds them", "");
@@ -1309,7 +1374,7 @@ static int run(int argc, char** argv) {
     if (alone && !set.check) return bad_usage(alone, " needs -c");
     if (set.check) color_init(set.color);
 
-    if (set.threads > 1) threads_start(set.threads);
+    if (set.threads > 1) threads_start(set.threads, set.bench);
 
     if (set.bench && !json_out) print_version();
     if (!files) {

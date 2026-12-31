@@ -111,6 +111,7 @@ ZXH64 (file) = db58c89da514b48d
 ```bash
 zxhsum -b                   # all the algorithms, best of 3 runs
 zxhsum -b -i 5 -a 128 file  # zxh128 only, best of 5
+zxhsum -b -T 0              # all the processors together
 ```
 
 Before version 1.0, results may change: make the lists again after an update that changes them.

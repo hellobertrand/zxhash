@@ -376,7 +376,6 @@ foreach(threads -1 1x 257 "")
     run(2 "^$" "--threads=${threads}" empty)
 endforeach()
 run(2 "^$" empty -T)
-run(2 "^$" -b -T 2)
 
 # Colors: none in a pipe unless asked for, and never in hashes, which -c reads back.
 string(ASCII 27 esc)
@@ -413,10 +412,15 @@ run(0 "^ZXHASH CLI v[^\n]*\nSample: 102400 bytes, best of 1 run.s.\nZXH32${speed
     --bench --iterations=1)
 run(0 "^ZXHASH CLI v[^\n]*\nbig: 640000 bytes, best of 3 run.s.\nZXH32${speed}$" -b -a 32 big)
 set(INPUT big)
-run(1 "^{\"file\":\"-\",\"size\":640000,\"function\":\"ZXH128\",\"seed\":\"7\",\"backend\":\"[a-z0-9]+\",\"iterations\":1,\"speed_mbps\":[0-9.]+,\"hashes_per_second\":[0-9.]+}\n$"
+run(1 "^{\"file\":\"-\",\"size\":640000,\"function\":\"ZXH128\",\"seed\":\"7\",\"backend\":\"[a-z0-9]+\",\"threads\":1,\"iterations\":1,\"speed_mbps\":[0-9.]+,\"hashes_per_second\":[0-9.]+}\n$"
     -bj -i1 -a128 -s7 - empty gone)
 unset(INPUT)
 expect_err("^zxhsum: empty: nothing to measure[^\n]*\nzxhsum: gone: [^\n]*\n$")
+# Threads: a system without them runs one.
+run(0 "^ZXHASH CLI v[^\n]*\nbig: 640000 bytes, (3 threads, )?best of 2 run.s.\nZXH64${speed}$"
+    -b -T 3 -i 2 -a 64 big)
+set(line "\"size\":[0-9]+,\"function\":\"ZXH32\",[^\n]*,\"threads\":[13],\"iterations\":1,[^\n]*}\n")
+run(0 "^{\"file\":\"big\",${line}{\"file\":\"a b\",${line}$" -bj -T3 -i1 -a32 big "a b")
 foreach(count 0 -1 1x 1001 "")
     run(2 "^$" -b "--iterations=${count}")
 endforeach()
