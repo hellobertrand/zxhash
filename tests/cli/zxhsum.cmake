@@ -349,8 +349,7 @@ run(1 "^[0-9a-f]+  large\ndb58c89da514b48d  empty\n$" -T4 --files-from)
 set(INPUT big)
 run(0 "^db58c89da514b48d  empty\n57b7d11e8cff0fda  -\ndb58c89da514b48d  empty\n$" -T4 empty - empty)
 unset(INPUT)
-# No more threads than files that may be open. An emulator needs some of its own, and ctest leaves
-# its log open, as 3.
+# No more threads than files that may be open. Emulators need some, and ctest leaves 3 open.
 if(NOT CMAKE_HOST_WIN32 AND NOT EMULATOR)
     set(names "")
     foreach(i RANGE 1 64)
@@ -368,6 +367,56 @@ if(NOT CMAKE_HOST_WIN32 AND NOT EMULATOR)
             list(LENGTH out count)
             if(NOT rc STREQUAL 0 OR NOT count EQUAL 64)
                 message(SEND_ERROR "-T 64, ${limit} open files: status ${rc}, ${count} hashes\n${err}")
+            endif()
+        endforeach()
+    endforeach()
+endif()
+# On macOS, /dev/fd/3 shares the position of the open file.
+if(NOT CMAKE_HOST_WIN32 AND NOT EMULATOR)
+    foreach(threads 1 4)
+        execute_process(
+            COMMAND sh -c "exec 3<large && dd bs=1000 count=1 <&3 >skipped && exec \"$@\"" sh
+                "${ZXHSUM}" -T ${threads} /dev/fd/3 empty /dev/fd/3
+            WORKING_DIRECTORY "${DIR}"
+            RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_QUIET)
+        if(threads EQUAL 1)
+            set(expected_out "${rc} ${out}")
+        elseif(NOT "${rc} ${out}" STREQUAL expected_out)
+            message(SEND_ERROR "-T ${threads}, open file: ${rc} ${out}\n expected: ${expected_out}")
+        endif()
+    endforeach()
+endif()
+# No result waits for a list or a slow file. Seen on the errors, which are not buffered.
+if(NOT CMAKE_HOST_WIN32 AND NOT EMULATOR)
+    set(line "zxhsum: gone: [^\n]*\n")
+    set(run_slow "mkfifo err slow && { \"$0\" -T 2 \"$@\" 2>err & } && exec 4<err 3>slow")
+    foreach(args "--files-from;slow" "gone;gone;gone;slow")
+        file(REMOVE "${DIR}/err" "${DIR}/slow")
+        execute_process(
+            COMMAND sh -c "${run_slow} && for i in 1 2 3; do
+                case $1 in --*) echo gone >&3 ;; esac; read -r line <&4 && echo \"$line\"; done"
+                "${ZXHSUM}" ${args}
+            WORKING_DIRECTORY "${DIR}" TIMEOUT 20
+            RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+        if(NOT rc STREQUAL 0 OR NOT out MATCHES "^${line}${line}${line}([0-9a-f]+  slow\n)?$")
+            message(SEND_ERROR "-T 2 ${args}: late results, ${rc}\n${out}${err}")
+        endif()
+    endforeach()
+endif()
+# Fewer threads with little memory, where ulimit -v works.
+if(NOT CMAKE_HOST_WIN32 AND NOT EMULATOR)
+    foreach(limit 20000 50000 200000)
+        foreach(threads 1 256)
+            execute_process(
+                COMMAND sh -c "ulimit -v ${limit} && exec \"$@\"" sh "${ZXHSUM}" -T ${threads}
+                    empty large empty
+                WORKING_DIRECTORY "${DIR}"
+                RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+            if(threads EQUAL 1)
+                set(expected_rc "${rc}")
+                set(expected_out "${out}")
+            elseif(expected_rc STREQUAL 0 AND NOT "${rc} ${out}" STREQUAL "0 ${expected_out}")
+                message(SEND_ERROR "-T ${threads}, ${limit} KB: status ${rc}\n${out}${err}")
             endif()
         endforeach()
     endforeach()

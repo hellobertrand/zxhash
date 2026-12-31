@@ -118,11 +118,11 @@ The status is `ok`, `corrupted` or `unreadable`. Messages still go to the standa
 JSON is always UTF-8: in a name that is not, each invalid byte is written as U+FFFD.
 
 ## THREADS
-With **-T**, several files are hashed at the same time. When threads are left without a file, they read ahead for a large one, except on Windows: its hash cannot be split, but reading takes longer than hashing. The standard input is always read by one thread.
+With **-T**, several files are hashed at the same time. When threads are left without a file, they read ahead for a large one, except on Windows: its hash cannot be split, but reading takes longer than hashing. The standard input and the names of open files, such as `/dev/fd/3`, are read one at a time.
 
 This helps when the files are in memory or on a fast disk, such as an NVMe one. A hard disk may be slower with several threads, because it moves between the files.
 
-A result is printed after those of all the files before it. There are fewer threads than *N* where the system does not allow as many, or as many open files (`ulimit -n`). Where **zxhsum** was built without threads, **-T** changes nothing.
+A result is printed as soon as it is known and those of all the files before it are printed. There are fewer threads than *N* where the memory is short or the system does not allow as many, or as many open files (`ulimit -n`). Where **zxhsum** was built without threads, **-T** changes nothing.
 
 ## BENCHMARK
 With **-b**, each *FILE* is first read into memory, so that the disk does not count: it must fit there. `-` is the standard input. An empty file is an error.
@@ -138,7 +138,7 @@ With **-j**, each line is an object, where `file` is `null` for the sample:
 
 Small files fit in the cache of the CPU, large ones measure its memory too.
 
-With **-T**, all the threads hash the same data at the same time, each on its own, and the speeds are those of all of them together. The first line tells how many there are: `Sample: 102400 bytes, 8 threads, best of 3 run(s)`.
+With **-T**, all the threads hash the same data at the same time, each on its own, and the speeds count all they do in the same second. The first line tells how many there are: `Sample: 102400 bytes, 8 threads, best of 3 run(s)`.
 
 ## EXIT STATUS
 **0**

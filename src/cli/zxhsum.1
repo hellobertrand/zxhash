@@ -209,16 +209,19 @@ With \f[B]\-T\f[R], several files are hashed at the same time.
 When threads are left without a file, they read ahead for a large one,
 except on Windows: its hash cannot be split, but reading takes longer
 than hashing.
-The standard input is always read by one thread.
+The standard input and the names of open files, such as
+\f[CR]/dev/fd/3\f[R], are read one at a time.
 .PP
 This helps when the files are in memory or on a fast disk, such as an
 NVMe one.
 A hard disk may be slower with several threads, because it moves between
 the files.
 .PP
-A result is printed after those of all the files before it.
-There are fewer threads than \f[I]N\f[R] where the system does not allow
-as many, or as many open files (\f[CR]ulimit \-n\f[R]).
+A result is printed as soon as it is known and those of all the files
+before it are printed.
+There are fewer threads than \f[I]N\f[R] where the memory is short or
+the system does not allow as many, or as many open files
+(\f[CR]ulimit \-n\f[R]).
 Where \f[B]zxhsum\f[R] was built without threads, \f[B]\-T\f[R] changes
 nothing.
 .SH BENCHMARK
@@ -250,7 +253,7 @@ Small files fit in the cache of the CPU, large ones measure its memory
 too.
 .PP
 With \f[B]\-T\f[R], all the threads hash the same data at the same time,
-each on its own, and the speeds are those of all of them together.
+each on its own, and the speeds count all they do in the same second.
 The first line tells how many there are:
 \f[CR]Sample: 102400 bytes, 8 threads, best of 3 run(s)\f[R].
 .SH EXIT STATUS
