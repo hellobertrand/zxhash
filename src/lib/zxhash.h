@@ -845,17 +845,17 @@ ZXH_INLINE void zxh_join(uint64_t* j, const uint64_t* a) {
 }
 #endif
 
-/* Software prefetch distance in bytes, 0 for none. Speed only: it never faults. In strides, each
- * from a sweep on the CPU named. */
+/* Software prefetch distance in bytes, 0 for none. Speed only: it never faults.
+ * In strides coefficient. */
 #if !defined(ZXH_PREFETCH)
 #if defined(__AVX512F__)
-#define ZXH_PREFETCH (ZXH_STRIDE * 8) /* Zen 5 */
+#define ZXH_PREFETCH (ZXH_STRIDE * 8)
 #elif defined(ZXH_LASX) || defined(ZXH_LSX)
-#define ZXH_PREFETCH (ZXH_STRIDE * 1) /* 3C5000L */
+#define ZXH_PREFETCH (ZXH_STRIDE * 1)
 #elif defined(ZXH_AVX2)
-#define ZXH_PREFETCH (ZXH_STRIDE * 1) /* Zen 3 */
+#define ZXH_PREFETCH (ZXH_STRIDE * 2)
 #elif defined(ZXH_SVE2)
-#define ZXH_PREFETCH (ZXH_STRIDE * 16) /* Neoverse V2 */
+#define ZXH_PREFETCH (ZXH_STRIDE * 16)
 #else
 #define ZXH_PREFETCH 0
 #endif
