@@ -93,6 +93,12 @@ zxhsum *.iso > sums.txt     # zxh64; -a 32 or -a 128 for the others, -s for a se
 zxhsum -c sums.txt          # check them
 ```
 
+On a fast disk, `-T` uses several threads, for many files or a large one. The output is the same:
+
+```bash
+zxhsum -T 4 *.iso           # -T 0: one thread per processor
+```
+
 Each line holds the hash and the file. `--tag` adds the algorithm:
 
 ```text

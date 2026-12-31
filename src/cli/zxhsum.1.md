@@ -4,11 +4,11 @@
 **zxhsum** - Print or check zxhash hashes
 
 ## SYNOPSIS
-**zxhsum** [**-a** *N*] [**-s** *N*] [**--tag** | **-j**] [*FILE*]...
+**zxhsum** [**-a** *N*] [**-s** *N*] [**--tag** | **-j**] [**-T** *N*] [*FILE*]...
 
-**zxhsum** **--files-from** [**-a** *N*] [**-s** *N*] [**--tag** | **-j**] [*NAMES*]...
+**zxhsum** **--files-from** [**-a** *N*] [**-s** *N*] [**--tag** | **-j**] [**-T** *N*] [*NAMES*]...
 
-**zxhsum** **-c** [**-q**] [**-w**] [**--status**] [**--ignore-missing**] [**-j**] [**--color** *MODE*] [*LIST*]...
+**zxhsum** **-c** [**-q**] [**-w**] [**--status**] [**--ignore-missing**] [**-j**] [**--color** *MODE*] [**-T** *N*] [*LIST*]...
 
 **zxhsum** **-b** [**-i** *N*] [**-a** *N*] [**-s** *N*] [**-j**] [*FILE*]...
 
@@ -39,6 +39,9 @@ Short options can be grouped (**-cq**), and options may follow files. `--` ends 
 
 **-j**, **--json**
 : Print one JSON object per line, see **JSON OUTPUT**. **-c** does not read that format.
+
+**-T**, **--threads** *N*
+: Number of threads, from 1 (default) to 256, or 0 for one per processor. The output is the same, in the same order. See **THREADS**.
 
 These options need **-c**:
 
@@ -114,6 +117,13 @@ The status is `ok`, `corrupted` or `unreadable`. Messages still go to the standa
 
 JSON is always UTF-8: in a name that is not, each invalid byte is written as U+FFFD.
 
+## THREADS
+With **-T**, several files are hashed at the same time. When threads are left without a file, they read ahead for a large one, except on Windows: its hash cannot be split, but reading takes longer than hashing. The standard input is always read by one thread.
+
+This helps when the files are in memory or on a fast disk, such as an NVMe one. A hard disk may be slower with several threads, because it moves between the files.
+
+A result is printed after those of all the files before it. Where **zxhsum** was built without threads, **-T** changes nothing.
+
 ## BENCHMARK
 With **-b**, each *FILE* is first read into memory, so that the disk does not count: it must fit there. `-` is the standard input. An empty file is an error.
 
@@ -163,6 +173,10 @@ Small files fit in the cache of the CPU, large ones measure its memory too.
 **Check only the files that are here:**
 
     zxhsum -c --ignore-missing sums.txt
+
+**Check with all the processors:**
+
+    zxhsum -c -T 0 sums.txt
 
 **In a script:**
 

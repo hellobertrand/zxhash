@@ -5,15 +5,17 @@
 \f[B]zxhsum\f[R] \- Print or check zxhash hashes
 .SH SYNOPSIS
 \f[B]zxhsum\f[R] [\f[B]\-a\f[R] \f[I]N\f[R]] [\f[B]\-s\f[R] \f[I]N\f[R]]
-[\f[B]\-\-tag\f[R] | \f[B]\-j\f[R]] [\f[I]FILE\f[R]]...
+[\f[B]\-\-tag\f[R] | \f[B]\-j\f[R]] [\f[B]\-T\f[R] \f[I]N\f[R]]
+[\f[I]FILE\f[R]]...
 .PP
 \f[B]zxhsum\f[R] \f[B]\-\-files\-from\f[R] [\f[B]\-a\f[R] \f[I]N\f[R]]
 [\f[B]\-s\f[R] \f[I]N\f[R]] [\f[B]\-\-tag\f[R] | \f[B]\-j\f[R]]
-[\f[I]NAMES\f[R]]...
+[\f[B]\-T\f[R] \f[I]N\f[R]] [\f[I]NAMES\f[R]]...
 .PP
 \f[B]zxhsum\f[R] \f[B]\-c\f[R] [\f[B]\-q\f[R]] [\f[B]\-w\f[R]]
 [\f[B]\-\-status\f[R]] [\f[B]\-\-ignore\-missing\f[R]] [\f[B]\-j\f[R]]
-[\f[B]\-\-color\f[R] \f[I]MODE\f[R]] [\f[I]LIST\f[R]]...
+[\f[B]\-\-color\f[R] \f[I]MODE\f[R]] [\f[B]\-T\f[R] \f[I]N\f[R]]
+[\f[I]LIST\f[R]]...
 .PP
 \f[B]zxhsum\f[R] \f[B]\-b\f[R] [\f[B]\-i\f[R] \f[I]N\f[R]]
 [\f[B]\-a\f[R] \f[I]N\f[R]] [\f[B]\-s\f[R] \f[I]N\f[R]] [\f[B]\-j\f[R]]
@@ -67,6 +69,11 @@ FORMAT\f[R].
 \f[B]\-j\f[R], \f[B]\-\-json\f[R]
 Print one JSON object per line, see \f[B]JSON OUTPUT\f[R].
 \f[B]\-c\f[R] does not read that format.
+.TP
+\f[B]\-T\f[R], \f[B]\-\-threads\f[R] \f[I]N\f[R]
+Number of threads, from 1 (default) to 256, or 0 for one per processor.
+The output is the same, in the same order.
+See \f[B]THREADS\f[R].
 .PP
 These options need \f[B]\-c\f[R]:
 .TP
@@ -197,6 +204,21 @@ as without \f[B]\-j\f[R].
 .PP
 JSON is always UTF\-8: in a name that is not, each invalid byte is
 written as U+FFFD.
+.SH THREADS
+With \f[B]\-T\f[R], several files are hashed at the same time.
+When threads are left without a file, they read ahead for a large one,
+except on Windows: its hash cannot be split, but reading takes longer
+than hashing.
+The standard input is always read by one thread.
+.PP
+This helps when the files are in memory or on a fast disk, such as an
+NVMe one.
+A hard disk may be slower with several threads, because it moves between
+the files.
+.PP
+A result is printed after those of all the files before it.
+Where \f[B]zxhsum\f[R] was built without threads, \f[B]\-T\f[R] changes
+nothing.
 .SH BENCHMARK
 With \f[B]\-b\f[R], each \f[I]FILE\f[R] is first read into memory, so
 that the disk does not count: it must fit there.
@@ -271,6 +293,12 @@ find photos \-type f | zxhsum \-a 128 \-\-files\-from > sums.txt
 .IP
 .EX
 zxhsum \-c \-\-ignore\-missing sums.txt
+.EE
+.PP
+\f[B]Check with all the processors:\f[R]
+.IP
+.EX
+zxhsum \-c \-T 0 sums.txt
 .EE
 .PP
 \f[B]In a script:\f[R]
