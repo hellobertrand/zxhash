@@ -1468,6 +1468,7 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_REFILL_COPY
 #undef ZXH_HIDE
 #undef ZXH_NOSCHED
+#undef ZXH_PREFETCH
 #undef ZXH_FETCH
 #undef ZXH_FETCH_AT
 #undef ZXH_STEP

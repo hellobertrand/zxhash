@@ -161,7 +161,11 @@ static const zxh_table_t* zxh_table(void) {
 }
 
 /* Up to this length the hash uses no SIMD: no need to look for a backend. */
+#if defined(ZXH_DISPATCH_LOONGARCH)
+#define ZXH_NO_SIMD_MAX 192
+#else
 #define ZXH_NO_SIMD_MAX 640
+#endif
 
 uint64_t zxh64_dispatch(const void* p, size_t len, uint64_t seed) {
     if (len <= ZXH_NO_SIMD_MAX) return zxh64(p, len, seed);
