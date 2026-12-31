@@ -318,6 +318,114 @@ endforeach()
 run(2 "^$" -c --files-from list)
 run(2 "^$" --files-from=names)
 
+# Threads: the same output, in the same order. "large" is read by several threads, "big" is not.
+string(REPEAT "0123456789abcdef" 400001 large)
+file(WRITE "${DIR}/large" "${large}")
+unset(large)
+set(names large empty gone big "a b" large)
+foreach(i RANGE 1 300)
+    list(APPEND names "a b" empty)
+endforeach()
+run(1 "^[0-9a-f]+  large\n" -T 1 -a 128 ${names})
+set(expected_out "${out}")
+set(expected_err "${err}")
+file(WRITE "${DIR}/list" "${out}bad\ndb58c89da514b48d  gone\ns1  db58c89da514b48d  empty\n")
+run(1 "" -c -w list)
+set(expected_check_out "${out}")
+set(expected_check_err "${err}")
+foreach(threads 0 2 3 16)
+    run(1 "" --threads=${threads} -a 128 ${names})
+    if(NOT out STREQUAL expected_out OR NOT err STREQUAL expected_err)
+        message(SEND_ERROR "-T ${threads}: another output\n${out}${err}")
+    endif()
+    run(1 "" -T${threads} -c -w list)
+    if(NOT out STREQUAL expected_check_out OR NOT err STREQUAL expected_check_err)
+        message(SEND_ERROR "-T ${threads} -c: another output\n${out}${err}")
+    endif()
+endforeach()
+file(WRITE "${DIR}/names" "large\n-\nempty\n")
+set(INPUT names)
+run(1 "^[0-9a-f]+  large\ndb58c89da514b48d  empty\n$" -T4 --files-from)
+set(INPUT big)
+run(0 "^db58c89da514b48d  empty\n57b7d11e8cff0fda  -\ndb58c89da514b48d  empty\n$" -T4 empty - empty)
+unset(INPUT)
+# No more threads than files that may be open. Emulators need some, and ctest leaves 3 open.
+if(NOT CMAKE_HOST_WIN32 AND NOT EMULATOR)
+    set(names "")
+    foreach(i RANGE 1 64)
+        list(APPEND names large)
+    endforeach()
+    string(REPLACE ";" "\n" lines "${names}")
+    file(WRITE "${DIR}/names" "${lines}\n")
+    foreach(limit 5 10)
+        foreach(args "${names}" "--files-from;names")
+            execute_process(
+                COMMAND sh -c "exec 3>&- 4>&- && ulimit -n ${limit} && exec \"$@\"" sh "${ZXHSUM}" -T 64 ${args}
+                WORKING_DIRECTORY "${DIR}"
+                RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+            string(REGEX MATCHALL "  large\n" out "${out}")
+            list(LENGTH out count)
+            if(NOT rc STREQUAL 0 OR NOT count EQUAL 64)
+                message(SEND_ERROR "-T 64, ${limit} open files: status ${rc}, ${count} hashes\n${err}")
+            endif()
+        endforeach()
+    endforeach()
+endif()
+# On macOS, /dev/fd/3 shares the position of the open file.
+if(NOT CMAKE_HOST_WIN32 AND NOT EMULATOR)
+    foreach(threads 1 4)
+        execute_process(
+            COMMAND sh -c "exec 3<large && dd bs=1000 count=1 <&3 >skipped && exec \"$@\"" sh
+                "${ZXHSUM}" -T ${threads} /dev/fd/3 empty /dev/fd/3
+            WORKING_DIRECTORY "${DIR}"
+            RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_QUIET)
+        if(threads EQUAL 1)
+            set(expected_out "${rc} ${out}")
+        elseif(NOT "${rc} ${out}" STREQUAL expected_out)
+            message(SEND_ERROR "-T ${threads}, open file: ${rc} ${out}\n expected: ${expected_out}")
+        endif()
+    endforeach()
+endif()
+# No result waits for a list or a slow file. Seen on the errors, which are not buffered.
+if(NOT CMAKE_HOST_WIN32 AND NOT EMULATOR)
+    set(line "zxhsum: gone: [^\n]*\n")
+    set(run_slow "mkfifo err slow && { \"$0\" -T 2 \"$@\" 2>err & } && exec 4<err 3>slow")
+    foreach(args "--files-from;slow" "gone;gone;gone;slow")
+        file(REMOVE "${DIR}/err" "${DIR}/slow")
+        execute_process(
+            COMMAND sh -c "${run_slow} && for i in 1 2 3; do
+                case $1 in --*) echo gone >&3 ;; esac; read -r line <&4 && echo \"$line\"; done"
+                "${ZXHSUM}" ${args}
+            WORKING_DIRECTORY "${DIR}" TIMEOUT 20
+            RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+        if(NOT rc STREQUAL 0 OR NOT out MATCHES "^${line}${line}${line}([0-9a-f]+  slow\n)?$")
+            message(SEND_ERROR "-T 2 ${args}: late results, ${rc}\n${out}${err}")
+        endif()
+    endforeach()
+endif()
+# Fewer threads with little memory, where ulimit -v works.
+if(NOT CMAKE_HOST_WIN32 AND NOT EMULATOR)
+    foreach(limit 20000 50000 200000)
+        foreach(threads 1 256)
+            execute_process(
+                COMMAND sh -c "ulimit -v ${limit} && exec \"$@\"" sh "${ZXHSUM}" -T ${threads}
+                    empty large empty
+                WORKING_DIRECTORY "${DIR}"
+                RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+            if(threads EQUAL 1)
+                set(expected_rc "${rc}")
+                set(expected_out "${out}")
+            elseif(expected_rc STREQUAL 0 AND NOT "${rc} ${out}" STREQUAL "0 ${expected_out}")
+                message(SEND_ERROR "-T ${threads}, ${limit} KB: status ${rc}\n${out}${err}")
+            endif()
+        endforeach()
+    endforeach()
+endif()
+foreach(threads -1 1x 257 "")
+    run(2 "^$" "--threads=${threads}" empty)
+endforeach()
+run(2 "^$" empty -T)
+
 # Colors: none in a pipe unless asked for, and never in hashes, which -c reads back.
 string(ASCII 27 esc)
 file(WRITE "${DIR}/list" "db58c89da514b48d  empty\ns1  db58c89da514b48d  empty\ndb58c89da514b48d  gone\n")
@@ -353,10 +461,15 @@ run(0 "^ZXHASH CLI v[^\n]*\nSample: 102400 bytes, best of 1 run.s.\nZXH32${speed
     --bench --iterations=1)
 run(0 "^ZXHASH CLI v[^\n]*\nbig: 640000 bytes, best of 3 run.s.\nZXH32${speed}$" -b -a 32 big)
 set(INPUT big)
-run(1 "^{\"file\":\"-\",\"size\":640000,\"function\":\"ZXH128\",\"seed\":\"7\",\"backend\":\"[a-z0-9]+\",\"iterations\":1,\"speed_mbps\":[0-9.]+,\"hashes_per_second\":[0-9.]+}\n$"
+run(1 "^{\"file\":\"-\",\"size\":640000,\"function\":\"ZXH128\",\"seed\":\"7\",\"backend\":\"[a-z0-9]+\",\"threads\":1,\"iterations\":1,\"speed_mbps\":[0-9.]+,\"hashes_per_second\":[0-9.]+}\n$"
     -bj -i1 -a128 -s7 - empty gone)
 unset(INPUT)
 expect_err("^zxhsum: empty: nothing to measure[^\n]*\nzxhsum: gone: [^\n]*\n$")
+# Threads: a system without them runs one.
+run(0 "^ZXHASH CLI v[^\n]*\nbig: 640000 bytes, (3 threads, )?best of 2 run.s.\nZXH64${speed}$"
+    -b -T 3 -i 2 -a 64 big)
+set(line "\"size\":[0-9]+,\"function\":\"ZXH32\",[^\n]*,\"threads\":[13],\"iterations\":1,[^\n]*}\n")
+run(0 "^{\"file\":\"big\",${line}{\"file\":\"a b\",${line}$" -bj -T3 -i1 -a32 big "a b")
 foreach(count 0 -1 1x 1001 "")
     run(2 "^$" -b "--iterations=${count}")
 endforeach()

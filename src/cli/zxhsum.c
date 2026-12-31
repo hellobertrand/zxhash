@@ -12,8 +12,16 @@
 #if !defined(_FILE_OFFSET_BITS)
 #define _FILE_OFFSET_BITS 64
 #endif
-#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
-#define _POSIX_C_SOURCE 200809L /* lstat(), clock_gettime() */
+/* On BSD, it would hide _SC_NPROCESSORS_ONLN. */
+#if !defined(_WIN32) && !defined(__FreeBSD__) && !defined(__DragonFly__) && \
+    !defined(__NetBSD__) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L /* lstat(), clock_gettime(), pread() */
+#endif
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE /* _SC_NPROCESSORS_ONLN, which _POSIX_C_SOURCE hides */
+#endif
+#if defined(_WIN32) && !defined(_WIN32_WINNT)
+#define _WIN32_WINNT 0x0600 /* condition variables */
 #endif
 
 #include <ctype.h>
@@ -28,6 +36,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <fcntl.h>
 #include <io.h>
+#include <process.h>
 #include <windows.h>
 #if !defined(ENABLE_VIRTUAL_TERMINAL_PROCESSING)
 #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
@@ -36,10 +45,15 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#if defined(ZXHSUM_PTHREAD) /* cmake/zxhashCli.cmake */
+#include <fcntl.h>
+#include <pthread.h>
+#endif
 #endif
 
 #define MAX_HEX 32
-static uint8_t buffer[1 << 18];
+#define CHUNK ((size_t)1 << 18) /* bytes per read */
+static uint8_t buffer[CHUNK];   /* of the main thread */
 
 typedef struct {
     int bits; /* 32, 64 or 128 */
@@ -60,7 +74,8 @@ static void print_help(void) {
         "      --files-from      Read file names from each file, one per line\n"
         "  -c, --check           Read hashes from the files and check them\n"
         "      --tag             Print the algorithm too, in the style of BSD\n"
-        "  -j, --json            Print one JSON object per line\n\n"
+        "  -j, --json            Print one JSON object per line\n"
+        "  -T, --threads N       Threads, 0 for one per processor {1}\n\n"
         "Options for -c:\n"
         "  -q, --quiet           Do not print the files that are intact\n"
         "      --status          Print no result: the exit status tells it\n"
@@ -273,58 +288,255 @@ static FILE* open_file(const char* name) {
 #endif
 }
 
-/* The hash of a file in hexadecimal, most significant digit first. Returns 0 on failure,
- * after a message, or after setting *missing if it is not NULL and there is no such file. */
-static int sum_file(const char* name, algo_t algo, char hex[MAX_HEX + 1], int* missing) {
-    const int from_stdin = !strcmp(name, "-");
-    FILE* const f = from_stdin ? stdin : open_file(name);
+typedef struct {
+    algo_t algo;
+    int bits_given, algo_given, files_from, check;
+    int bench, iterations; /* 0 iterations: not given */
+    int threads;
+    int quiet, status, ignore_missing, warn; /* with check only */
+    color_t color;
+} settings_t;
+
+typedef struct {
+    unsigned long long ok, corrupted, unreadable, missing, malformed;
+} counts_t;
+
+/* A file to hash, then its result. */
+typedef struct {
+    char* name;
+    algo_t algo;
+    char expected[MAX_HEX + 1]; /* by -c */
+    char hex[MAX_HEX + 1];      /* most significant digit first */
+    int error;                  /* an errno, or 0 */
+    int missing;                /* there is no such file */
+    int done;
+} job_t;
+
+/* Threads (-T): POSIX or Windows ones, or none. One mutex guards all they share. */
+#define MAX_THREADS 256
+#define MAX_THREADS_TEXT "256"
+static int threads = 1; /* with the main one */
+#if defined(_WIN32)
+#define HAS_THREADS 1
+typedef CONDITION_VARIABLE cond_t;
+#define COND_INIT CONDITION_VARIABLE_INIT
+static SRWLOCK mutex = SRWLOCK_INIT;
+static void lock(void) { AcquireSRWLockExclusive(&mutex); }
+static void unlock(void) { ReleaseSRWLockExclusive(&mutex); }
+static void wait_for(cond_t* c) { SleepConditionVariableSRW(c, &mutex, INFINITE, 0); }
+static void wake(cond_t* c) { WakeConditionVariable(c); }
+static void wake_all(cond_t* c) { WakeAllConditionVariable(c); }
+#elif defined(ZXHSUM_PTHREAD)
+#define HAS_THREADS 1
+typedef pthread_cond_t cond_t;
+#define COND_INIT PTHREAD_COND_INITIALIZER
+static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+static void lock(void) { pthread_mutex_lock(&mutex); }
+static void unlock(void) { pthread_mutex_unlock(&mutex); }
+static void wait_for(cond_t* c) { pthread_cond_wait(c, &mutex); }
+static void wake(cond_t* c) { pthread_cond_signal(c); }
+static void wake_all(cond_t* c) { pthread_cond_broadcast(c); }
+#else
+#define HAS_THREADS 0
+#endif
+
+/* Number of processors, 1 if it is not known. */
+static int processors(void) {
+    long n = 1;
+#if defined(_WIN32)
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    n = (long)info.dwNumberOfProcessors;
+#elif defined(_SC_NPROCESSORS_ONLN)
+    n = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+    return n < 1 ? 1 : n > MAX_THREADS ? MAX_THREADS : (int)n;
+}
+
+#if HAS_THREADS
+/* The jobs, a ring in the order of the output. The main thread adds them and
+ * hashes too: sleeping at each small file would be slow. */
+#define JOBS 1024
+static job_t jobs[JOBS];
+static unsigned long long jobs_added, jobs_taken, jobs_printed;
+static cond_t work = COND_INIT; /* something to do, or printed */
+static int idle;                /* threads, with the main one */
+static int main_waits;
+
+#if defined(ZXHSUM_PTHREAD)
+/* A hash cannot be split: each stride depends on the previous one. But reading takes longer than
+ * hashing, so the idle threads read a large file ahead for the one that hashes it, its owner. One
+ * file at a time, in a ring of chunks. Not on Windows, where a file opened as usual serves one read
+ * at a time. */
+#define SLOTS 32
+#define SHARED_MIN (16 * CHUNK) /* bytes left that are worth it */
+static struct {
+    int busy; /* has an owner */
+    int fd;
+    uint64_t start;                 /* offset of chunk 0 */
+    uint64_t chunks, taken, hashed; /* to read, being or done reading, hashed */
+    int readers;                    /* reading now */
+} shared;
+static struct {
+    uint8_t* p; /* CHUNK bytes */
+    size_t n;   /* fewer at the end of the file or after an error */
+    int error, ready;
+} slots[SLOTS];
+static cond_t chunk_read = COND_INIT; /* for the owner */
+
+/* Size of a regular file, 0 for the others. */
+static uint64_t file_size(FILE* f) {
+    struct stat st;
+    return !fstat(fileno(f), &st) && S_ISREG(st.st_mode) ? (uint64_t)st.st_size : 0;
+}
+
+/* Reads CHUNK bytes at an offset. Returns their number, fewer at the end or after an error. */
+static size_t read_at(int fd, uint8_t* p, uint64_t at, int* error) {
+    size_t done = 0;
+    *error = 0;
+    while (done < CHUNK) {
+        const ssize_t n = pread(fd, p + done, CHUNK - done, (off_t)(at + done));
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) *error = errno;
+        if (n <= 0) break;
+        done += (size_t)n;
+    }
+    return done;
+}
+
+/* Reads the next chunk of the shared file. Returns 0 if there is none, or no room. With the mutex,
+ * released meanwhile. */
+static int read_chunk(void) {
+    const uint64_t i = shared.taken;
+    const int k = (int)(i % SLOTS);
+    int error;
+    size_t n;
+    if (i == shared.chunks || i - shared.hashed == SLOTS) return 0;
+    shared.taken++;
+    shared.readers++;
+    unlock();
+    n = read_at(shared.fd, slots[k].p, shared.start + i * CHUNK, &error);
+    lock();
+    slots[k].n = n;
+    slots[k].error = error;
+    slots[k].ready = 1;
+    shared.readers--;
+    wake(&chunk_read);
+    return 1;
+}
+
+/* Hashes the whole chunks of a file from *at, which it moves, with the help of the idle threads. If
+ * there are none, does nothing. Returns an errno, or 0. */
+static int share_file(FILE* f, uint64_t* at, uint64_t size, zxh_state_t* st) {
+    int error = 0;
+    lock();
+    if (!idle || shared.busy) {
+        unlock();
+        return 0;
+    }
+    shared.busy = 1;
+    shared.fd = fileno(f);
+    shared.start = *at;
+    shared.taken = shared.hashed = 0;
+    shared.chunks = (size - *at) / CHUNK;
+    wake_all(&work);
+    while (shared.hashed < shared.chunks) {
+        const int k = (int)(shared.hashed % SLOTS);
+        if (slots[k].ready) {
+            unlock();
+            zxh_update_dispatch(st, slots[k].p, slots[k].n);
+            *at += slots[k].n;
+            lock();
+            slots[k].ready = 0;
+            shared.hashed++;
+            error = slots[k].error;
+            if (error || slots[k].n < CHUNK) break; /* the file is shorter now */
+            if (idle) wake(&work);
+        } else if (!read_chunk()) {
+            wait_for(&chunk_read);
+        }
+    }
+    shared.chunks = shared.taken; /* nothing more to read */
+    while (shared.readers) wait_for(&chunk_read);
+    if (shared.hashed < shared.taken) {
+        int k;
+        for (k = 0; k < SLOTS; k++) slots[k].ready = 0;
+    }
+    shared.busy = 0;
+    unlock();
+    if (!error && fseeko(f, (off_t)*at, SEEK_SET)) error = errno;
+    return error;
+}
+#else
+static int read_chunk(void) { return 0; }
+#endif
+#endif
+
+/* Hashes the file of a job. buf: CHUNK bytes. */
+static void hash_file(job_t* job, uint8_t* buf) {
+    const int from_stdin = !strcmp(job->name, "-");
+    FILE* const f = from_stdin ? stdin : open_file(job->name);
     zxh_state_t st;
     size_t n;
-    int error;
+#if defined(ZXHSUM_PTHREAD)
+    uint64_t at = 0, size = 0;
+#endif
+    job->error = job->missing = 0;
     if (!f) {
-        if (missing && errno == ENOENT)
-            *missing = 1;
-        else
-            complain(name, strerror(errno));
-        return 0;
+        job->error = errno;
+        job->missing = errno == ENOENT;
+        return;
     }
-    zxh_init(&st, algo.seed);
+#if defined(ZXHSUM_PTHREAD)
+    if (threads > 1 && !from_stdin) {
+        const off_t start = ftello(f); /* maybe not 0 for /dev/fd/N */
+        if (start >= 0) {              /* else not seekable */
+            at = (uint64_t)start;
+            size = file_size(f);
+        }
+    }
+#endif
+    zxh_init(&st, job->algo.seed);
     errno = 0;
     do {
-        n = fread(buffer, 1, sizeof buffer, f);
-        zxh_update_dispatch(&st, buffer, n);
-    } while (n == sizeof buffer); /* less is the end or an error */
-    error = ferror(f) ? (errno ? errno : EIO) : 0;
+#if defined(ZXHSUM_PTHREAD)
+        if (size >= SHARED_MIN && at <= size - SHARED_MIN) { /* helpers may come at any time */
+            job->error = share_file(f, &at, size, &st);
+            if (job->error) break;
+            errno = 0;
+        }
+#endif
+        n = fread(buf, 1, CHUNK, f);
+        zxh_update_dispatch(&st, buf, n);
+#if defined(ZXHSUM_PTHREAD)
+        at += n;
+#endif
+    } while (n == CHUNK); /* less is the end or an error */
+    if (ferror(f)) job->error = errno ? errno : EIO;
     if (!from_stdin) fclose(f);
-    if (error) {
-        complain(name, strerror(error));
-        return 0;
-    }
-    if (algo.bits == 32) {
-        snprintf(hex, MAX_HEX + 1, "%08lx", (unsigned long)zxh_digest32(&st));
+    if (job->error) return;
+    if (job->algo.bits == 32) {
+        snprintf(job->hex, sizeof job->hex, "%08lx", (unsigned long)zxh_digest32(&st));
     } else {
         const zxh128_t h = zxh_digest128(&st); /* its low half is zxh64 */
-        if (algo.bits == 128)
-            snprintf(hex, MAX_HEX + 1, "%016llx%016llx", (unsigned long long)h.hi,
+        if (job->algo.bits == 128)
+            snprintf(job->hex, sizeof job->hex, "%016llx%016llx", (unsigned long long)h.hi,
                      (unsigned long long)h.lo);
         else
-            snprintf(hex, MAX_HEX + 1, "%016llx", (unsigned long long)h.lo);
+            snprintf(job->hex, sizeof job->hex, "%016llx", (unsigned long long)h.lo);
     }
-    return 1;
 }
 
 /* One line per file. The seed is left out when it is 0.
  *   s42  779bd45f6e290826  name
  *   ZXH64_s42 (name) = 779bd45f6e290826 */
-static int print_sum(const char* name, algo_t algo) {
-    char hex[MAX_HEX + 1];
-    if (!sum_file(name, algo, hex, NULL)) return 0;
+static void print_sum(const char* name, algo_t algo, const char* hex) {
     if (json_out) { /* the seed is a string: many readers round numbers above 2^53 */
         fputs("{\"file\":", stdout);
         print_json_name(name);
         printf(",\"function\":\"ZXH%d\",\"seed\":\"%llu\",\"hash\":\"%s\"}\n", algo.bits,
                (unsigned long long)algo.seed, hex);
-        return 1;
+        return;
     }
     if (needs_escape(name)) putchar('\\');
     if (tag_out) {
@@ -339,7 +551,205 @@ static int print_sum(const char* name, algo_t algo) {
         print_name(stdout, name);
         putchar('\n');
     }
-    return 1;
+}
+
+/* Prints and counts the result of a job. */
+static void report(const job_t* job, const settings_t* set, counts_t* n) {
+    const status_t* result = &intact;
+    if (job->missing && set->ignore_missing) {
+        n->missing++;
+        return;
+    }
+    if (job->error) {
+        complain(job->name, strerror(job->error));
+        result = &unreadable;
+    } else if (!set->check) {
+        print_sum(job->name, job->algo, job->hex);
+    } else if (strcmp(job->hex, job->expected)) {
+        result = &corrupted;
+    }
+    if (set->check && !set->status && !(set->quiet && result == &intact))
+        print_status(job->name, result);
+    if (result == &intact)
+        n->ok++;
+    else if (result == &corrupted)
+        n->corrupted++;
+    else
+        n->unreadable++;
+}
+
+#if HAS_THREADS
+static struct {
+    settings_t set;
+    counts_t n; /* not collected yet */
+    int busy;   /* a thread prints */
+} output;
+
+/* Prints the results that are ready, in order, unless another thread is at it. With the mutex,
+ * released meanwhile. */
+static void print_ready(void) {
+    job_t* job = &jobs[jobs_printed % JOBS];
+    if (output.busy || !job->done) return;
+    output.busy = 1;
+    do {
+        unlock();
+        report(job, &output.set, &output.n);
+        free(job->name);
+        lock();
+        job->done = 0;
+        job = &jobs[++jobs_printed % JOBS];
+    } while (job->done);
+    output.busy = 0;
+    if (main_waits) wake_all(&work);
+}
+
+/* Hashes a file or reads a chunk, or waits until there may be one. With the mutex, released
+ * meanwhile. */
+static void work_or_wait(uint8_t* buf) {
+    if (jobs_taken < jobs_added) {
+        job_t* const job = &jobs[jobs_taken++ % JOBS];
+        unlock();
+        hash_file(job, buf);
+        lock();
+        job->done = 1;
+        print_ready();
+    } else if (!read_chunk()) {
+        const int is_main = buf == buffer;
+        idle++;
+        if (is_main) main_waits = 1;
+        wait_for(&work);
+        if (is_main) main_waits = 0;
+        idle--;
+    }
+}
+
+static void bench_forever(void);
+
+/* buf: NULL for a benchmark. */
+static void work_forever(uint8_t* buf) {
+    if (!buf) bench_forever();
+    lock();
+    for (;;) work_or_wait(buf);
+}
+
+#if defined(_WIN32)
+static unsigned __stdcall worker(void* buf) {
+    work_forever((uint8_t*)buf);
+    return 0;
+}
+static int thread_start(uint8_t* buf) {
+    const HANDLE h = (HANDLE)_beginthreadex(NULL, 0, worker, buf, 0, NULL);
+    return h && CloseHandle(h);
+}
+#else
+static void* worker(void* buf) {
+    work_forever((uint8_t*)buf);
+    return NULL;
+}
+static int thread_start(uint8_t* buf) {
+    pthread_t t;
+    return !pthread_create(&t, NULL, worker, buf) && !pthread_detach(t);
+}
+#endif
+#endif
+
+#if defined(ZXHSUM_PTHREAD)
+/* Counts the free descriptors, up to n, less one for a list. */
+static int openable(int n) {
+    const long limit = sysconf(_SC_OPEN_MAX); /* -1: none */
+    int count = -1, fd;
+    for (fd = 0; count < n && (limit < 0 || fd < limit); fd++)
+        if (fcntl(fd, F_GETFD) < 0) count++;
+    return count;
+}
+#endif
+
+/* Works with n threads, this one included, or fewer if the system or the memory is short. */
+static void threads_start(int n, const settings_t* set) {
+#if HAS_THREADS
+    /* Left to open files. Volatile, or compilers may drop it. */
+    void* volatile spare = malloc(16 * CHUNK);
+    uint8_t* p = NULL; /* never freed */
+    int i;
+    output.set = *set;
+    if (!spare) return;
+#if defined(ZXHSUM_PTHREAD)
+    if (!set->bench) {
+        n = openable(n);
+        if (n > 1) p = (uint8_t*)malloc(SLOTS * CHUNK);
+        if (!p) {
+            free(spare);
+            return;
+        }
+        for (i = 0; i < SLOTS; i++) slots[i].p = p + (size_t)i * CHUNK;
+    }
+#endif
+    for (i = 1; i < n; i++) {
+        p = set->bench ? NULL : (uint8_t*)malloc(CHUNK);
+        if ((!p && !set->bench) || !thread_start(p)) {
+            free(p);
+            break;
+        }
+    }
+    free(spare);
+    threads = i;
+#else
+    (void)n;
+    (void)set;
+#endif
+}
+
+/* Waits until at most max jobs are left to print. With 0, adds the counts to n. */
+static void collect(unsigned long long max, counts_t* n) {
+#if HAS_THREADS
+    lock();
+    while (jobs_added - jobs_printed > max) work_or_wait(buffer);
+    if (!max) {
+        n->ok += output.n.ok;
+        n->corrupted += output.n.corrupted;
+        n->unreadable += output.n.unreadable;
+        n->missing += output.n.missing;
+        memset(&output.n, 0, sizeof output.n);
+    }
+    unlock();
+#else
+    (void)max;
+    (void)n;
+#endif
+}
+
+#if HAS_THREADS
+/* Names of open files, which may share a position: the main thread alone reads them, in order. */
+static int is_descriptor(const char* name) {
+    return !strcmp(name, "-") || !strcmp(name, "/dev/stdin") || !strncmp(name, "/dev/fd/", 8) ||
+           !strncmp(name, "/proc/", 6);
+}
+#endif
+
+/* Hashes a file, now or in another thread: collect() must follow. expected: NULL without -c. */
+static void sum_file(const char* name, algo_t algo, const char* expected, const settings_t* set,
+                     counts_t* n) {
+    const size_t size = strlen(name) + 1;
+    job_t job;
+    memset(&job, 0, sizeof job);
+    job.name = (char*)resize(NULL, size);
+    memcpy(job.name, name, size);
+    job.algo = algo;
+    if (expected) memcpy(job.expected, expected, strlen(expected) + 1);
+#if HAS_THREADS
+    if (threads > 1 && !is_descriptor(name)) {
+        collect(JOBS - 1, n);
+        lock();
+        jobs[jobs_added++ % JOBS] = job;
+        if (idle) wake(&work);
+        unlock();
+        return;
+    }
+#endif
+    collect(0, n);
+    hash_file(&job, buffer);
+    report(&job, set, n);
+    free(job.name);
 }
 
 /* A list being read, as UTF-8. Windows editors put a byte order mark at the start, and Windows
@@ -513,49 +923,35 @@ static int parse(char* line, size_t len, entry_t* e) {
     return 1;
 }
 
-typedef struct {
-    algo_t algo;
-    int bits_given, algo_given, files_from, check;
-    int bench, iterations;                   /* 0 iterations: not given */
-    int quiet, status, ignore_missing, warn; /* with check only */
-    color_t color;
-} settings_t;
+/* A line which is not understood. */
+static void malformed(const list_t* l, const settings_t* set, counts_t* n) {
+    if (!set->check || (set->warn && !set->status)) {
+        collect(0, n);
+        complain_line(l->name, l->line, "not understood");
+    }
+    n->malformed++;
+}
 
-typedef struct {
-    unsigned long long ok, corrupted, unreadable, missing, malformed;
-} counts_t;
-
-static int is_list_itself(const list_t* l, const char* name) {
-    if (l->f != stdin || strcmp(name, "-")) return 0;
-    complain("-", "cannot be both the list and a file");
-    return 1;
+/* Hashes a file named in a list. expected: NULL without -c. */
+static void sum_entry(const list_t* l, const char* name, algo_t algo, const char* expected,
+                      const settings_t* set, counts_t* n) {
+    if (l->f == stdin && !strcmp(name, "-")) {
+        collect(0, n);
+        complain("-", "cannot be both the list and a file");
+        if (set->check && !set->status) print_status(name, &unreadable);
+        n->unreadable++;
+    } else {
+        sum_file(name, algo, expected, set, n);
+    }
 }
 
 static void check_line(const list_t* l, char* line, size_t len, const settings_t* set,
                        counts_t* n) {
-    const status_t* result = &unreadable;
-    char hex[MAX_HEX + 1];
-    int missing = 0;
     entry_t e;
-    if (!parse(line, len, &e)) {
-        if (set->warn && !set->status) complain_line(l->name, l->line, "not understood");
-        n->malformed++;
-        return;
-    }
-    if (!is_list_itself(l, e.name) &&
-        sum_file(e.name, e.algo, hex, set->ignore_missing ? &missing : NULL))
-        result = strcmp(hex, e.hex) ? &corrupted : &intact;
-    if (missing) {
-        n->missing++;
-        return;
-    }
-    if (!set->status && !(set->quiet && result == &intact)) print_status(e.name, result);
-    if (result == &intact)
-        n->ok++;
-    else if (result == &corrupted)
-        n->corrupted++;
+    if (parse(line, len, &e))
+        sum_entry(l, e.name, e.algo, e.hex, set, n);
     else
-        n->unreadable++;
+        malformed(l, set, n);
 }
 
 /* A line of --files-from. Outside Windows, a name may be escaped, or end with a carriage return:
@@ -570,14 +966,10 @@ static void sum_line(const list_t* l, char* line, size_t len, const settings_t* 
     if (windows_end) len = drop_cr(line, len);
     if (!len) return;
     if (escaped) valid = valid && unescape(++line);
-    if (!valid) {
-        complain_line(l->name, l->line, "not understood");
-        n->malformed++;
-    } else if (!is_list_itself(l, line) && print_sum(line, set->algo)) {
-        n->ok++;
-    } else {
-        n->unreadable++;
-    }
+    if (valid)
+        sum_entry(l, line, set->algo, NULL, set, n);
+    else
+        malformed(l, set, n);
 }
 
 static void warn_count(unsigned long long n, const char* what) {
@@ -609,6 +1001,7 @@ static int do_list(const char* name, const settings_t* set) {
         }
     }
     error = ferror(f);
+    collect(0, &n);
     free(line);
     if (!from_stdin) fclose(f);
     if (error) complain(name, "read error");
@@ -696,55 +1089,130 @@ static int data_load(data_t* d, const char* name) {
     return 1;
 }
 
-/* Seconds per hash, over a run of about BENCH_SECONDS. *passes is the number of hashes to start
- * with, updated for the next run. */
-static double bench_run(const data_t* d, algo_t algo, uint64_t* passes) {
-    static volatile uint64_t sink;
+/* Each hash waits for the previous one, its seed. */
+static void bench_hash(const data_t* d, algo_t algo, uint64_t passes) {
+    volatile uint64_t sink;
+    uint64_t h = algo.seed, i;
+    for (i = 0; i < passes; i++) {
+        if (algo.bits == 32) {
+            h = zxh32_dispatch(d->p, d->size, h);
+        } else if (algo.bits == 64) {
+            h = zxh64_dispatch(d->p, d->size, h);
+        } else {
+            const zxh128_t v = zxh128_dispatch(d->p, d->size, h);
+            h = v.lo ^ v.hi;
+        }
+    }
+    sink = h;
+    (void)sink;
+}
+
+/* Hashes per second. *passes: how many to start with, updated for the next run. */
+static double bench_run(const data_t* d, algo_t algo, double seconds, uint64_t* passes) {
     for (;;) {
-        uint64_t h = algo.seed, i;
         const double start = now();
         double took;
-        for (i = 0; i < *passes; i++) { /* each hash waits for the previous one, its seed */
-            if (algo.bits == 32) {
-                h = zxh32_dispatch(d->p, d->size, h);
-            } else if (algo.bits == 64) {
-                h = zxh64_dispatch(d->p, d->size, h);
-            } else {
-                const zxh128_t v = zxh128_dispatch(d->p, d->size, h);
-                h = v.lo ^ v.hi;
-            }
-        }
+        bench_hash(d, algo, *passes);
         took = now() - start;
-        sink = h;
-        (void)sink;
-        if (took >= BENCH_SECONDS / 2) {
+        if (took >= seconds / 2) {
             const double each = took / (double)*passes;
-            *passes = (uint64_t)(BENCH_SECONDS / each) + 1;
-            return each;
+            *passes = (uint64_t)(seconds / each) + 1;
+            return 1 / each;
         }
         /* too short to be scaled up precisely at first */
-        *passes = took < BENCH_SECONDS / 100
-                      ? *passes * 16
-                      : (uint64_t)((double)*passes * BENCH_SECONDS / took) + 1;
+        *passes =
+            took < seconds / 100 ? *passes * 16 : (uint64_t)((double)*passes * seconds / took) + 1;
     }
 }
+
+#if HAS_THREADS
+/* Counts what the threads do in the same BENCH_SECONDS: adding up their speeds gives too much. */
+static struct {
+    data_t d;
+    algo_t algo;
+    uint64_t passes; /* between two looks at the clock */
+    double start;
+    unsigned long long number; /* of the run */
+    int left;                  /* threads, without the main one */
+    double hashes;             /* of those done */
+} team;
+static cond_t team_done = COND_INIT;
+
+/* Returns the hashes done, with the part of the last ones before the end. */
+static double team_run(void) {
+    const double end = team.start + BENCH_SECONDS;
+    double from = now(), hashes = 0;
+    while (from < end) {
+        double to;
+        bench_hash(&team.d, team.algo, team.passes);
+        to = now();
+        hashes += (double)team.passes * (to > end ? (end - from) / (to - from) : 1);
+        from = to;
+    }
+    return hashes;
+}
+
+static void bench_forever(void) {
+    unsigned long long number = 0;
+    lock();
+    for (;;) {
+        double hashes;
+        while (team.number == number) wait_for(&work);
+        number = team.number;
+        unlock(); /* nothing changes until all are done */
+        hashes = team_run();
+        lock();
+        team.hashes += hashes;
+        if (!--team.left) wake(&team_done);
+    }
+}
+
+/* Hashes per second of all the threads. */
+static double bench_threads(const data_t* d, algo_t algo, uint64_t passes) {
+    double hashes;
+    lock();
+    team.d = *d;
+    team.algo = algo;
+    team.passes = passes;
+    team.start = now();
+    team.number++;
+    team.left = threads - 1;
+    team.hashes = 0;
+    wake_all(&work);
+    unlock();
+    hashes = team_run();
+    lock();
+    while (team.left) wait_for(&team_done);
+    hashes += team.hashes;
+    unlock();
+    return hashes / BENCH_SECONDS;
+}
+#endif
 
 /* Best speed of an algorithm, on one line. name: NULL for the sample. */
 static void bench_algo(const char* name, const data_t* d, algo_t algo, int iterations) {
     const int progress = !json_out && color_terminal(2);
     uint64_t passes = 1;
-    double best = 0, speed = 0; /* seconds per hash, MB/s */
+    double best = 0, speed = 0; /* hashes per second, MB/s */
     int i;
+#if HAS_THREADS
+    if (threads > 1) bench_run(d, algo, BENCH_SECONDS / 100, &passes);
+#endif
     for (i = 1; i <= iterations; i++) {
-        double each;
+        double rate;
         if (progress) {
             fprintf(stderr, "\rZXH%-3d  run %d/%d", algo.bits, i, iterations);
             if (i > 1) fprintf(stderr, "  %10.1f MB/s", speed);
             fflush(stderr);
         }
-        each = bench_run(d, algo, &passes);
-        if (i == 1 || each < best) best = each;
-        speed = (double)d->size / best / 1e6;
+#if HAS_THREADS
+        if (threads > 1)
+            rate = bench_threads(d, algo, passes);
+        else
+#endif
+            rate = bench_run(d, algo, BENCH_SECONDS, &passes);
+        if (rate > best) best = rate;
+        speed = (double)d->size * best / 1e6;
     }
     if (progress) {
         fprintf(stderr, "\r%50s\r", "");
@@ -758,11 +1226,11 @@ static void bench_algo(const char* name, const data_t* d, algo_t algo, int itera
             fputs("null", stdout);
         printf(
             ",\"size\":%llu,\"function\":\"ZXH%d\",\"seed\":\"%llu\",\"backend\":\"%s\","
-            "\"iterations\":%d,\"speed_mbps\":%.3f,\"hashes_per_second\":%.3f}\n",
+            "\"threads\":%d,\"iterations\":%d,\"speed_mbps\":%.3f,\"hashes_per_second\":%.3f}\n",
             (unsigned long long)d->size, algo.bits, (unsigned long long)algo.seed,
-            zxh_backend_dispatch(), iterations, speed, 1 / best);
+            zxh_backend_dispatch(), threads, iterations, speed, best);
     } else {
-        printf("ZXH%-3d  %10.1f MB/s  %12.1f hashes/s\n", algo.bits, speed, 1 / best);
+        printf("ZXH%-3d  %10.1f MB/s  %12.1f hashes/s\n", algo.bits, speed, best);
     }
     fflush(stdout); /* the next one takes a while */
 }
@@ -784,7 +1252,9 @@ static int do_bench(const char* name, const settings_t* set) {
         if (!json_out) {
             if (name && needs_escape(name)) putchar('\\');
             print_name(stdout, name ? name : "Sample");
-            printf(": %llu bytes, best of %d run(s)\n", (unsigned long long)d.size, iterations);
+            printf(": %llu bytes, ", (unsigned long long)d.size);
+            if (threads > 1) printf("%d threads, ", threads);
+            printf("best of %d run(s)\n", iterations);
             fflush(stdout);
         }
         if (set->bits_given)
@@ -813,7 +1283,8 @@ static const struct {
                {'c', "check", 0},      {TAG, "tag", 0},       {'j', "json", 0},
                {'q', "quiet", 0},      {STATUS, "status", 0}, {IGNORE_MISSING, "ignore-missing", 0},
                {'w', "warn", 0},       {COLOR, "color", 1},   {'b', "bench", 0},
-               {'i', "iterations", 1}, {'V', "version", 0},   {'h', "help", 0}};
+               {'i', "iterations", 1}, {'T', "threads", 1},   {'V', "version", 0},
+               {'h', "help", 0}};
 enum { OPTIONS = sizeof options / sizeof *options };
 
 /* Returns the exit status if the program ends here, else -1. */
@@ -842,6 +1313,12 @@ static int apply(settings_t* set, int letter, const char* value) {
             if (!number(value, 10, &v, &end) || *end || !v || v > 1000)
                 return bad_usage("the number of iterations is from 1 to 1000, not ", value);
             set->iterations = (int)v;
+            return -1;
+        case 'T':
+            if (!number(value, 10, &v, &end) || *end || v > MAX_THREADS)
+                return bad_usage("the number of threads is from 0 to " MAX_THREADS_TEXT ", not ",
+                                 value);
+            set->threads = v ? (int)v : processors();
             return -1;
         case 'c':
             set->check = 1;
@@ -918,13 +1395,17 @@ static int parse_option(settings_t* set, int argc, char** argv, int* i) {
     return -1;
 }
 
-static int do_argument(const char* name, const settings_t* set) {
+/* n: counts the files hashed directly. */
+static int do_argument(const char* name, const settings_t* set, counts_t* n) {
     if (set->bench) return do_bench(name, set);
-    return set->check || set->files_from ? do_list(name, set) : print_sum(name, set->algo);
+    if (set->check || set->files_from) return do_list(name, set);
+    sum_file(name, set->algo, NULL, set, n);
+    return 1;
 }
 
 static int run(int argc, char** argv) {
-    settings_t set = {{64, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, COLOR_AUTO};
+    settings_t set = {{64, 0}, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, COLOR_AUTO};
+    counts_t n = {0, 0, 0, 0, 0};
     const char* alone;
     int files = 0, ended = 0, ok = 1, i;
     for (i = 1; i < argc; i++) { /* options may follow files, which are moved to argv[0..] */
@@ -952,13 +1433,17 @@ static int run(int argc, char** argv) {
     if (alone && !set.check) return bad_usage(alone, " needs -c");
     if (set.check) color_init(set.color);
 
+    if (set.threads > 1) threads_start(set.threads, &set);
+
     if (set.bench && !json_out) print_version();
     if (!files) {
-        ok = do_argument(set.bench ? NULL : "-", &set); /* a benchmark has its own sample */
+        ok = do_argument(set.bench ? NULL : "-", &set, &n); /* a benchmark has its own sample */
     } else {
         for (i = 0; i < files; i++)
-            if (!do_argument(argv[i], &set)) ok = 0;
+            if (!do_argument(argv[i], &set, &n)) ok = 0;
     }
+    collect(0, &n);
+    if (n.unreadable) ok = 0;
     if (fflush(stdout) || ferror(stdout)) { /* a full disk must not look like a success */
         fputs("zxhsum: cannot write the output\n", stderr);
         return 1;

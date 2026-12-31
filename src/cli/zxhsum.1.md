@@ -4,11 +4,11 @@
 **zxhsum** - Print or check zxhash hashes
 
 ## SYNOPSIS
-**zxhsum** [**-a** *N*] [**-s** *N*] [**--tag** | **-j**] [*FILE*]...
+**zxhsum** [**-a** *N*] [**-s** *N*] [**--tag** | **-j**] [**-T** *N*] [*FILE*]...
 
-**zxhsum** **--files-from** [**-a** *N*] [**-s** *N*] [**--tag** | **-j**] [*NAMES*]...
+**zxhsum** **--files-from** [**-a** *N*] [**-s** *N*] [**--tag** | **-j**] [**-T** *N*] [*NAMES*]...
 
-**zxhsum** **-c** [**-q**] [**-w**] [**--status**] [**--ignore-missing**] [**-j**] [**--color** *MODE*] [*LIST*]...
+**zxhsum** **-c** [**-q**] [**-w**] [**--status**] [**--ignore-missing**] [**-j**] [**--color** *MODE*] [**-T** *N*] [*LIST*]...
 
 **zxhsum** **-b** [**-i** *N*] [**-a** *N*] [**-s** *N*] [**-j**] [*FILE*]...
 
@@ -39,6 +39,9 @@ Short options can be grouped (**-cq**), and options may follow files. `--` ends 
 
 **-j**, **--json**
 : Print one JSON object per line, see **JSON OUTPUT**. **-c** does not read that format.
+
+**-T**, **--threads** *N*
+: Number of threads, from 1 (default) to 256, or 0 for one per processor. The output is the same, in the same order. See **THREADS** and, for **-b**, **BENCHMARK**.
 
 These options need **-c**:
 
@@ -114,19 +117,28 @@ The status is `ok`, `corrupted` or `unreadable`. Messages still go to the standa
 
 JSON is always UTF-8: in a name that is not, each invalid byte is written as U+FFFD.
 
+## THREADS
+With **-T**, several files are hashed at the same time. When threads are left without a file, they read ahead for a large one, except on Windows: its hash cannot be split, but reading takes longer than hashing. The standard input and the names of open files, such as `/dev/fd/3`, are read one at a time.
+
+This helps when the files are in memory or on a fast disk, such as an NVMe one. A hard disk may be slower with several threads, because it moves between the files.
+
+A result is printed as soon as it is known and those of all the files before it are printed. There are fewer threads than *N* where the memory is short or the system does not allow as many, or as many open files (`ulimit -n`). Where **zxhsum** was built without threads, **-T** changes nothing.
+
 ## BENCHMARK
 With **-b**, each *FILE* is first read into memory, so that the disk does not count: it must fit there. `-` is the standard input. An empty file is an error.
 
-Each run hashes the data again and again for about one second, on one core, and the best run is kept. Each hash is the seed of the next one, and **-s** gives the first seed. There is one line per algorithm, with the speed in MB/s (10^6 bytes per second) and in hashes per second:
+Each run hashes the data again and again for about one second, on one core without **-T**, and the best run is kept. Each hash is the seed of the next one, and **-s** gives the first seed. There is one line per algorithm, with the speed in MB/s (10^6 bytes per second) and in hashes per second:
 
     Sample: 102400 bytes, best of 3 run(s)
     ZXH64      75879.7 MB/s      741012.9 hashes/s
 
 With **-j**, each line is an object, where `file` is `null` for the sample:
 
-    {"file":null,"size":102400,"function":"ZXH64","seed":"0","backend":"neon","iterations":3,"speed_mbps":75879.721,"hashes_per_second":741012.900}
+    {"file":null,"size":102400,"function":"ZXH64","seed":"0","backend":"neon","threads":1,"iterations":3,"speed_mbps":75879.721,"hashes_per_second":741012.900}
 
 Small files fit in the cache of the CPU, large ones measure its memory too.
+
+With **-T**, all the threads hash the same data at the same time, each on its own, and the speeds count all they do in the same second. The first line tells how many there are: `Sample: 102400 bytes, 8 threads, best of 3 run(s)`.
 
 ## EXIT STATUS
 **0**
@@ -163,6 +175,10 @@ Small files fit in the cache of the CPU, large ones measure its memory too.
 **Check only the files that are here:**
 
     zxhsum -c --ignore-missing sums.txt
+
+**Check with all the processors:**
+
+    zxhsum -c -T 0 sums.txt
 
 **In a script:**
 
