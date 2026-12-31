@@ -1085,7 +1085,7 @@ static double bench_run(const data_t* d, algo_t algo, uint64_t* passes) {
 #if HAS_THREADS
 /* A run of all the threads: each one hashes the same data and measures its own speed. */
 static struct {
-    const data_t* d;
+    data_t d;
     algo_t algo;
     unsigned long long number; /* of the run, from 1 */
     int first;                 /* on these data with this algorithm */
@@ -1104,7 +1104,7 @@ static void bench_forever(void) {
         number = team.number;
         if (team.first) passes = 1;
         unlock(); /* the main thread changes nothing until all are done */
-        each = bench_run(team.d, team.algo, &passes);
+        each = bench_run(&team.d, team.algo, &passes);
         lock();
         team.rate += 1 / each;
         if (!--team.left) wake(&team_done);
@@ -1117,7 +1117,7 @@ static double bench_threads(const data_t* d, algo_t algo, int first, uint64_t* p
     double rate;
 #if HAS_THREADS
     lock();
-    team.d = d;
+    team.d = *d;
     team.algo = algo;
     team.number++;
     team.first = first;
