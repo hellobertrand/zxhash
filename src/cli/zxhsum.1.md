@@ -122,7 +122,7 @@ With **-T**, several files are hashed at the same time. When threads are left wi
 
 This helps when the files are in memory or on a fast disk, such as an NVMe one. A hard disk may be slower with several threads, because it moves between the files.
 
-A result is printed after those of all the files before it. Where **zxhsum** was built without threads, **-T** changes nothing.
+A result is printed after those of all the files before it. There are fewer threads than *N* where the system does not allow as many, or as many open files (`ulimit -n`). Where **zxhsum** was built without threads, **-T** changes nothing.
 
 ## BENCHMARK
 With **-b**, each *FILE* is first read into memory, so that the disk does not count: it must fit there. `-` is the standard input. An empty file is an error.

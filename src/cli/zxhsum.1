@@ -217,6 +217,8 @@ A hard disk may be slower with several threads, because it moves between
 the files.
 .PP
 A result is printed after those of all the files before it.
+There are fewer threads than \f[I]N\f[R] where the system does not allow
+as many, or as many open files (\f[CR]ulimit \-n\f[R]).
 Where \f[B]zxhsum\f[R] was built without threads, \f[B]\-T\f[R] changes
 nothing.
 .SH BENCHMARK

@@ -44,6 +44,7 @@
 #include <time.h>
 #include <unistd.h>
 #if defined(ZXHSUM_PTHREAD) /* cmake/zxhashCli.cmake */
+#include <fcntl.h>
 #include <pthread.h>
 #endif
 #endif
@@ -617,6 +618,18 @@ static int thread_start(uint8_t* buf) {
 #endif
 #endif
 
+#if defined(ZXHSUM_PTHREAD)
+/* How many threads, up to n, can have a file open at the same time, next to a list. Counts the
+ * descriptors that are free, as some may be inherited. Windows allows more than MAX_THREADS. */
+static int openable(int n) {
+    const long limit = sysconf(_SC_OPEN_MAX); /* -1 if there is none */
+    int count = -1, fd;                       /* one is for the list */
+    for (fd = 0; count < n && (limit < 0 || fd < limit); fd++)
+        if (fcntl(fd, F_GETFD) < 0) count++;
+    return count;
+}
+#endif
+
 /* Works with n threads, this one included, or as many as the system allows. They end with the
  * program. */
 static void threads_start(int n) {
@@ -624,6 +637,8 @@ static void threads_start(int n) {
     uint8_t* p; /* never freed: in use until the end */
     int i;
 #if defined(ZXHSUM_PTHREAD)
+    n = openable(n);
+    if (n < 2) return;
     p = (uint8_t*)resize(NULL, SLOTS * CHUNK);
     for (i = 0; i < SLOTS; i++) slots[i].p = p + (size_t)i * CHUNK;
 #endif
