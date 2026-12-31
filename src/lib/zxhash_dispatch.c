@@ -143,7 +143,7 @@ static const zxh_table_t* zxh_detect(void) {
 }
 
 /* Threads may race to set it: they all store the same address, of a constant. Not atomic on
- * LoongArch, where gcc adds a memory barrier to the read: about 20 ns per call on 3C5000L. */
+ * LoongArch, where gcc adds a memory barrier to the read. */
 static const zxh_table_t* zxh_table(void) {
 #if defined(_MSC_VER) || defined(ZXH_DISPATCH_LOONGARCH)
     static const zxh_table_t* volatile table;

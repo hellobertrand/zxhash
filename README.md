@@ -41,7 +41,7 @@ SipHash.
 
 ## Benchmarks
 
-Data already in the CPU cache, one core, median GB/s. The tables are for 512 KiB chunks, the fastest
+Data already in the CPU cache, one core, GB/s. The tables are for 512 KiB chunks, the fastest
 hash in bold.
 
 64-bit hashes:
@@ -54,11 +54,11 @@ hash in bold.
 
 | Machine | zxh64 | rapidhash | lanehash | XXH3-64 | XXH64 |
 |---|---:|---:|---:|---:|---:|
-| Apple M3 (NEON) | **78.6** | 57.6 | 29.7 | 44.9 | 16.7 |
-| Neoverse V2 (SVE2) | **57.7** | 31.6 | 24.2 | 28.2 | 15.9 |
-| EPYC 9B45, Zen 5 (AVX-512) | **126.7** | 40.4 | 111.2 | 97.0 | 23.0 |
-| EPYC 7B13, Zen 3 (AVX2) | **80.7** | 24.3 | 70.2 | 55.4 | 10.1 |
-| Loongson 3C5000L (LASX) | **25.4** | 12.7 | 12.7 | 15.7 | 8.8 |
+| Apple M3 (NEON) | **78.8** | 57.6 | 29.7 | 44.9 | 16.7 |
+| Neoverse V2 (SVE2) | **57.8** | 31.6 | 24.2 | 28.2 | 15.9 |
+| EPYC 9B45, Zen 5 (AVX-512) | **128.4** | 40.4 | 111.2 | 97.0 | 23.0 |
+| EPYC 7B13, Zen 3 (AVX2) | **84.8** | 24.3 | 70.2 | 55.4 | 10.1 |
+| Loongson 3C5000L (LASX) | **25.5** | 12.7 | 12.7 | 15.7 | 8.8 |
 | SpacemiT X60 (RVV) | **4.3** | 1.4 | 0.5 | 1.4 | 1.7 |
 
 128-bit hashes:
@@ -71,11 +71,11 @@ hash in bold.
 
 | Machine | zxh128 | lanehash128 | XXH3-128 |
 |---|---:|---:|---:|
-| Apple M3 (NEON) | **78.6** | 29.7 | 44.9 |
-| Neoverse V2 (SVE2) | **58.0** | 24.2 | 28.1 |
-| EPYC 9B45, Zen 5 (AVX-512) | **126.7** | 111.8 | 97.2 |
-| EPYC 7B13, Zen 3 (AVX2) | **76.5** | 68.4 | 54.5 |
-| Loongson 3C5000L (LASX) | **25.3** | 12.7 | 16.4 |
+| Apple M3 (NEON) | **78.8** | 29.7 | 44.9 |
+| Neoverse V2 (SVE2) | **58.1** | 24.2 | 28.1 |
+| EPYC 9B45, Zen 5 (AVX-512) | **127.8** | 111.8 | 97.2 |
+| EPYC 7B13, Zen 3 (AVX2) | **83.3** | 68.4 | 54.5 |
+| Loongson 3C5000L (LASX) | **25.5** | 12.7 | 16.4 |
 | SpacemiT X60 (RVV) | **4.3** | 0.5 | 1.4 |
 
 Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).

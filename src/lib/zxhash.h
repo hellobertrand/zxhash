@@ -589,8 +589,8 @@ typedef vuint64m2_t zxh_wide;
 #define ZXH_ADD(a, b) ZXH_M(__riscv_vadd_vv_u64)((a), (b), ZXH_VL)
 #define ZXH_32(x) ZXH_CAST(u64, u32, x)
 
-/* Assembly, because gcc copies every register of the state. The one copy left is a vadd, on
- * SpacemiT X60 twice as fast as vmv. */
+/* Assembly, because gcc copies every register of the state. The one copy left is a vadd, cheaper
+ * than vmv. */
 ZXH_INLINE void zxh_column(const uint8_t* p, zxh_v* a, zxh_v* b, zxh_v* c, zxh_v* d, zxh_v* e,
                            zxh_v* f) {
     typedef struct {
@@ -738,8 +738,8 @@ ZXH_INLINE zxh_v zxh_read(const uint8_t* p) {
         ZXH_STEP(0, 4, 8, 12, 16, 20, 1, 5, 9, 13, 17, 21)   \
         ZXH_STEP(2, 6, 10, 14, 18, 22, 3, 7, 11, 15, 19, 23)
 #  elif defined(ZXH_LASX) || defined(ZXH_LSX)
-/* The whole stride is read first, in the order of the addresses, each line with its prefetch: on
- * 3C5000L, 7.3 to 9.5 GB/s from memory. */
+/* The whole stride is read first, in the order of the addresses, each line with its prefetch:
+ * faster from memory. */
 #    define ZXH_READ(i)                                      \
         if (ZXH_W * i % 64 == 0) ZXH_FETCH_AT(q, ZXH_W * i); \
         const zxh_v n##i = ZXH_XOR(v##i, zxh_read(p + ZXH_W * i));
@@ -1112,8 +1112,7 @@ ZXH_NOINLINE zxh128_t zxh_mid128(const uint8_t* p, size_t len, uint64_t seed) {
     return zxh_end128(s, k, len, seed);
 }
 
-/* Out of line for the same reason. gcc's first scheduling pass causes spills: without it, 44 to
- * 54 GB/s on Neoverse V2. */
+/* Out of line for the same reason. gcc's first scheduling pass causes spills. */
 #if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__)
 #define ZXH_NOSCHED __attribute__((optimize("no-schedule-insns")))
 #else
@@ -1186,9 +1185,10 @@ static inline uint32_t zxh32(const void* p, size_t len, uint64_t seed) {
  * one-shot functions are faster.
  * @{
  */
-/* On LoongArch, zxh_init() puts the lanes at a 32-byte boundary: twice faster on small pieces. */
-#if defined(__loongarch__)
-#define ZXH_STATE_PAD 3
+/* zxh_init() puts the lanes at a 64-byte boundary: else the speed depends on where the state is.
+ * Not on RISC-V, where it only costs. */
+#if !defined(__riscv)
+#define ZXH_STATE_PAD 7
 #define ZXH_A(st) ((st)->w + (st)->skip)
 #else
 #define ZXH_STATE_PAD 0
@@ -1286,7 +1286,7 @@ static inline void zxh_init(zxh_state_t* st, uint64_t seed) {
     uint64_t* a;
     int i;
 #if ZXH_STATE_PAD
-    st->skip = (0 - (uintptr_t)st->w) % 32 / 8;
+    st->skip = (0 - (uintptr_t)st->w) % 64 / 8;
 #endif
     a = ZXH_A(st);
     for (i = 0; i < ZXH_LANES; i++) a[i] = zxh_k[i] + seed;
@@ -1321,6 +1321,13 @@ ZXH_INLINE void zxh_copy(uint8_t* d, const uint8_t* s, size_t n) {
 #endif
 }
 
+/* Copies of zxh_refill(): the library's is faster with AVX-512, zxh_copy() elsewhere. */
+#if defined(ZXH_AVX512)
+#define ZXH_REFILL_COPY ZXH_MEMCPY
+#else
+#define ZXH_REFILL_COPY zxh_copy
+#endif
+
 /* zxh_update() when the len bytes at p do not fit after the n pending ones. */
 ZXH_NOINLINE void zxh_refill(zxh_state_t* st, const uint8_t* p, size_t len, size_t n) {
     const size_t room = ZXH_STRIDE - n;
@@ -1329,7 +1336,7 @@ ZXH_NOINLINE void zxh_refill(zxh_state_t* st, const uint8_t* p, size_t len, size
     uint8_t* const next = buf + ZXH_STRIDE;
     size_t strides;
     if (n) { /* completes the pending stride */
-        zxh_copy(next + n, p, room);
+        ZXH_REFILL_COPY(next + n, p, room);
         p += room;
         len -= room;
     }
@@ -1340,8 +1347,8 @@ ZXH_NOINLINE void zxh_refill(zxh_state_t* st, const uint8_t* p, size_t len, size
         zxh_strides(a, p, p + ZXH_STRIDE, strides);
     p += strides * ZXH_STRIDE;
     len -= strides * ZXH_STRIDE;
-    zxh_copy(buf, strides ? p - ZXH_STRIDE : next, ZXH_STRIDE);
-    zxh_copy(next, p, len);
+    ZXH_REFILL_COPY(buf, strides ? p - ZXH_STRIDE : next, ZXH_STRIDE);
+    ZXH_REFILL_COPY(next, p, len);
 }
 
 /**
@@ -1456,6 +1463,7 @@ static inline const char* zxh_backend(void) {
 #undef ZXH_ROUND2
 #undef ZXH_A
 #undef ZXH_STATE_PAD
+#undef ZXH_REFILL_COPY
 #undef ZXH_HIDE
 #undef ZXH_NOSCHED
 #undef ZXH_FETCH
