@@ -268,6 +268,15 @@ ZXH_INLINE uint64_t zxh_fold(uint64_t a, uint64_t b) {
     return lo ^ hi;
 }
 
+/* a * m modulo 2^64 - 1, except that a = 2^64 - 1 stays as it is. Mixes like zxh_fold(), but two
+ * values of a never give the same result if m and 2^64 - 1 have no common factor. */
+ZXH_INLINE uint64_t zxh_turn(uint64_t a, uint64_t m) {
+    uint64_t lo, hi;
+    zxh_mul(a, m, &lo, &hi);
+    lo += hi;
+    return lo + (lo < hi); /* the carry */
+}
+
 /* Mixes two words into the pair s. Adding them to their own product keeps a zero factor from
  * erasing the other one. */
 ZXH_INLINE void zxh_absorb(uint64_t s[2], uint64_t a, uint64_t b) {
@@ -296,8 +305,8 @@ typedef struct {
     uint64_t hi; /**< High half. */
 } zxh128_t;
 
-/* Known limit of zxh64 and zxh32, up to ZXH_MID_MAX bytes: a factor of 0 or 1 can hide a change of
- * the other one. About 1 chance in 2^64 by accident, but easy on purpose. */
+/* Known limit of zxh64 and zxh32, from 9 to ZXH_MID_MAX bytes: a factor of 0 or 1 can hide a change
+ * of the other one. About 1 chance in 2^64 by accident, but easy on purpose. */
 
 /* From the pair s to the result; k is zxh_k. */
 ZXH_INLINE uint64_t zxh_end64(const uint64_t s[2], const uint64_t* k, uint64_t len, uint64_t seed) {
@@ -312,54 +321,78 @@ ZXH_INLINE zxh128_t zxh_end128(const uint64_t s[3], const uint64_t* k, uint64_t 
     return h;
 }
 
-/* len <= ZXH_SHORT_MAX */
+/* len <= 8. The input fits in the word x and each step can be undone: for a given length and seed,
+ * two inputs never give the same half of the result. */
+ZXH_INLINE zxh128_t zxh_tiny(const uint64_t* k, const uint8_t* p, size_t len, uint64_t seed) {
+    /* seed times a constant: else small seeds with small keys give results close to one another */
+    const uint64_t t = k[1] + len * ZXH_GOLDEN + seed * k[6];
+    uint64_t u = t ^ k[2], x = 0;
+    zxh128_t h;
+    ZXH_HIDE(u); /* ready before x: else the high half waits for one more operation */
+    if (len >= 4) {
+#if defined(ZXH_STRICT_ALIGN)
+        if (len == 8)
+            x = zxh_le64(p);
+        else
+#endif
+            x = zxh_le32(p) | (zxh_le32(p + len - 4) << 32);
+    } else if (len > 0) {
+        x = (uint64_t)p[0] | ((uint64_t)p[len >> 1] << 8) | ((uint64_t)p[len - 1] << 16);
+    }
+    x ^= seed;
+    /* No shift by 32: the halves of x are equal when len is 4, and equal changes in both halves of
+     * the result would cancel out in zxh32(). */
+    x ^= x >> 33;
+    x *= k[13];
+    h.lo = zxh_turn(x ^ t ^ (x >> 26), k[14]);
+    h.hi = zxh_turn(x ^ u ^ (x >> 26), k[15]);
+    return h;
+}
+
+/* len <= 16 */
+ZXH_INLINE zxh128_t zxh_small(const uint64_t* k, const uint8_t* p, size_t len, uint64_t seed) {
+    uint64_t s[3] = {0, 0, 0}, a, b;
+    if (len <= 8) return zxh_tiny(k, p, len, seed);
+    a = zxh_le64(p);
+    b = zxh_le64(p + len - 8);
+    s[2] = a + b;
+    zxh_absorb(s, a ^ (k[0] + seed), b ^ (k[1] + seed));
+    return zxh_end128(s, k, len, seed);
+}
+
+/* 16 < len <= ZXH_SHORT_MAX */
 ZXH_INLINE void zxh_short(uint64_t s[3], const uint64_t* k, const uint8_t* p, size_t len,
                           uint64_t seed) {
-    if (len <= 16) {
-        uint64_t a = 0, b = 0;
-        if (len >= 8) {
-            a = zxh_le64(p);
-            b = zxh_le64(p + len - 8);
-        } else if (len >= 4) {
-            a = zxh_le32(p);
-            b = zxh_le32(p + len - 4);
-        } else if (len > 0) {
-            a = (uint64_t)p[0] | ((uint64_t)p[len >> 1] << 8) | ((uint64_t)p[len - 1] << 16);
-        }
-        s[2] = a + b;
-        zxh_absorb(s, a ^ (k[0] + seed), b ^ (k[1] + seed));
-    } else {
-        const uint8_t* const e = p + len;
-        const uint64_t* const k0 = k;
-        if (len <= 128) { /* from both ends */
-            if (len > 32) {
-                if (len > 64) {
-                    if (len > 96) {
-                        zxh_piece(s, p + 48, k, 6, seed);
-                        zxh_piece(s, e - 64, k, 7, seed);
-                    }
-                    zxh_piece(s, p + 32, k, 4, seed);
-                    zxh_piece(s, e - 48, k, 5, seed);
+    const uint8_t* const e = p + len;
+    const uint64_t* const k0 = k;
+    if (len <= 128) { /* from both ends */
+        if (len > 32) {
+            if (len > 64) {
+                if (len > 96) {
+                    zxh_piece(s, p + 48, k, 6, seed);
+                    zxh_piece(s, e - 64, k, 7, seed);
                 }
-                zxh_piece(s, p + 16, k, 2, seed);
-                zxh_piece(s, e - 32, k, 3, seed);
+                zxh_piece(s, p + 32, k, 4, seed);
+                zxh_piece(s, e - 48, k, 5, seed);
             }
-            zxh_piece(s, p, k, 0, seed);
-        } else {
-            do {
-                zxh_piece(s, p, k, 0, seed);
-                zxh_piece(s, p + 16, k, 1, seed);
-                zxh_piece(s, p + 32, k, 2, seed);
-                zxh_piece(s, p + 48, k, 3, seed);
-                p += 64;
-                k += 8;
-                ZXH_HIDE(p);
-                ZXH_HIDE(k);
-            } while (p < e - 64);
-            for (; p < e - 16; p += 16, k += 2) zxh_piece(s, p, k, 0, seed);
+            zxh_piece(s, p + 16, k, 2, seed);
+            zxh_piece(s, e - 32, k, 3, seed);
         }
-        zxh_piece(s, e - 16, k0, 23, seed);
+        zxh_piece(s, p, k, 0, seed);
+    } else {
+        do {
+            zxh_piece(s, p, k, 0, seed);
+            zxh_piece(s, p + 16, k, 1, seed);
+            zxh_piece(s, p + 32, k, 2, seed);
+            zxh_piece(s, p + 48, k, 3, seed);
+            p += 64;
+            k += 8;
+            ZXH_HIDE(p);
+            ZXH_HIDE(k);
+        } while (p < e - 64);
+        for (; p < e - 16; p += 16, k += 2) zxh_piece(s, p, k, 0, seed);
     }
+    zxh_piece(s, e - 16, k0, 23, seed);
 }
 
 ZXH_INLINE void zxh_chain(uint64_t c[2], const uint8_t* p, int first) {
@@ -1134,12 +1167,14 @@ ZXH_NOSCHED ZXH_NOINLINE zxh128_t zxh_long128(const uint8_t* p, size_t len, uint
  * @param p    Data; may be NULL when @p len is 0. No alignment is required.
  * @param len  Size in bytes.
  * @param seed Any value; another seed gives an unrelated result.
- * @return The hash, the same on every platform and backend.
+ * @return The hash, the same on every platform and backend. Up to 8 bytes, two inputs of the same
+ *         length never have the same one for a given seed.
  */
 static inline uint64_t zxh64(const void* p, size_t len, uint64_t seed) {
-    uint64_t s[3] = {0, 0, 0};
-    if (len <= ZXH_SHORT_MAX) { /* first: short keys then fall through */
-        const uint64_t* const k = zxh_keys();
+    const uint64_t* const k = zxh_keys();
+    if (len <= 16) return zxh_small(k, (const uint8_t*)p, len, seed).lo;
+    if (len <= ZXH_SHORT_MAX) {
+        uint64_t s[3] = {0, 0, 0};
         zxh_short(s, k, (const uint8_t*)p, len, seed);
         return zxh_end64(s, k, len, seed);
     }
@@ -1155,9 +1190,10 @@ static inline uint64_t zxh64(const void* p, size_t len, uint64_t seed) {
  * @return Both halves of the hash; the low one is zxh64().
  */
 static inline zxh128_t zxh128(const void* p, size_t len, uint64_t seed) {
-    uint64_t s[3] = {0, 0, 0};
-    if (len <= ZXH_SHORT_MAX) { /* first: short keys then fall through */
-        const uint64_t* const k = zxh_keys();
+    const uint64_t* const k = zxh_keys();
+    if (len <= 16) return zxh_small(k, (const uint8_t*)p, len, seed);
+    if (len <= ZXH_SHORT_MAX) {
+        uint64_t s[3] = {0, 0, 0};
         zxh_short(s, k, (const uint8_t*)p, len, seed);
         return zxh_end128(s, k, len, seed);
     }
@@ -1249,11 +1285,13 @@ ZXH_NOSCHED ZXH_NOINLINE void zxh_strides(uint64_t* a, const uint8_t* p, const u
 #endif
 }
 
-/* The pair s for everything received so far, and s[2] if sum is set: only zxh128 needs it. */
-ZXH_NOINLINE void zxh_finish(uint64_t s[3], const zxh_state_t* st, int sum) {
+/* The hash of everything received so far. The high half is only right if sum is set. */
+ZXH_NOINLINE zxh128_t zxh_finish(const zxh_state_t* st, int sum) {
+    uint64_t s[3] = {0, 0, 0};
     const size_t n = zxh_pending(st);
     const uint64_t* const lanes = ZXH_A(st);
     const uint8_t* const buf = (const uint8_t*)(const void*)(lanes + ZXH_LANES);
+    if (st->len <= 16) return zxh_small(zxh_k, buf + ZXH_STRIDE, n, st->seed);
     if (st->len <= ZXH_SHORT_MAX) {
         zxh_short(s, zxh_k, buf + ZXH_STRIDE, n, st->seed);
     } else if (st->len <= ZXH_MID_MAX) { /* buf still holds everything, the pending bytes last */
@@ -1275,6 +1313,7 @@ ZXH_NOINLINE void zxh_finish(uint64_t s[3], const zxh_state_t* st, int sum) {
         zxh_reduce(s, j);
 #endif
     }
+    return zxh_end128(s, zxh_k, st->len, st->seed);
 }
 
 /**
@@ -1374,18 +1413,10 @@ static inline void zxh_update(zxh_state_t* st, const void* ptr, size_t len) {
 }
 
 /** @brief zxh64() of the bytes received so far. More can be added afterwards. */
-static inline uint64_t zxh_digest64(const zxh_state_t* st) {
-    uint64_t s[3] = {0, 0, 0};
-    zxh_finish(s, st, 0);
-    return zxh_end64(s, zxh_k, st->len, st->seed);
-}
+static inline uint64_t zxh_digest64(const zxh_state_t* st) { return zxh_finish(st, 0).lo; }
 
 /** @brief zxh128() of the bytes received so far. More can be added afterwards. */
-static inline zxh128_t zxh_digest128(const zxh_state_t* st) {
-    uint64_t s[3] = {0, 0, 0};
-    zxh_finish(s, st, 1);
-    return zxh_end128(s, zxh_k, st->len, st->seed);
-}
+static inline zxh128_t zxh_digest128(const zxh_state_t* st) { return zxh_finish(st, 1); }
 
 /** @brief zxh32() of the bytes received so far. More can be added afterwards. */
 static inline uint32_t zxh_digest32(const zxh_state_t* st) {

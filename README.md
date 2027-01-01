@@ -102,8 +102,8 @@ zxhsum -T 4 *.iso           # -T 0: one thread per processor
 Each line holds the hash and the file. `--tag` adds the algorithm:
 
 ```text
-db58c89da514b48d  file
-ZXH64 (file) = db58c89da514b48d
+f3e371080608ba6d  file
+ZXH64 (file) = f3e371080608ba6d
 ```
 
 `-b` measures the speed on this machine, on a sample or on files:
@@ -126,9 +126,9 @@ Every option is in the [man page](src/cli/zxhsum.1.md).
 
   | SMHasher3 name | Hash | Verification value |
   |:---|:---|:---|
-  | `zxhash-32` | `zxh32` | `0xEB1F33D9` |
-  | `zxhash-64` | `zxh64` | `0x49B8C42E` |
-  | `zxhash-128` | `zxh128` | `0xE2D7C995` |
+  | `zxhash-32` | `zxh32` | `0xCEDE8FFB` |
+  | `zxhash-64` | `zxh64` | `0xC592D95E` |
+  | `zxhash-128` | `zxh128` | `0xF4B5264C` |
 
 - **Collisions**: 100, 92 and 96 found for 98 expected, with `zxh64` on 16, 255 and 1024 bytes,
   60 billion hashes each, using [xxHash's tester](docs/quality/README.md#collisions).

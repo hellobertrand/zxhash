@@ -32,9 +32,9 @@ if ! grep -q zxhash_test.h "$SRC/Hashes.h"; then
 fi
 if ! grep -q zxhash64_test "$SRC/main.cpp"; then
     awk '/^\{ rapidhash_test,/ {
-        print "{ zxhash64_test,  64,  0x49B8C42E, \"zxhash64\",  \"zxh64\",  GOOD, {}},"
-        print "{ zxhash32_test,  32,  0xEB1F33D9, \"zxhash32\",  \"zxh32\",  GOOD, {}},"
-        print "{ zxhash128_test, 128, 0xE2D7C995, \"zxhash128\", \"zxh128\", GOOD, {}},"
+        print "{ zxhash64_test,  64,  0xC592D95E, \"zxhash64\",  \"zxh64\",  GOOD, {}},"
+        print "{ zxhash32_test,  32,  0xCEDE8FFB, \"zxhash32\",  \"zxh32\",  GOOD, {}},"
+        print "{ zxhash128_test, 128, 0xF4B5264C, \"zxhash128\", \"zxh128\", GOOD, {}},"
     } { print }' "$SRC/main.cpp" > "$WORK/main"
     cp "$WORK/main" "$SRC/main.cpp"
 fi

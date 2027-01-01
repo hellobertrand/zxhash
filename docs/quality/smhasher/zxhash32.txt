@@ -3,77 +3,77 @@
 
 [[[ Sanity Tests ]]]
 
-Verification value 0xEB1F33D9 ....... PASS
+Verification value 0xCEDE8FFB ....... PASS
 Running sanity check 1       .......... PASS
 Running AppendedZeroesTest .......... PASS
 
 [[[ Speed Tests ]]]
 
 Bulk speed test - 262144-byte keys
-Alignment  7 - 50.170 bytes/cycle - 128992.95 MiB/sec @ 2696 MHz
-Alignment  6 - 53.811 bytes/cycle - 138354.08 MiB/sec @ 2696 MHz
-Alignment  5 - 52.481 bytes/cycle - 134933.46 MiB/sec @ 2696 MHz
-Alignment  4 - 51.953 bytes/cycle - 133577.87 MiB/sec @ 2696 MHz
-Alignment  3 - 45.397 bytes/cycle - 116719.31 MiB/sec @ 2696 MHz
-Alignment  2 - 47.282 bytes/cycle - 121565.94 MiB/sec @ 2696 MHz
-Alignment  1 - 50.503 bytes/cycle - 129848.18 MiB/sec @ 2696 MHz
-Alignment  0 - 47.192 bytes/cycle - 121335.74 MiB/sec @ 2696 MHz
-Average      - 49.849 bytes/cycle - 128165.94 MiB/sec @ 2696 MHz
+Alignment  7 - 54.373 bytes/cycle - 139797.68 MiB/sec @ 2696 MHz
+Alignment  6 - 54.349 bytes/cycle - 139737.81 MiB/sec @ 2696 MHz
+Alignment  5 - 54.338 bytes/cycle - 139709.76 MiB/sec @ 2696 MHz
+Alignment  4 - 54.331 bytes/cycle - 139691.19 MiB/sec @ 2696 MHz
+Alignment  3 - 54.323 bytes/cycle - 139670.94 MiB/sec @ 2696 MHz
+Alignment  2 - 54.275 bytes/cycle - 139547.19 MiB/sec @ 2696 MHz
+Alignment  1 - 54.285 bytes/cycle - 139573.03 MiB/sec @ 2696 MHz
+Alignment  0 - 54.541 bytes/cycle - 140230.41 MiB/sec @ 2696 MHz
+Average      - 54.352 bytes/cycle - 139744.75 MiB/sec @ 2696 MHz
 
-Small key speed test -    1-byte keys -    16.99 cycles/hash
-Small key speed test -    2-byte keys -    16.99 cycles/hash
-Small key speed test -    3-byte keys -    18.31 cycles/hash
-Small key speed test -    4-byte keys -    15.00 cycles/hash
-Small key speed test -    5-byte keys -    15.00 cycles/hash
-Small key speed test -    6-byte keys -    15.89 cycles/hash
-Small key speed test -    7-byte keys -    15.00 cycles/hash
-Small key speed test -    8-byte keys -    14.98 cycles/hash
-Small key speed test -    9-byte keys -    15.00 cycles/hash
-Small key speed test -   10-byte keys -    15.00 cycles/hash
-Small key speed test -   11-byte keys -    15.00 cycles/hash
-Small key speed test -   12-byte keys -    15.00 cycles/hash
-Small key speed test -   13-byte keys -    15.00 cycles/hash
-Small key speed test -   14-byte keys -    14.80 cycles/hash
-Small key speed test -   15-byte keys -    14.69 cycles/hash
-Small key speed test -   16-byte keys -    16.22 cycles/hash
-Small key speed test -   17-byte keys -    19.70 cycles/hash
-Small key speed test -   18-byte keys -    18.34 cycles/hash
-Small key speed test -   19-byte keys -    16.98 cycles/hash
-Small key speed test -   20-byte keys -    18.35 cycles/hash
-Small key speed test -   21-byte keys -    18.31 cycles/hash
-Small key speed test -   22-byte keys -    16.98 cycles/hash
-Small key speed test -   23-byte keys -    17.00 cycles/hash
-Small key speed test -   24-byte keys -    18.43 cycles/hash
-Small key speed test -   25-byte keys -    17.00 cycles/hash
-Small key speed test -   26-byte keys -    18.73 cycles/hash
-Small key speed test -   27-byte keys -    18.52 cycles/hash
-Small key speed test -   28-byte keys -    18.56 cycles/hash
-Small key speed test -   29-byte keys -    18.92 cycles/hash
-Small key speed test -   30-byte keys -    18.49 cycles/hash
-Small key speed test -   31-byte keys -    18.39 cycles/hash
-Small key speed test -   32-byte keys -    16.97 cycles/hash
-Average                                    16.829 cycles/hash
-Average, weighted by key length freq.      16.433 cycles/hash (using 93.0% of top-7m Tranco DNS names dataset)
-Average, weighted by key length freq.      15.523 cycles/hash (using 27.1% of startup-1M UMASH trace dataset)
+Small key speed test -    1-byte keys -    17.00 cycles/hash
+Small key speed test -    2-byte keys -    17.34 cycles/hash
+Small key speed test -    3-byte keys -    17.20 cycles/hash
+Small key speed test -    4-byte keys -    16.80 cycles/hash
+Small key speed test -    5-byte keys -    16.82 cycles/hash
+Small key speed test -    6-byte keys -    16.76 cycles/hash
+Small key speed test -    7-byte keys -    16.78 cycles/hash
+Small key speed test -    8-byte keys -    16.78 cycles/hash
+Small key speed test -    9-byte keys -    14.18 cycles/hash
+Small key speed test -   10-byte keys -    14.13 cycles/hash
+Small key speed test -   11-byte keys -    14.16 cycles/hash
+Small key speed test -   12-byte keys -    14.21 cycles/hash
+Small key speed test -   13-byte keys -    14.00 cycles/hash
+Small key speed test -   14-byte keys -    14.30 cycles/hash
+Small key speed test -   15-byte keys -    14.00 cycles/hash
+Small key speed test -   16-byte keys -    14.34 cycles/hash
+Small key speed test -   17-byte keys -    19.23 cycles/hash
+Small key speed test -   18-byte keys -    19.23 cycles/hash
+Small key speed test -   19-byte keys -    19.16 cycles/hash
+Small key speed test -   20-byte keys -    19.00 cycles/hash
+Small key speed test -   21-byte keys -    19.00 cycles/hash
+Small key speed test -   22-byte keys -    19.00 cycles/hash
+Small key speed test -   23-byte keys -    19.00 cycles/hash
+Small key speed test -   24-byte keys -    19.00 cycles/hash
+Small key speed test -   25-byte keys -    19.00 cycles/hash
+Small key speed test -   26-byte keys -    19.00 cycles/hash
+Small key speed test -   27-byte keys -    19.00 cycles/hash
+Small key speed test -   28-byte keys -    19.00 cycles/hash
+Small key speed test -   29-byte keys -    19.00 cycles/hash
+Small key speed test -   30-byte keys -    18.97 cycles/hash
+Small key speed test -   31-byte keys -    18.92 cycles/hash
+Small key speed test -   32-byte keys -    18.93 cycles/hash
+Average                                    17.288 cycles/hash
+Average, weighted by key length freq.      16.428 cycles/hash (using 93.0% of top-7m Tranco DNS names dataset)
+Average, weighted by key length freq.      14.580 cycles/hash (using 27.1% of startup-1M UMASH trace dataset)
 
 [[[ 'Hashmap' Speed Tests ]]]
 
 std::unordered_map
-Init std HashMapTest:     590.638 cycles/op (104334 inserts, 1% deletions)
-Running std HashMapTest:  298.099 cycles/op (52.0 stdv)
+Init std HashMapTest:     599.339 cycles/op (104334 inserts, 1% deletions)
+Running std HashMapTest:  150.420 cycles/op (18.4 stdv)
 
 greg7mdp/parallel-hashmap
-Init fast HashMapTest:    228.260 cycles/op (104334 inserts, 1% deletions)
-Running fast HashMapTest: 208.405 cycles/op (0.3 stdv)  ....... PASS
+Init fast HashMapTest:    272.197 cycles/op (104334 inserts, 1% deletions)
+Running fast HashMapTest: 107.778 cycles/op (5.1 stdv)  ....... PASS
 
 [[[ Avalanche Tests ]]]
 
-Testing   24-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.645333%
-Testing   32-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.602000%
-Testing   40-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.677333%
-Testing   48-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.622667%
-Testing   56-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.677333%
-Testing   64-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.607333%
+Testing   24-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.700000%
+Testing   32-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.635333%
+Testing   40-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.652667%
+Testing   48-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.678667%
+Testing   56-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.698000%
+Testing   64-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.730000%
 Testing   72-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.721333%
 Testing   80-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.649333%
 Testing   96-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.753333%
@@ -87,33 +87,33 @@ Testing 1024-bit keys ->  32-bit hashes, 300000 reps.......... worst bias is 0.7
 
 Keyset 'Sparse' - 16-bit keys with up to 9 bits set - 50643 keys
 Testing collisions ( 32-bit) - Expected    0.3, actual      0 (0.00x)
-Testing collisions (high 19-25 bits) - Worst is 24 bits: 81/76 (1.06x)
-Testing collisions (low  19-25 bits) - Worst is 24 bits: 81/76 (1.06x)
-Testing distribution - Worst bias is the 12-bit window at bit 25 - 0.297%
+Testing collisions (high 19-25 bits) - Worst is 25 bits: 46/38 (1.20x)
+Testing collisions (low  19-25 bits) - Worst is 25 bits: 51/38 (1.34x)
+Testing distribution - Worst bias is the 13-bit window at bit  1 - 0.445%
 
 Keyset 'Sparse' - 24-bit keys with up to 8 bits set - 1271626 keys
-Testing collisions ( 32-bit) - Expected  188.2, actual    195 (1.04x) (7)
-Testing distribution - Worst bias is the 17-bit window at bit 23 - 0.059%
+Testing collisions ( 32-bit) - Expected  188.2, actual    197 (1.05x) (9)
+Testing distribution - Worst bias is the 17-bit window at bit 27 - 0.065%
 
 Keyset 'Sparse' - 32-bit keys with up to 7 bits set - 4514873 keys
-Testing collisions ( 32-bit) - Expected 2372.2, actual   2358 (0.99x) (-14)
-Testing distribution - Worst bias is the 19-bit window at bit  7 - 0.040%
+Testing collisions ( 32-bit) - Expected 2372.2, actual   2365 (1.00x) (-7)
+Testing distribution - Worst bias is the 19-bit window at bit 15 - 0.039%
 
 Keyset 'Sparse' - 40-bit keys with up to 6 bits set - 4598479 keys
-Testing collisions ( 32-bit) - Expected 2460.8, actual   2474 (1.01x) (14)
-Testing distribution - Worst bias is the 19-bit window at bit 30 - 0.042%
+Testing collisions ( 32-bit) - Expected 2460.8, actual   2544 (1.03x) (84)
+Testing distribution - Worst bias is the 19-bit window at bit  2 - 0.032%
 
 Keyset 'Sparse' - 48-bit keys with up to 6 bits set - 14196869 keys
-Testing collisions ( 32-bit) - Expected 23437.8, actual  23404 (1.00x) (-33)
-Testing distribution - Worst bias is the 20-bit window at bit 22 - 0.016%
+Testing collisions ( 32-bit) - Expected 23437.8, actual  23595 (1.01x) (158)
+Testing distribution - Worst bias is the 20-bit window at bit 22 - 0.019%
 
 Keyset 'Sparse' - 56-bit keys with up to 5 bits set - 4216423 keys
-Testing collisions ( 32-bit) - Expected 2069.0, actual   2074 (1.00x) (6)
-Testing distribution - Worst bias is the 19-bit window at bit 27 - 0.048%
+Testing collisions ( 32-bit) - Expected 2069.0, actual   2073 (1.00x) (5)
+Testing distribution - Worst bias is the 19-bit window at bit  3 - 0.050%
 
 Keyset 'Sparse' - 64-bit keys with up to 5 bits set - 8303633 keys
-Testing collisions ( 32-bit) - Expected 8021.7, actual   8112 (1.01x) (91)
-Testing distribution - Worst bias is the 20-bit window at bit 18 - 0.039%
+Testing collisions ( 32-bit) - Expected 8021.7, actual   8181 (1.02x) (160)
+Testing distribution - Worst bias is the 20-bit window at bit 20 - 0.056%
 
 Keyset 'Sparse' - 72-bit keys with up to 5 bits set - 15082603 keys
 Testing collisions ( 32-bit) - Expected 26451.8, actual  26263 (0.99x) (-188)
@@ -160,7 +160,7 @@ Testing distribution - Worst bias is the 18-bit window at bit  7 - 0.072%
 
 Combination Hi-Lo Tests:
 Keyset 'Combination' - up to 6 blocks from a set of 15 - 12204240 keys
-Testing collisions ( 32-bit) - Expected 17322.9, actual  17371 (1.00x) (49)
+Testing collisions ( 32-bit) - Expected 17322.9, actual  17373 (1.00x) (51)
 Testing distribution - Worst bias is the 20-bit window at bit 14 - 0.016%
 
 
@@ -343,27 +343,27 @@ Testing distribution - Worst bias is the 17-bit window at bit 28 - 0.095%
 [[[ Keyset 'TwoBytes' Tests ]]]
 
 Keyset 'TwoBytes' - up-to-4-byte keys, 652545 total keys
-Testing collisions ( 32-bit) - Expected   49.6, actual     56 (1.13x) (7)
-Testing distribution - Worst bias is the 16-bit window at bit 17 - 0.082%
+Testing collisions ( 32-bit) - Expected   49.6, actual     48 (0.97x)
+Testing distribution - Worst bias is the 16-bit window at bit 23 - 0.089%
 
 Keyset 'TwoBytes' - up-to-8-byte keys, 5471025 total keys
-Testing collisions ( 32-bit) - Expected 3483.1, actual   3580 (1.03x) (97)
-Testing distribution - Worst bias is the 20-bit window at bit  3 - 0.050%
+Testing collisions ( 32-bit) - Expected 3483.1, actual   3399 (0.98x)
+Testing distribution - Worst bias is the 19-bit window at bit  1 - 0.041%
 
 Keyset 'TwoBytes' - up-to-12-byte keys, 18616785 total keys
-Testing collisions ( 32-bit) - Expected 40289.5, actual  40406 (1.00x) (117)
-Testing distribution - Worst bias is the 19-bit window at bit 30 - 0.013%
+Testing collisions ( 32-bit) - Expected 40289.5, actual  40281 (1.00x) (-8)
+Testing distribution - Worst bias is the 20-bit window at bit 31 - 0.011%
 
 Keyset 'TwoBytes' - up-to-16-byte keys, 44251425 total keys
-Testing collisions ( 32-bit) - Expected 227182.3, actual 227755 (1.00x) (573)
-Testing distribution - Worst bias is the 20-bit window at bit  1 - 0.006%
+Testing collisions ( 32-bit) - Expected 227182.3, actual 227328 (1.00x) (146)
+Testing distribution - Worst bias is the 20-bit window at bit 26 - 0.008%
 
 Keyset 'TwoBytes' - up-to-20-byte keys, 86536545 total keys
-Testing collisions ( 32-bit) - Expected 865959.1, actual 865206 (1.00x) (-753)
-Testing distribution - Worst bias is the 20-bit window at bit 11 - 0.002%
+Testing collisions ( 32-bit) - Expected 865959.1, actual 864902 (1.00x) (-1057)
+Testing distribution - Worst bias is the 20-bit window at bit 22 - 0.002%
 
 Keyset 'TwoBytes' - up-to-24-byte keys, 149633745 total keys
-Testing collisions ( 32-bit) - Expected 2576560.5, actual 2573688 (1.00x) (-2872)
+Testing collisions ( 32-bit) - Expected 2576560.5, actual 2573935 (1.00x) (-2625)
 Testing distribution - Worst bias is the 20-bit window at bit 10 - 0.001%
 
 
@@ -382,18 +382,18 @@ Testing collisions ( 32-bit) - Expected 25389.0, actual  25616 (1.01x) (227)
 Testing distribution - Worst bias is the 20-bit window at bit 25 - 0.018%
 
 Keyset 'Words' - 4000000 random keys of len 6-16 from alnum charset
-Testing collisions ( 32-bit) - Expected 1862.1, actual   1801 (0.97x)
-Testing distribution - Worst bias is the 19-bit window at bit 24 - 0.038%
+Testing collisions ( 32-bit) - Expected 1862.1, actual   1818 (0.98x)
+Testing distribution - Worst bias is the 19-bit window at bit  7 - 0.049%
 
 Keyset 'Words' - 4000000 random keys of len 6-16 from password charset
-Testing collisions ( 32-bit) - Expected 1862.1, actual   1862 (1.00x)
-Testing distribution - Worst bias is the 19-bit window at bit  6 - 0.058%
+Testing collisions ( 32-bit) - Expected 1862.1, actual   1869 (1.00x) (7)
+Testing distribution - Worst bias is the 19-bit window at bit  6 - 0.054%
 
 Keyset 'Words' - 104334 dict words
-Testing collisions ( 32-bit) - Expected    1.3, actual      2 (1.58x) (1)
-Testing collisions (high 20-28 bits) - Worst is 26 bits: 86/81 (1.06x)
-Testing collisions (low  20-28 bits) - Worst is 26 bits: 85/81 (1.05x)
-Testing distribution - Worst bias is the 12-bit window at bit  1 - 0.283%
+Testing collisions ( 32-bit) - Expected    1.3, actual      0 (0.00x)
+Testing collisions (high 20-28 bits) - Worst is 25 bits: 168/162 (1.04x)
+Testing collisions (low  20-28 bits) - Worst is 25 bits: 178/162 (1.10x)
+Testing distribution - Worst bias is the 14-bit window at bit  7 - 0.353%
 
 
 [[[ Keyset 'Zeroes' Tests ]]]
@@ -415,7 +415,7 @@ Testing distribution - Worst bias is the 19-bit window at bit  1 - 0.035%
 [[[ Keyset 'PerlinNoise' Tests ]]]
 
 Testing 16777216 coordinates (L2) : 
-Testing collisions ( 32-bit) - Expected 32725.4, actual  32751 (1.00x) (26)
+Testing collisions ( 32-bit) - Expected 32725.4, actual  32677 (1.00x) (-48)
 
 Testing AV variant, 128 count with 4 spacing, 4-12:
 Testing collisions ( 32-bit) - Expected 1116.2, actual   1138 (1.02x) (22)
@@ -439,260 +439,260 @@ Testing 2796416 up-to-3-bit differentials in 256-bit keys -> 32 bit hashes.
 [[[ DiffDist 'Differential Distribution' Tests ]]]
 
 Testing bit 0
-Testing collisions ( 32-bit) - Expected  511.9, actual    497 (0.97x)
-Testing distribution - Worst bias is the 18-bit window at bit  4 - 0.075%
+Testing collisions ( 32-bit) - Expected  511.9, actual    549 (1.07x) (38)
+Testing distribution - Worst bias is the 18-bit window at bit 16 - 0.106%
 
 Testing bit 1
-Testing collisions ( 32-bit) - Expected  511.9, actual    552 (1.08x) (41)
-Testing distribution - Worst bias is the 18-bit window at bit 22 - 0.075%
+Testing collisions ( 32-bit) - Expected  511.9, actual    472 (0.92x)
+Testing distribution - Worst bias is the 18-bit window at bit 20 - 0.065%
 
 Testing bit 2
-Testing collisions ( 32-bit) - Expected  511.9, actual    506 (0.99x) (-5)
-Testing distribution - Worst bias is the 18-bit window at bit  6 - 0.054%
+Testing collisions ( 32-bit) - Expected  511.9, actual    521 (1.02x) (10)
+Testing distribution - Worst bias is the 18-bit window at bit  9 - 0.069%
 
 Testing bit 3
-Testing collisions ( 32-bit) - Expected  511.9, actual    526 (1.03x) (15)
-Testing distribution - Worst bias is the 18-bit window at bit 26 - 0.041%
+Testing collisions ( 32-bit) - Expected  511.9, actual    533 (1.04x) (22)
+Testing distribution - Worst bias is the 18-bit window at bit 30 - 0.064%
 
 Testing bit 4
-Testing collisions ( 32-bit) - Expected  511.9, actual    503 (0.98x) (-8)
-Testing distribution - Worst bias is the 18-bit window at bit 28 - 0.073%
+Testing collisions ( 32-bit) - Expected  511.9, actual    480 (0.94x)
+Testing distribution - Worst bias is the 18-bit window at bit 28 - 0.035%
 
 Testing bit 5
-Testing collisions ( 32-bit) - Expected  511.9, actual    501 (0.98x)
-Testing distribution - Worst bias is the 18-bit window at bit 17 - 0.076%
+Testing collisions ( 32-bit) - Expected  511.9, actual    503 (0.98x) (-8)
+Testing distribution - Worst bias is the 18-bit window at bit 30 - 0.063%
 
 Testing bit 6
-Testing collisions ( 32-bit) - Expected  511.9, actual    503 (0.98x) (-8)
-Testing distribution - Worst bias is the 17-bit window at bit 20 - 0.028%
+Testing collisions ( 32-bit) - Expected  511.9, actual    552 (1.08x) (41)
+Testing distribution - Worst bias is the 18-bit window at bit 24 - 0.068%
 
 Testing bit 7
-Testing collisions ( 32-bit) - Expected  511.9, actual    500 (0.98x)
-Testing distribution - Worst bias is the 18-bit window at bit 14 - 0.091%
+Testing collisions ( 32-bit) - Expected  511.9, actual    503 (0.98x) (-8)
+Testing distribution - Worst bias is the 18-bit window at bit 17 - 0.099%
 
 Testing bit 8
-Testing collisions ( 32-bit) - Expected  511.9, actual    524 (1.02x) (13)
-Testing distribution - Worst bias is the 18-bit window at bit 15 - 0.073%
+Testing collisions ( 32-bit) - Expected  511.9, actual    527 (1.03x) (16)
+Testing distribution - Worst bias is the 18-bit window at bit 15 - 0.120%
 
 Testing bit 9
-Testing collisions ( 32-bit) - Expected  511.9, actual    500 (0.98x)
-Testing distribution - Worst bias is the 18-bit window at bit  6 - 0.072%
+Testing collisions ( 32-bit) - Expected  511.9, actual    496 (0.97x)
+Testing distribution - Worst bias is the 18-bit window at bit  8 - 0.048%
 
 Testing bit 10
-Testing collisions ( 32-bit) - Expected  511.9, actual    502 (0.98x) (-9)
-Testing distribution - Worst bias is the 18-bit window at bit 29 - 0.091%
+Testing collisions ( 32-bit) - Expected  511.9, actual    516 (1.01x) (5)
+Testing distribution - Worst bias is the 18-bit window at bit  1 - 0.078%
 
 Testing bit 11
-Testing collisions ( 32-bit) - Expected  511.9, actual    501 (0.98x)
-Testing distribution - Worst bias is the 18-bit window at bit 16 - 0.031%
+Testing collisions ( 32-bit) - Expected  511.9, actual    503 (0.98x) (-8)
+Testing distribution - Worst bias is the 18-bit window at bit 30 - 0.063%
 
 Testing bit 12
-Testing collisions ( 32-bit) - Expected  511.9, actual    500 (0.98x)
-Testing distribution - Worst bias is the 18-bit window at bit  7 - 0.077%
+Testing collisions ( 32-bit) - Expected  511.9, actual    542 (1.06x) (31)
+Testing distribution - Worst bias is the 18-bit window at bit 31 - 0.072%
 
 Testing bit 13
-Testing collisions ( 32-bit) - Expected  511.9, actual    476 (0.93x)
-Testing distribution - Worst bias is the 18-bit window at bit 10 - 0.088%
+Testing collisions ( 32-bit) - Expected  511.9, actual    440 (0.86x)
+Testing distribution - Worst bias is the 18-bit window at bit 29 - 0.108%
 
 Testing bit 14
-Testing collisions ( 32-bit) - Expected  511.9, actual    504 (0.98x) (-7)
-Testing distribution - Worst bias is the 18-bit window at bit  3 - 0.112%
+Testing collisions ( 32-bit) - Expected  511.9, actual    488 (0.95x)
+Testing distribution - Worst bias is the 18-bit window at bit 24 - 0.070%
 
 Testing bit 15
-Testing collisions ( 32-bit) - Expected  511.9, actual    508 (0.99x) (-3)
-Testing distribution - Worst bias is the 18-bit window at bit 16 - 0.089%
+Testing collisions ( 32-bit) - Expected  511.9, actual    485 (0.95x)
+Testing distribution - Worst bias is the 18-bit window at bit 10 - 0.054%
 
 Testing bit 16
-Testing collisions ( 32-bit) - Expected  511.9, actual    491 (0.96x)
-Testing distribution - Worst bias is the 18-bit window at bit 15 - 0.085%
+Testing collisions ( 32-bit) - Expected  511.9, actual    493 (0.96x)
+Testing distribution - Worst bias is the 18-bit window at bit 14 - 0.054%
 
 Testing bit 17
-Testing collisions ( 32-bit) - Expected  511.9, actual    527 (1.03x) (16)
-Testing distribution - Worst bias is the 18-bit window at bit 22 - 0.053%
+Testing collisions ( 32-bit) - Expected  511.9, actual    506 (0.99x) (-5)
+Testing distribution - Worst bias is the 18-bit window at bit  9 - 0.072%
 
 Testing bit 18
-Testing collisions ( 32-bit) - Expected  511.9, actual    498 (0.97x)
-Testing distribution - Worst bias is the 18-bit window at bit 25 - 0.071%
+Testing collisions ( 32-bit) - Expected  511.9, actual    523 (1.02x) (12)
+Testing distribution - Worst bias is the 18-bit window at bit 27 - 0.051%
 
 Testing bit 19
-Testing collisions ( 32-bit) - Expected  511.9, actual    561 (1.10x) (50)
-Testing distribution - Worst bias is the 17-bit window at bit 18 - 0.054%
+Testing collisions ( 32-bit) - Expected  511.9, actual    543 (1.06x) (32)
+Testing distribution - Worst bias is the 18-bit window at bit 12 - 0.052%
 
 Testing bit 20
-Testing collisions ( 32-bit) - Expected  511.9, actual    492 (0.96x)
-Testing distribution - Worst bias is the 18-bit window at bit  2 - 0.028%
+Testing collisions ( 32-bit) - Expected  511.9, actual    489 (0.96x)
+Testing distribution - Worst bias is the 18-bit window at bit 11 - 0.066%
 
 Testing bit 21
-Testing collisions ( 32-bit) - Expected  511.9, actual    516 (1.01x) (5)
-Testing distribution - Worst bias is the 18-bit window at bit  4 - 0.068%
+Testing collisions ( 32-bit) - Expected  511.9, actual    526 (1.03x) (15)
+Testing distribution - Worst bias is the 18-bit window at bit  0 - 0.088%
 
 Testing bit 22
-Testing collisions ( 32-bit) - Expected  511.9, actual    517 (1.01x) (6)
-Testing distribution - Worst bias is the 18-bit window at bit  1 - 0.062%
+Testing collisions ( 32-bit) - Expected  511.9, actual    500 (0.98x)
+Testing distribution - Worst bias is the 18-bit window at bit  4 - 0.074%
 
 Testing bit 23
-Testing collisions ( 32-bit) - Expected  511.9, actual    497 (0.97x)
-Testing distribution - Worst bias is the 18-bit window at bit 26 - 0.095%
+Testing collisions ( 32-bit) - Expected  511.9, actual    464 (0.91x)
+Testing distribution - Worst bias is the 18-bit window at bit 26 - 0.057%
 
 Testing bit 24
 Testing collisions ( 32-bit) - Expected  511.9, actual    536 (1.05x) (25)
-Testing distribution - Worst bias is the 18-bit window at bit 29 - 0.085%
+Testing distribution - Worst bias is the 18-bit window at bit 17 - 0.097%
 
 Testing bit 25
-Testing collisions ( 32-bit) - Expected  511.9, actual    529 (1.03x) (18)
-Testing distribution - Worst bias is the 18-bit window at bit 14 - 0.080%
+Testing collisions ( 32-bit) - Expected  511.9, actual    505 (0.99x) (-6)
+Testing distribution - Worst bias is the 18-bit window at bit 15 - 0.077%
 
 Testing bit 26
-Testing collisions ( 32-bit) - Expected  511.9, actual    538 (1.05x) (27)
-Testing distribution - Worst bias is the 18-bit window at bit 28 - 0.065%
+Testing collisions ( 32-bit) - Expected  511.9, actual    517 (1.01x) (6)
+Testing distribution - Worst bias is the 18-bit window at bit 15 - 0.100%
 
 Testing bit 27
-Testing collisions ( 32-bit) - Expected  511.9, actual    505 (0.99x) (-6)
-Testing distribution - Worst bias is the 18-bit window at bit 18 - 0.094%
+Testing collisions ( 32-bit) - Expected  511.9, actual    522 (1.02x) (11)
+Testing distribution - Worst bias is the 18-bit window at bit 16 - 0.054%
 
 Testing bit 28
-Testing collisions ( 32-bit) - Expected  511.9, actual    483 (0.94x)
-Testing distribution - Worst bias is the 18-bit window at bit 26 - 0.090%
+Testing collisions ( 32-bit) - Expected  511.9, actual    482 (0.94x)
+Testing distribution - Worst bias is the 18-bit window at bit 18 - 0.070%
 
 Testing bit 29
-Testing collisions ( 32-bit) - Expected  511.9, actual    509 (0.99x) (-2)
-Testing distribution - Worst bias is the 17-bit window at bit 27 - 0.056%
+Testing collisions ( 32-bit) - Expected  511.9, actual    544 (1.06x) (33)
+Testing distribution - Worst bias is the 18-bit window at bit 13 - 0.070%
 
 Testing bit 30
-Testing collisions ( 32-bit) - Expected  511.9, actual    498 (0.97x)
-Testing distribution - Worst bias is the 18-bit window at bit 25 - 0.073%
+Testing collisions ( 32-bit) - Expected  511.9, actual    524 (1.02x) (13)
+Testing distribution - Worst bias is the 18-bit window at bit 30 - 0.066%
 
 Testing bit 31
-Testing collisions ( 32-bit) - Expected  511.9, actual    492 (0.96x)
-Testing distribution - Worst bias is the 18-bit window at bit 18 - 0.085%
+Testing collisions ( 32-bit) - Expected  511.9, actual    494 (0.97x)
+Testing distribution - Worst bias is the 18-bit window at bit 16 - 0.074%
 
 Testing bit 32
-Testing collisions ( 32-bit) - Expected  511.9, actual    492 (0.96x)
-Testing distribution - Worst bias is the 18-bit window at bit 31 - 0.073%
+Testing collisions ( 32-bit) - Expected  511.9, actual    537 (1.05x) (26)
+Testing distribution - Worst bias is the 18-bit window at bit  6 - 0.081%
 
 Testing bit 33
-Testing collisions ( 32-bit) - Expected  511.9, actual    504 (0.98x) (-7)
-Testing distribution - Worst bias is the 17-bit window at bit 15 - 0.048%
+Testing collisions ( 32-bit) - Expected  511.9, actual    486 (0.95x)
+Testing distribution - Worst bias is the 18-bit window at bit  8 - 0.067%
 
 Testing bit 34
-Testing collisions ( 32-bit) - Expected  511.9, actual    500 (0.98x)
-Testing distribution - Worst bias is the 18-bit window at bit 30 - 0.041%
+Testing collisions ( 32-bit) - Expected  511.9, actual    520 (1.02x) (9)
+Testing distribution - Worst bias is the 18-bit window at bit 12 - 0.053%
 
 Testing bit 35
-Testing collisions ( 32-bit) - Expected  511.9, actual    526 (1.03x) (15)
-Testing distribution - Worst bias is the 18-bit window at bit 21 - 0.087%
+Testing collisions ( 32-bit) - Expected  511.9, actual    459 (0.90x)
+Testing distribution - Worst bias is the 18-bit window at bit 11 - 0.069%
 
 Testing bit 36
-Testing collisions ( 32-bit) - Expected  511.9, actual    513 (1.00x) (2)
-Testing distribution - Worst bias is the 18-bit window at bit 15 - 0.085%
+Testing collisions ( 32-bit) - Expected  511.9, actual    523 (1.02x) (12)
+Testing distribution - Worst bias is the 18-bit window at bit  5 - 0.075%
 
 Testing bit 37
-Testing collisions ( 32-bit) - Expected  511.9, actual    537 (1.05x) (26)
-Testing distribution - Worst bias is the 18-bit window at bit  6 - 0.060%
+Testing collisions ( 32-bit) - Expected  511.9, actual    501 (0.98x)
+Testing distribution - Worst bias is the 18-bit window at bit 30 - 0.069%
 
 Testing bit 38
-Testing collisions ( 32-bit) - Expected  511.9, actual    494 (0.97x)
-Testing distribution - Worst bias is the 18-bit window at bit 19 - 0.065%
+Testing collisions ( 32-bit) - Expected  511.9, actual    550 (1.07x) (39)
+Testing distribution - Worst bias is the 18-bit window at bit  9 - 0.086%
 
 Testing bit 39
-Testing collisions ( 32-bit) - Expected  511.9, actual    525 (1.03x) (14)
-Testing distribution - Worst bias is the 18-bit window at bit 25 - 0.057%
+Testing collisions ( 32-bit) - Expected  511.9, actual    530 (1.04x) (19)
+Testing distribution - Worst bias is the 18-bit window at bit 22 - 0.064%
 
 Testing bit 40
-Testing collisions ( 32-bit) - Expected  511.9, actual    502 (0.98x) (-9)
-Testing distribution - Worst bias is the 18-bit window at bit 16 - 0.083%
+Testing collisions ( 32-bit) - Expected  511.9, actual    543 (1.06x) (32)
+Testing distribution - Worst bias is the 18-bit window at bit 20 - 0.109%
 
 Testing bit 41
-Testing collisions ( 32-bit) - Expected  511.9, actual    488 (0.95x)
-Testing distribution - Worst bias is the 18-bit window at bit 16 - 0.059%
+Testing collisions ( 32-bit) - Expected  511.9, actual    496 (0.97x)
+Testing distribution - Worst bias is the 18-bit window at bit 31 - 0.057%
 
 Testing bit 42
-Testing collisions ( 32-bit) - Expected  511.9, actual    469 (0.92x)
-Testing distribution - Worst bias is the 18-bit window at bit  3 - 0.077%
+Testing collisions ( 32-bit) - Expected  511.9, actual    506 (0.99x) (-5)
+Testing distribution - Worst bias is the 18-bit window at bit 19 - 0.044%
 
 Testing bit 43
-Testing collisions ( 32-bit) - Expected  511.9, actual    509 (0.99x) (-2)
-Testing distribution - Worst bias is the 18-bit window at bit 27 - 0.058%
+Testing collisions ( 32-bit) - Expected  511.9, actual    514 (1.00x) (3)
+Testing distribution - Worst bias is the 17-bit window at bit 19 - 0.061%
 
 Testing bit 44
-Testing collisions ( 32-bit) - Expected  511.9, actual    524 (1.02x) (13)
-Testing distribution - Worst bias is the 18-bit window at bit 29 - 0.048%
+Testing collisions ( 32-bit) - Expected  511.9, actual    527 (1.03x) (16)
+Testing distribution - Worst bias is the 18-bit window at bit  9 - 0.055%
 
 Testing bit 45
-Testing collisions ( 32-bit) - Expected  511.9, actual    507 (0.99x) (-4)
-Testing distribution - Worst bias is the 18-bit window at bit  0 - 0.075%
+Testing collisions ( 32-bit) - Expected  511.9, actual    483 (0.94x)
+Testing distribution - Worst bias is the 17-bit window at bit 21 - 0.034%
 
 Testing bit 46
-Testing collisions ( 32-bit) - Expected  511.9, actual    531 (1.04x) (20)
-Testing distribution - Worst bias is the 18-bit window at bit 24 - 0.068%
+Testing collisions ( 32-bit) - Expected  511.9, actual    502 (0.98x) (-9)
+Testing distribution - Worst bias is the 17-bit window at bit 30 - 0.038%
 
 Testing bit 47
-Testing collisions ( 32-bit) - Expected  511.9, actual    489 (0.96x)
-Testing distribution - Worst bias is the 18-bit window at bit 21 - 0.058%
+Testing collisions ( 32-bit) - Expected  511.9, actual    486 (0.95x)
+Testing distribution - Worst bias is the 18-bit window at bit  4 - 0.074%
 
 Testing bit 48
-Testing collisions ( 32-bit) - Expected  511.9, actual    499 (0.97x)
-Testing distribution - Worst bias is the 18-bit window at bit 22 - 0.096%
+Testing collisions ( 32-bit) - Expected  511.9, actual    502 (0.98x) (-9)
+Testing distribution - Worst bias is the 18-bit window at bit 27 - 0.058%
 
 Testing bit 49
-Testing collisions ( 32-bit) - Expected  511.9, actual    525 (1.03x) (14)
-Testing distribution - Worst bias is the 18-bit window at bit 22 - 0.071%
+Testing collisions ( 32-bit) - Expected  511.9, actual    510 (1.00x) (-1)
+Testing distribution - Worst bias is the 18-bit window at bit  8 - 0.068%
 
 Testing bit 50
-Testing collisions ( 32-bit) - Expected  511.9, actual    516 (1.01x) (5)
-Testing distribution - Worst bias is the 18-bit window at bit 30 - 0.072%
+Testing collisions ( 32-bit) - Expected  511.9, actual    520 (1.02x) (9)
+Testing distribution - Worst bias is the 18-bit window at bit 10 - 0.057%
 
 Testing bit 51
-Testing collisions ( 32-bit) - Expected  511.9, actual    541 (1.06x) (30)
-Testing distribution - Worst bias is the 18-bit window at bit  5 - 0.057%
+Testing collisions ( 32-bit) - Expected  511.9, actual    527 (1.03x) (16)
+Testing distribution - Worst bias is the 18-bit window at bit 27 - 0.091%
 
 Testing bit 52
-Testing collisions ( 32-bit) - Expected  511.9, actual    524 (1.02x) (13)
-Testing distribution - Worst bias is the 18-bit window at bit 18 - 0.069%
+Testing collisions ( 32-bit) - Expected  511.9, actual    519 (1.01x) (8)
+Testing distribution - Worst bias is the 18-bit window at bit  8 - 0.075%
 
 Testing bit 53
-Testing collisions ( 32-bit) - Expected  511.9, actual    525 (1.03x) (14)
-Testing distribution - Worst bias is the 18-bit window at bit 17 - 0.066%
+Testing collisions ( 32-bit) - Expected  511.9, actual    512 (1.00x) (1)
+Testing distribution - Worst bias is the 18-bit window at bit 26 - 0.056%
 
 Testing bit 54
-Testing collisions ( 32-bit) - Expected  511.9, actual    527 (1.03x) (16)
-Testing distribution - Worst bias is the 18-bit window at bit  7 - 0.050%
+Testing collisions ( 32-bit) - Expected  511.9, actual    511 (1.00x)
+Testing distribution - Worst bias is the 18-bit window at bit 14 - 0.084%
 
 Testing bit 55
-Testing collisions ( 32-bit) - Expected  511.9, actual    507 (0.99x) (-4)
-Testing distribution - Worst bias is the 18-bit window at bit 22 - 0.063%
+Testing collisions ( 32-bit) - Expected  511.9, actual    495 (0.97x)
+Testing distribution - Worst bias is the 18-bit window at bit 24 - 0.053%
 
 Testing bit 56
-Testing collisions ( 32-bit) - Expected  511.9, actual    480 (0.94x)
-Testing distribution - Worst bias is the 18-bit window at bit 20 - 0.055%
+Testing collisions ( 32-bit) - Expected  511.9, actual    523 (1.02x) (12)
+Testing distribution - Worst bias is the 18-bit window at bit 18 - 0.063%
 
 Testing bit 57
-Testing collisions ( 32-bit) - Expected  511.9, actual    499 (0.97x)
-Testing distribution - Worst bias is the 18-bit window at bit 14 - 0.082%
+Testing collisions ( 32-bit) - Expected  511.9, actual    448 (0.88x)
+Testing distribution - Worst bias is the 18-bit window at bit 27 - 0.065%
 
 Testing bit 58
-Testing collisions ( 32-bit) - Expected  511.9, actual    489 (0.96x)
-Testing distribution - Worst bias is the 18-bit window at bit 24 - 0.063%
+Testing collisions ( 32-bit) - Expected  511.9, actual    546 (1.07x) (35)
+Testing distribution - Worst bias is the 18-bit window at bit 31 - 0.066%
 
 Testing bit 59
-Testing collisions ( 32-bit) - Expected  511.9, actual    557 (1.09x) (46)
-Testing distribution - Worst bias is the 18-bit window at bit 21 - 0.055%
+Testing collisions ( 32-bit) - Expected  511.9, actual    512 (1.00x) (1)
+Testing distribution - Worst bias is the 18-bit window at bit 12 - 0.053%
 
 Testing bit 60
-Testing collisions ( 32-bit) - Expected  511.9, actual    543 (1.06x) (32)
-Testing distribution - Worst bias is the 18-bit window at bit  8 - 0.105%
+Testing collisions ( 32-bit) - Expected  511.9, actual    517 (1.01x) (6)
+Testing distribution - Worst bias is the 18-bit window at bit 30 - 0.083%
 
 Testing bit 61
-Testing collisions ( 32-bit) - Expected  511.9, actual    515 (1.01x) (4)
-Testing distribution - Worst bias is the 18-bit window at bit 16 - 0.056%
+Testing collisions ( 32-bit) - Expected  511.9, actual    485 (0.95x)
+Testing distribution - Worst bias is the 18-bit window at bit  2 - 0.060%
 
 Testing bit 62
-Testing collisions ( 32-bit) - Expected  511.9, actual    519 (1.01x) (8)
-Testing distribution - Worst bias is the 18-bit window at bit 11 - 0.050%
+Testing collisions ( 32-bit) - Expected  511.9, actual    488 (0.95x)
+Testing distribution - Worst bias is the 17-bit window at bit  6 - 0.049%
 
 Testing bit 63
-Testing collisions ( 32-bit) - Expected  511.9, actual    513 (1.00x) (2)
-Testing distribution - Worst bias is the 18-bit window at bit 27 - 0.050%
+Testing collisions ( 32-bit) - Expected  511.9, actual    524 (1.02x) (13)
+Testing distribution - Worst bias is the 18-bit window at bit 13 - 0.066%
 
 
 [[[ MomentChi2 Tests ]]]
@@ -700,16 +700,16 @@ Testing distribution - Worst bias is the 18-bit window at bit 27 - 0.050%
 Analyze hashes produced from a serie of linearly increasing numbers of 32-bit, using a step of 2 ... 
 Target values to approximate : 1391290.000000 - 686.666667 
 2 threads starting...  done
-Popcount 1 stats : 1391317.745119 - 687.294568
-Popcount 0 stats : 1391289.805937 - 687.356231
-MomentChi2 for bits 1 :  0.560272 
-MomentChi2 for bits 0 :  2.74088e-05 
+Popcount 1 stats : 1391332.761817 - 687.325129
+Popcount 0 stats : 1391268.830415 - 687.286998
+MomentChi2 for bits 1 :   1.33085 
+MomentChi2 for bits 0 :  0.326176 
 
 Derivative stats (transition from 2 consecutive values) : 
-Popcount 1 stats : 1391297.472370 - 687.318043
-Popcount 0 stats : 1391310.953724 - 687.297348
-MomentChi2 for deriv b1 :  0.0406382 
-MomentChi2 for deriv b0 :  0.319556 
+Popcount 1 stats : 1391298.171103 - 687.284277
+Popcount 0 stats : 1391270.716005 - 687.214777
+MomentChi2 for deriv b1 :  0.0485948 
+MomentChi2 for deriv b0 :  0.270673 
 
   Great 
 
@@ -730,5 +730,5 @@ Testing 0 internal bad seeds:
 
 
 Input vcode 0x00000001, Output vcode 0x00000001, Result vcode 0x00000001
-Verification value is 0x00000001 - Testing took 967.051401 seconds
+Verification value is 0x00000001 - Testing took 797.830250 seconds
 -------------------------------------------------------------------------------

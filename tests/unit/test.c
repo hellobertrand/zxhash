@@ -63,6 +63,10 @@ static uint64_t r_rd(const uint8_t* p, int n) {
     while (n--) v = v * 256 + p[n];
     return v;
 }
+static void put_le64(uint8_t* p, uint64_t w) {
+    int i;
+    for (i = 0; i < 8; i++) p[i] = (uint8_t)(w >> (8 * i));
+}
 static void r_mul(uint64_t a, uint64_t b, uint64_t* l, uint64_t* h) { /* shift and add */
     uint64_t lo = 0, hi = 0;
     int i;
@@ -89,18 +93,37 @@ static zxh128_t r_end(uint64_t s0, uint64_t s1, uint64_t sum, size_t n, uint64_t
     h.hi = r_fold((s0 + (n + sum) * G) ^ zxh_k[48], s1 ^ (zxh_k[49] + seed));
     return h;
 }
+/* a * m modulo 2^64 - 1; 0 and 2^64 - 1 stay as they are */
+static uint64_t r_turn(uint64_t a, uint64_t m) {
+    uint64_t lo, hi;
+    r_mul(a, m, &lo, &hi);
+    return lo + hi + (hi > ~lo);
+}
+/* the input as one word, n <= 8 */
+static uint64_t r_word(const uint8_t* p, size_t n) {
+    if (n >= 4) return r_rd(p, 4) + (r_rd(p + n - 4, 4) << 32);
+    return n ? p[0] + 256U * p[n / 2] + 65536U * p[n - 1] : 0;
+}
+static zxh128_t r_tiny(const uint8_t* p, size_t n, uint64_t seed) {
+    const uint64_t t = zxh_k[1] + n * 0x9E3779B97F4A7C15ULL + seed * zxh_k[6];
+    uint64_t x = r_word(p, n) ^ seed;
+    zxh128_t h;
+    x = (x ^ (x >> 33)) * zxh_k[13];
+    x ^= x >> 26;
+    h.lo = r_turn(x ^ t, zxh_k[14]);
+    h.hi = r_turn(x ^ t ^ zxh_k[2], zxh_k[15]);
+    return h;
+}
 static zxh128_t r_short(const uint8_t* p, size_t n, uint64_t seed) {
     const uint64_t* K = zxh_k;
     uint64_t s0 = 0, s1 = 0, sum = 0, u[24], v[24];
     int used[24] = {0};
     size_t i, m;
+    if (n <= 8) return r_tiny(p, n, seed);
     if (n <= 16) {
         used[0] = 1;
-        u[0] = n >= 8   ? r_rd(p, 8)
-               : n >= 4 ? r_rd(p, 4)
-               : n      ? p[0] + 256U * p[n / 2] + 65536U * p[n - 1]
-                        : 0;
-        v[0] = n >= 8 ? r_rd(p + n - 8, 8) : n >= 4 ? r_rd(p + n - 4, 4) : 0;
+        u[0] = r_rd(p, 8);
+        v[0] = r_rd(p + n - 8, 8);
     } else {
         for (i = 0; i < 24; i++) { /* where does piece i come from? */
             size_t at = 0;
@@ -315,7 +338,7 @@ static uint64_t kat(void) {
     return acc;
 }
 /* zxh64 chained over lengths 0 to 1100; update it only when the definition changes */
-#define KAT 0xA6F08F361794E97FULL
+#define KAT 0x8AF948593E44E542ULL
 
 static uint64_t kat128(void) {
     uint8_t b[1100];
@@ -326,7 +349,7 @@ static uint64_t kat128(void) {
     return h.lo ^ h.hi;
 }
 /* zxh128 chained the same way through lo ^ hi; same rule */
-#define KAT128 0xCC74A49526C214AEULL
+#define KAT128 0x445F4339F4D00698ULL
 
 /* ---- corruption: each half of the 128-bit value must change (lo is zxh64) ---- */
 static int differ(zxh128_t x, zxh128_t y) { return x.lo != y.lo && x.hi != y.hi; }
@@ -435,6 +458,55 @@ static void t_planted(void) {
                 }
 }
 
+/* ---- up to 8 bytes: the input can be computed back from either half, so that two inputs of the
+ * same length never share one; with 8 bytes, each value is the hash of one input ---- */
+static uint64_t undo(uint64_t h, int high, size_t n, uint64_t seed) {
+    const uint64_t t = zxh_k[1] + n * 0x9E3779B97F4A7C15ULL + seed * zxh_k[6];
+    uint64_t x;
+    if (high) /* the inverses of zxh_k[15] and zxh_k[14] modulo 2^64 - 1 */
+        x = r_turn(h, 0xD56F4116F790E3D6ULL) ^ t ^ zxh_k[2];
+    else
+        x = r_turn(h, 0xA84BEAB57217710FULL) ^ t;
+    x ^= (x >> 26) ^ (x >> 52);
+    x *= 0x161539C2238F3DCFULL; /* that of zxh_k[13] modulo 2^64 */
+    return x ^ (x >> 33) ^ seed;
+}
+static void t_reversible(void) {
+    static const uint64_t edge[] = {0, 1, 2, 0xFFFFFFFFU, 1ULL << 32, 1ULL << 63, ~0ULL - 1, ~0ULL};
+    enum { E = sizeof edge / sizeof *edge };
+    uint8_t p[8], q[8];
+    size_t n, i;
+    long t;
+    check(r_turn(zxh_k[14], 0xA84BEAB57217710FULL) == 1 &&
+              r_turn(zxh_k[15], 0xD56F4116F790E3D6ULL) == 1 &&
+              zxh_k[13] * 0x161539C2238F3DCFULL == 1,
+          "inverses", 0, 0);
+    for (n = 1; n <= 8; n++)
+        for (t = 0; t < 200000; t++) {
+            const uint64_t seed = t % 3 ? rnd() : edge[rnd() % E];
+            zxh128_t h;
+            int high;
+            put_le64(p, t % 5 ? rnd() : t % 2 ? edge[rnd() % E] : (uint64_t)t);
+            h = zxh128(p, n, seed);
+            for (high = 0; high < 2; high++) {
+                const uint64_t x = undo(high ? h.hi : h.lo, high, n, seed);
+                put_le64(q, x);
+                if (n < 4) /* bytes 0, n / 2 and n - 1 */
+                    q[n - 1] = (uint8_t)(x >> 16);
+                else
+                    for (i = 0; i < 4; i++) q[n - 4 + i] = (uint8_t)(x >> (32 + 8 * i));
+                check(!memcmp(p, q, n), "input computed back", n, (size_t)high);
+            }
+        }
+    for (t = 0; t < 200000; t++) { /* any value, and those the last step leaves as they are */
+        const uint64_t h = t < E ? edge[t] : rnd(), seed = t % 2 ? rnd() : 0;
+        put_le64(p, undo(h, 0, 8, seed));
+        check(zxh64(p, 8, seed) == h, "input for a chosen hash", (size_t)t, 0);
+        put_le64(p, undo(h, 1, 8, seed));
+        check(zxh128(p, 8, seed).hi == h, "input for a chosen high half", (size_t)t, 0);
+    }
+}
+
 /* ---- zxh32: as many collisions as chance among near-identical inputs ---- */
 static int cmp32(const void* x, const void* y) {
     const uint32_t a = *(const uint32_t*)x, b = *(const uint32_t*)y;
@@ -455,10 +527,6 @@ static void r_chain(const uint8_t* p, size_t at, size_t c, uint64_t seed, uint64
         r_mul(a, b, &s[0], &s[1]);
         if (!o) s[0] ^= a, s[1] += b;
     }
-}
-static void put_le64(uint8_t* p, uint64_t w) {
-    int i;
-    for (i = 0; i < 8; i++) p[i] = (uint8_t)(w >> (8 * i));
 }
 static void t_factors(void) {
     static const size_t lens[] = {16, 17, 32, 64, 128, 192, 200, 256, 584, 640};
@@ -590,6 +658,101 @@ static void birthday(size_t n) {
     }
     free(h);
 }
+/* Keys of 8 bytes with up to 5 bits set, then such seeds: close to one another, and as many
+ * collisions as chance, on 32 bits of each half. */
+static size_t sparse(uint64_t* k, size_t n, int from, int left, uint64_t w) {
+    int i;
+    k[n++] = w;
+    for (i = from; left && i < 64; i++) n = sparse(k, n, i + 1, left - 1, w | 1ULL << i);
+    return n;
+}
+static void t_sparse(void) {
+    enum { N = 8303633 }; /* 1 + 64 + 64 * 63 / 2 + ... */
+    const double want = (double)N * (N - 1) / 2 / 4294967296.0;
+    uint64_t* k = xmalloc(N * sizeof *k);
+    uint32_t* g = xmalloc(N * sizeof *g);
+    size_t i;
+    int mode;
+    check(sparse(k, 0, 0, 5, 0) == N, "sparse keys", 0, 0);
+    for (mode = 0; mode < 4; mode++) {
+        const uint8_t zero[8] = {0};
+        long c = 0;
+        for (i = 0; i < N; i++) {
+            uint8_t b[8];
+            zxh128_t h;
+            put_le64(b, k[i]);
+            h = mode < 2 ? zxh128(b, 8, 0) : zxh128(zero, 8, k[i]);
+            g[i] = mode % 2 ? (uint32_t)(h.hi ^ (h.hi >> 32)) : (uint32_t)(h.lo ^ (h.lo >> 32));
+        }
+        qsort(g, N, sizeof *g, cmp32);
+        for (i = 1; i < N; i++) c += g[i] == g[i - 1];
+        printf("  32 bits, sparse, mode %d: %ld collisions, %.0f expected\n", mode, c, want);
+        check(c < want * 1.05 && c > want * 0.95, "sparse", (size_t)mode, 0); /* 4.5 sigma */
+    }
+    free(k);
+    free(g);
+}
+/* Small keys with small seeds: every byte of the results takes each value as often as chance. */
+static void t_small_seeds(void) {
+    static const size_t lens[] = {2, 4, 8, 16};
+    enum { N = 2048 };
+    size_t l, o, i, s;
+    for (l = 0; l < sizeof lens / sizeof *lens; l++) {
+        static uint32_t cnt[16][256];
+        memset(cnt, 0, sizeof cnt);
+        for (s = 0; s < N; s++)
+            for (i = 0; i < N; i++) {
+                uint8_t b[16] = {0};
+                zxh128_t h;
+                put_le64(b, i);
+                h = zxh128(b, lens[l], s);
+                for (o = 0; o < 8; o++) {
+                    cnt[o][(h.lo >> (8 * o)) & 255]++;
+                    cnt[8 + o][(h.hi >> (8 * o)) & 255]++;
+                }
+            }
+        for (o = 0; o < 16; o++) {
+            const double want = (double)N * N / 256;
+            double chi = 0;
+            for (i = 0; i < 256; i++) chi += (cnt[o][i] - want) * (cnt[o][i] - want) / want;
+            check(chi < 255 + 6 * 22.6, "small keys and seeds", lens[l], o); /* 6 sigma */
+        }
+    }
+}
+/* Flip one bit of random keys of 8 bytes: every 10 bits in a row of the difference between the two
+ * results take each value as often as chance. The bits tried are those the first shift moves least.
+ */
+static void t_flips(void) {
+    static const int bits[] = {0, 30, 31, 32, 33, 62, 63};
+    enum { N = 1 << 22 };
+    static uint32_t cnt[128][1024];
+    size_t b, i;
+    int o, v;
+    for (b = 0; b < sizeof bits / sizeof *bits; b++) {
+        memset(cnt, 0, sizeof cnt);
+        for (i = 0; i < N; i++) {
+            uint8_t p[8], q[8];
+            const uint64_t x = rnd();
+            zxh128_t g, h;
+            put_le64(p, x);
+            put_le64(q, x ^ 1ULL << bits[b]);
+            g = zxh128(p, 8, 0);
+            h = zxh128(q, 8, 0);
+            g.lo ^= h.lo;
+            g.hi ^= h.hi;
+            for (o = 0; o < 64; o++) {
+                cnt[o][(g.lo >> o | g.lo << (-o & 63)) & 1023]++;
+                cnt[64 + o][(g.hi >> o | g.hi << (-o & 63)) & 1023]++;
+            }
+        }
+        for (o = 0; o < 128; o++) {
+            const double want = N / 1024;
+            double chi = 0;
+            for (v = 0; v < 1024; v++) chi += (cnt[o][v] - want) * (cnt[o][v] - want) / want;
+            check(chi < 1023 + 7 * 45.2, "flipped bit", (size_t)bits[b], (size_t)o); /* 7 sigma */
+        }
+    }
+}
 static void t_birthday_16(void) { birthday(16); }
 static void t_birthday_64(void) { birthday(64); }
 static void t_birthday_256(void) { birthday(256); }
@@ -639,8 +802,9 @@ static void t_known_answers(void) {
         size_t n;
         uint64_t seed, lo, hi;
     } v[] = {
-        {0, 0, 0xDB58C89DA514B48DULL, 0x8D2C5EC385471948ULL},
-        {3, 0, 0x8AEC2D1CD868E86AULL, 0x59EECC22BC76AB31ULL},
+        {0, 0, 0xF3E371080608BA6DULL, 0x8F749651AA33915CULL},
+        {3, 0, 0xC54E2EFC5E282D07ULL, 0xF0D9F94A0C505A80ULL},
+        {8, 0, 0x620C370DFB4C26F2ULL, 0x2934969A94A348A5ULL},
         {16, 0, 0x8EB2C37FDE5FDA93ULL, 0x2AF5085C5EDF5B61ULL},
         {192, 0, 0x60FBAB9CD4E02EF8ULL, 0x4548B734BEE16D40ULL},
         {193, 0, 0x3C43D6E2135A9010ULL, 0xDB28F5AD4C8B3192ULL},
@@ -648,8 +812,9 @@ static void t_known_answers(void) {
         {640, 0, 0x52A24F1216EBC07EULL, 0x8B6E2E920D1BBE92ULL},
         {641, 0, 0xFFEA85384504D452ULL, 0xCD2C3F3B985D50A6ULL},
         {4096, 0, 0xC56D4B741C8D6A40ULL, 0xCB50A3A1F45ED12AULL},
-        {2, G, 0x4CBFB6BA06A1DF33ULL, 0xDD7D3DEC375B91FDULL},
-        {4, G, 0x6ED5EED09EE111F0ULL, 0x41FEECFCDDD6BCF2ULL},
+        {2, G, 0x7E04B6835FB19A58ULL, 0x1CB16A7D9A2BB335ULL},
+        {4, G, 0x622CBC4E78E9F308ULL, 0x4C9E8D35731F4F94ULL},
+        {8, G, 0x90C530C296D16CBFULL, 0x0442E287B976AA1DULL},
         {33, G, 0xB2C40F67752DB4DBULL, 0x61AD3593792EDA0BULL},
         {128, G, 0xFF560B185269B3B6ULL, 0x0E2B3F4460645280ULL},
         {256, G, 0xB807B61FBE211A78ULL, 0x14FDEF2B7EE3B018ULL},
@@ -704,8 +869,12 @@ int main(int argc, char** argv) {
         {"corruption", t_corruption},
         {"planted", t_planted},
         {"factors", t_factors},
+        {"reversible", t_reversible},
         {"long_runs", t_long_runs},
         {"lengths", t_lengths},
+        {"sparse", t_sparse},
+        {"small_seeds", t_small_seeds},
+        {"flips", t_flips},
         {"birthday_16", t_birthday_16},
         {"birthday_64", t_birthday_64},
         {"birthday_256", t_birthday_256},

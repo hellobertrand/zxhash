@@ -528,8 +528,8 @@ static void hash_file(job_t* job, uint8_t* buf) {
 }
 
 /* One line per file. The seed is left out when it is 0.
- *   s42  779bd45f6e290826  name
- *   ZXH64_s42 (name) = 779bd45f6e290826 */
+ *   s42  651af56240bfc701  name
+ *   ZXH64_s42 (name) = 651af56240bfc701 */
 static void print_sum(const char* name, algo_t algo, const char* hex) {
     if (json_out) { /* the seed is a string: many readers round numbers above 2^53 */
         fputs("{\"file\":", stdout);

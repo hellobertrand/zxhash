@@ -19,6 +19,8 @@ zxh128_t h128 = zxh128(data, size, seed);   /* h128.lo, h128.hi */
 
 - `p` needs no alignment, and may be `NULL` when `len` is 0. Nothing is read outside `len` bytes.
 - Any `seed` is valid; use 0 if you need none.
+- Up to 8 bytes, two inputs of the same length never have the same `zxh64` for a given seed: 64-bit
+  integers never collide. `zxh32` does not have this property.
 - The functions are `static inline` and thread-safe.
 - The results may change before version 1.0: see [Stability](SPECIFICATION.md#stability).
 - To store a result, write it in a fixed byte order: the returned integers are the same on

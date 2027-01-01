@@ -79,10 +79,10 @@ REGISTER_FAMILY(zxhash,
        $.hashfn_bswap    = FN                                 \
      )
 
-ZXHASH_ENTRY(zxhash_64, "zxh64", 64, 0x49B8C42E, zxhash_64_fn);
-ZXHASH_ENTRY(zxhash_32, "zxh32", 32, 0xEB1F33D9, zxhash_32_fn);
-ZXHASH_ENTRY(zxhash_128, "zxh128", 128, 0xE2D7C995, zxhash_128_fn);
-ZXHASH_ENTRY(zxhash_128__hi, "zxh128, high half", 64, 0xD7072A82, zxhash_128_hi_fn);
+ZXHASH_ENTRY(zxhash_64, "zxh64", 64, 0xC592D95E, zxhash_64_fn);
+ZXHASH_ENTRY(zxhash_32, "zxh32", 32, 0xCEDE8FFB, zxhash_32_fn);
+ZXHASH_ENTRY(zxhash_128, "zxh128", 128, 0xF4B5264C, zxhash_128_fn);
+ZXHASH_ENTRY(zxhash_128__hi, "zxh128, high half", 64, 0xCC1C7AC4, zxhash_128_hi_fn);
 ZXHASH_ENTRY(zxhash_64__pad, "zxh64, short keys padded to the main loop", 64, 0x16B6C500, zxhash_64_padded_fn<776>);
 ZXHASH_ENTRY(zxhash_128__pad, "zxh128, short keys padded to the main loop", 128, 0x3BE714EF, zxhash_128_padded_fn<776>);
 ZXHASH_ENTRY(zxhash_64__mid, "zxh64, short keys padded to 328 bytes", 64, 0x1944BA54, zxhash_64_padded_fn<328>);

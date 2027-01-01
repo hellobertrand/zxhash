@@ -32,9 +32,9 @@ file(WRITE "${DIR}/big" "${big}")
 
 # When these change, the results of zxhash did.
 # "empty" is the first line of the reference values in docs/SPECIFICATION.md.
-run(0 "^db58c89da514b48d  empty\n$" empty)
-run(0 "^7e4c7c10  empty\n$" -a 32 empty)
-run(0 "^8d2c5ec385471948db58c89da514b48d  empty\n$" --algo 128 empty)
+run(0 "^f3e371080608ba6d  empty\n$" empty)
+run(0 "^f5ebcb65  empty\n$" -a 32 empty)
+run(0 "^8f749651aa33915cf3e371080608ba6d  empty\n$" --algo 128 empty)
 run(0 "^57b7d11e8cff0fda  big\n$" big)
 
 set(INPUT big)
@@ -52,7 +52,7 @@ set(INPUT list)
 run(0 "big: OK\n$" -c)
 
 # The list cannot check itself.
-file(WRITE "${DIR}/list-stdin" "db58c89da514b48d  -\ndb58c89da514b48d  empty\n")
+file(WRITE "${DIR}/list-stdin" "f3e371080608ba6d  -\nf3e371080608ba6d  empty\n")
 set(INPUT list-stdin)
 run(1 "^-: FAILED to read\nempty: OK\n$" -c)
 run(1 "^{\"file\":\"-\",\"status\":\"unreadable\"}\n$" -cqj)
@@ -67,21 +67,21 @@ run(1 "a b: FAILED to read\nbig: OK\n$" -c list)
 run(1 "^[0-9a-f]+  empty\n$" missing empty)
 
 # Lists: Windows line ends, upper case, damaged lines, nothing to check.
-file(CONFIGURE OUTPUT "${DIR}/list" CONTENT "DB58C89DA514B48D  empty\n\n"
+file(CONFIGURE OUTPUT "${DIR}/list" CONTENT "F3E371080608BA6D  empty\n\n"
     @ONLY NEWLINE_STYLE CRLF) # file(WRITE) would turn \r\n into \r\r\n on Windows
 run(0 "^empty: OK\n$" -c list)
-foreach(line "db58c89da514b48  empty" "db58c89da514b48d empty" "db58c89da514b48d" "db58c89da514b48d  "
-             "db58c89da514b48x  empty" "db58c89da514  empty" "0  db58c89da514b48d  empty"
-             "s  db58c89da514b48d  empty" "s0 db58c89da514b48d  empty" "sdb58c89da514b48d  empty"
-             "ZXH64   s0  db58c89da514b48d  empty"
-             "ZXH64 (empty) = db58c89da514b48" "ZXH64 (empty) = db58c89da514b48x"
-             "ZXH32 (empty) = db58c89da514b48d" "ZXH48 (empty) = db58c89da514" "ZXH64 (empty)"
-             "ZXH64 () = db58c89da514b48d" "ZXH64 (empty = db58c89da514b48d" "ZXH64 = db58c89da514b48d"
-             "ZXH64(empty) = db58c89da514b48d" "ZXH64_s (empty) = db58c89da514b48d"
-             "XXH64 (empty) = db58c89da514b48d")
+foreach(line "f3e371080608ba6  empty" "f3e371080608ba6d empty" "f3e371080608ba6d" "f3e371080608ba6d  "
+             "f3e371080608ba6x  empty" "f3e371080608  empty" "0  f3e371080608ba6d  empty"
+             "s  f3e371080608ba6d  empty" "s0 f3e371080608ba6d  empty" "sf3e371080608ba6d  empty"
+             "ZXH64   s0  f3e371080608ba6d  empty"
+             "ZXH64 (empty) = f3e371080608ba6" "ZXH64 (empty) = f3e371080608ba6x"
+             "ZXH32 (empty) = f3e371080608ba6d" "ZXH48 (empty) = f3e371080608" "ZXH64 (empty)"
+             "ZXH64 () = f3e371080608ba6d" "ZXH64 (empty = f3e371080608ba6d" "ZXH64 = f3e371080608ba6d"
+             "ZXH64(empty) = f3e371080608ba6d" "ZXH64_s (empty) = f3e371080608ba6d"
+             "XXH64 (empty) = f3e371080608ba6d")
     file(WRITE "${DIR}/list" "${line}\n")
     run(1 "^$" -c list)
-    file(WRITE "${DIR}/list" "db58c89da514b48d  empty\n${line}")
+    file(WRITE "${DIR}/list" "f3e371080608ba6d  empty\n${line}")
     run(1 "^empty: OK\n$" -c list)
 endforeach()
 run(1 "^$" -c empty)
@@ -95,13 +95,13 @@ endif()
 
 # A name with line breaks stays on one line: it cannot forge the result of another file.
 set(forged [[x\ngood: OK\r\ny]])
-file(WRITE "${DIR}/list" "\\db58c89da514b48d  ${forged}\n")
+file(WRITE "${DIR}/list" "\\f3e371080608ba6d  ${forged}\n")
 run(1 "^.x.ngood: OK.r.ny: [^\n]*\n$" -c list)
 
 # Names are UTF-8 on every system. Lists may start with a byte order mark or be in UTF-16.
 set(name "é日😀")
 file(WRITE "${DIR}/${name}" "")
-run(0 "^db58c89da514b48d  ${name}\n$" "${name}")
+run(0 "^f3e371080608ba6d  ${name}\n$" "${name}")
 string(ASCII 239 187 191 mark)
 file(WRITE "${DIR}/list" "${mark}${out}")
 run(0 "^${name}: OK\n$" -c list)
@@ -131,29 +131,29 @@ endforeach()
 
 # Seeds: decimal or hexadecimal, up to 2^64 - 1; kept in the list, so that -c needs none.
 foreach(seed 42 0x2a 0X2A)
-    run(0 "^s42  779bd45f6e290826  empty\n$" -s ${seed} empty)
+    run(0 "^s42  651af56240bfc701  empty\n$" -s ${seed} empty)
 endforeach()
-run(0 "^db58c89da514b48d  empty\n$" -s0 empty)
+run(0 "^f3e371080608ba6d  empty\n$" -s0 empty)
 run(0 "^s18446744073709551615  [0-9a-f]+  empty\n$" --seed=0xffffffffffffffff -a128 empty)
 file(WRITE "${DIR}/list" "${out}")
 run(0 "^empty: OK\n$" -c list)
-file(WRITE "${DIR}/list" "s43  779bd45f6e290826  empty\ns  db58c89da514b48d  empty\n")
+file(WRITE "${DIR}/list" "s43  651af56240bfc701  empty\ns  f3e371080608ba6d  empty\n")
 run(1 "^empty: FAILED\n$" -c list)
 
 # --tag, which -c reads as well.
 file(WRITE "${DIR}/a b" "zxhash")
-run(0 "^ZXH64 .empty. = db58c89da514b48d\nZXH64 .a b. = [0-9a-f]+\n$" --tag empty "a b" -a64)
-run(0 "^ZXH32 .empty. = 7e4c7c10\n$" --tag -a 32 empty)
-run(0 "^ZXH64_s42 .empty. = 779bd45f6e290826\n$" --tag -s 42 empty)
-file(WRITE "${DIR}/a) = db58c89da514b48d" "x")
+run(0 "^ZXH64 .empty. = f3e371080608ba6d\nZXH64 .a b. = [0-9a-f]+\n$" --tag empty "a b" -a64)
+run(0 "^ZXH32 .empty. = f5ebcb65\n$" --tag -a 32 empty)
+run(0 "^ZXH64_s42 .empty. = 651af56240bfc701\n$" --tag -s 42 empty)
+file(WRITE "${DIR}/a) = f3e371080608ba6d" "x")
 foreach(bits 32 64 128)
     foreach(seed 0 7)
-        run(0 "^ZXH${bits}" --tag -a${bits} -s${seed} empty "a) = db58c89da514b48d")
+        run(0 "^ZXH${bits}" --tag -a${bits} -s${seed} empty "a) = f3e371080608ba6d")
         file(WRITE "${DIR}/list" "${out}")
-        run(0 "^empty: OK\na. = db58c89da514b48d: OK\n$" -c list)
+        run(0 "^empty: OK\na. = f3e371080608ba6d: OK\n$" -c list)
     endforeach()
 endforeach()
-file(WRITE "${DIR}/list" "ZXH64 (empty) = DB58C89DA514B48D\ns42  779bd45f6e290826  empty\nZXH64_s43 (empty) = 779bd45f6e290826\n")
+file(WRITE "${DIR}/list" "ZXH64 (empty) = F3E371080608BA6D\ns42  651af56240bfc701  empty\nZXH64_s43 (empty) = 651af56240bfc701\n")
 run(1 "^empty: OK\nempty: OK\nempty: FAILED\n$" -c list)
 if(NOT CMAKE_HOST_WIN32)
     run(0 "^.ZXH64 .back..slash. = [0-9a-f]+\n$" --tag "back\\slash")
@@ -164,8 +164,8 @@ run(2 "^$" --tag -c list)
 run(2 "^$" --tag -j empty)
 
 # Options after files, grouped, with = or attached.
-run(0 "^7e4c7c10  empty\n$" empty --algo=32)
-file(WRITE "${DIR}/list" "db58c89da514b48d  empty\n")
+run(0 "^f5ebcb65  empty\n$" empty --algo=32)
+file(WRITE "${DIR}/list" "f3e371080608ba6d  empty\n")
 run(0 "^$" list -cq)
 
 run(2 "^$" -a 65 empty)
@@ -181,11 +181,11 @@ run(2 "^$" -c -a 64 list)
 run(2 "^$" -c -s 1 list)
 
 # Comments and empty lines.
-file(WRITE "${DIR}/list" "# 100% intact\n\ndb58c89da514b48d  empty\n#\n")
+file(WRITE "${DIR}/list" "# 100% intact\n\nf3e371080608ba6d  empty\n#\n")
 run(0 "^empty: OK\n$" -c list)
 file(WRITE "${DIR}/list" "# nothing else\n")
 run(1 "^$" -c list)
-file(WRITE "${DIR}/list" " # not at the start\ndb58c89da514b48d  empty\n")
+file(WRITE "${DIR}/list" " # not at the start\nf3e371080608ba6d  empty\n")
 run(1 "^empty: OK\n$" -c list)
 
 # expect_err(<regex>): stderr of the last run.
@@ -196,7 +196,7 @@ function(expect_err expected)
 endfunction()
 
 # --warn: line numbers count every line.
-file(WRITE "${DIR}/list" "# comment\n\nbad\ndb58c89da514b48d  empty\nworse\n")
+file(WRITE "${DIR}/list" "# comment\n\nbad\nf3e371080608ba6d  empty\nworse\n")
 foreach(option -w --warn)
     run(1 "^empty: OK\n$" -c ${option} list)
     expect_err("^zxhsum: list:3: not understood\nzxhsum: list:5: not understood\nzxhsum: WARNING: 2 line")
@@ -209,31 +209,31 @@ run(1 "^$" -c --status list)
 expect_err("^$")
 run(1 "^$" -cqwj --status list)
 expect_err("^$")
-file(WRITE "${DIR}/list" "db58c89da514b48d  empty\n")
+file(WRITE "${DIR}/list" "f3e371080608ba6d  empty\n")
 run(0 "^$" -c --status list)
 expect_err("^$")
-file(WRITE "${DIR}/list" "s1  db58c89da514b48d  empty\n")
+file(WRITE "${DIR}/list" "s1  f3e371080608ba6d  empty\n")
 run(1 "^$" -c --status list)
 expect_err("^$")
-file(WRITE "${DIR}/list" "db58c89da514b48d  gone\n")
+file(WRITE "${DIR}/list" "f3e371080608ba6d  gone\n")
 run(1 "^$" -c --status list)
 expect_err("^zxhsum: gone: [^\n]*\n$")
 
 # --ignore-missing: at least one file per list.
 run(1 "^$" -c --ignore-missing list)
 expect_err("^zxhsum: list: all the files are missing\n$")
-file(WRITE "${DIR}/some" "db58c89da514b48d  gone\ndb58c89da514b48d  empty\n")
+file(WRITE "${DIR}/some" "f3e371080608ba6d  gone\nf3e371080608ba6d  empty\n")
 run(0 "^empty: OK\n$" -c --ignore-missing some)
 expect_err("^$")
 run(0 "^{\"file\":\"empty\",\"status\":\"ok\"}\n$" -cj --ignore-missing some)
 run(1 "^empty: OK\n$" -c --ignore-missing some list)
-file(APPEND "${DIR}/some" "s1  db58c89da514b48d  empty\n")
+file(APPEND "${DIR}/some" "s1  f3e371080608ba6d  empty\n")
 run(1 "^empty: OK\nempty: FAILED\n$" -c --ignore-missing some)
-file(WRITE "${DIR}/list" "db58c89da514b48d  gone\nbad\n")
+file(WRITE "${DIR}/list" "f3e371080608ba6d  gone\nbad\n")
 run(1 "^$" -c --ignore-missing list)
 expect_err("1 line.*all the files are missing")
 if(NOT CMAKE_HOST_WIN32) # other failures are not skipped
-    file(WRITE "${DIR}/list" "db58c89da514b48d  empty\ndb58c89da514b48d  empty/x\n")
+    file(WRITE "${DIR}/list" "f3e371080608ba6d  empty\nf3e371080608ba6d  empty/x\n")
     run(1 "^empty: OK\nempty/x: FAILED to read\n$" -c --ignore-missing list)
 endif()
 
@@ -241,25 +241,25 @@ endif()
 file(WRITE "${DIR}/a b" "zxhash")
 file(WRITE "${DIR}/#c" "")
 file(WRITE "${DIR}/names" "empty\n\na b\n#c\n")
-run(0 "^db58c89da514b48d  empty\n[0-9a-f]+  a b\ndb58c89da514b48d  #c\n$"
+run(0 "^f3e371080608ba6d  empty\n[0-9a-f]+  a b\nf3e371080608ba6d  #c\n$"
     --files-from names)
 file(WRITE "${DIR}/list" "${out}")
 run(0 "^empty: OK\na b: OK\n#c: OK\n$" -c list)
 run(0 "^s7  [0-9a-f]+  empty\n" names --files-from -a32 -s7)
 run(0 "^{\"file\":\"empty\",\"function\"" --files-from -j names)
-run(0 "^ZXH64 .empty. = db58c89da514b48d\n" --files-from --tag names)
+run(0 "^ZXH64 .empty. = f3e371080608ba6d\n" --files-from --tag names)
 set(INPUT names)
 run(0 "  empty\n[^\n]*  a b\n[^\n]*  #c\n$" --files-from)
 run(0 "  empty\n[^\n]*  a b\n[^\n]*  #c\n$" --files-from -)
 unset(INPUT)
 file(CONFIGURE OUTPUT "${DIR}/names" CONTENT "gone\n${name}" @ONLY NEWLINE_STYLE CRLF)
-run(1 "^db58c89da514b48d  ${name}\n$" --files-from names)
+run(1 "^f3e371080608ba6d  ${name}\n$" --files-from names)
 expect_err("^zxhsum: gone: [^\n]*\n$")
 file(WRITE "${DIR}/names" "${mark}empty\n")
 run(0 "  empty\n$" --files-from names)
 file(WRITE "${DIR}/names" "-\nempty\n")
 set(INPUT names)
-run(1 "^db58c89da514b48d  empty\n$" --files-from)
+run(1 "^f3e371080608ba6d  empty\n$" --files-from)
 unset(INPUT)
 file(WRITE "${DIR}/names" "\n\n")
 foreach(list empty names)
@@ -275,26 +275,26 @@ if(NOT CMAKE_HOST_WIN32)
     file(WRITE "${DIR}/names" "\\back\\\\slash\n")
     run(0 "back.*slash\n$" --files-from names)
     file(WRITE "${DIR}/names" "\\empt\\y\nempty\n") # unknown escape
-    run(1 "^db58c89da514b48d  empty\n$" --files-from names)
+    run(1 "^f3e371080608ba6d  empty\n$" --files-from names)
     expect_err("^zxhsum: names:1: not understood\n$")
 
     # Not escaped: another file than "empty".
     file(WRITE "${DIR}/\\empty" "x")
     file(WRITE "${DIR}/names" "\\empty\n")
     run(0 "^.[0-9a-f]+  ..empty\n$" --files-from names)
-    if(out MATCHES "db58c89da514b48d")
+    if(out MATCHES "f3e371080608ba6d")
         message(SEND_ERROR "--files-from read another file: ${out}")
     endif()
 
     # A final carriage return is kept if that file exists.
     file(WRITE "${DIR}/empty\r" "x")
     file(WRITE "${DIR}/names" "empty\r\n#c\r\n\r\n")
-    run(0 "^.[0-9a-f]+  empty.r\ndb58c89da514b48d  #c\n$" --files-from names)
-    if(out MATCHES "db58c89da514b48d  empty")
+    run(0 "^.[0-9a-f]+  empty.r\nf3e371080608ba6d  #c\n$" --files-from names)
+    if(out MATCHES "f3e371080608ba6d  empty")
         message(SEND_ERROR "--files-from read another file: ${out}")
     endif()
     file(REMOVE "${DIR}/empty\r")
-    run(0 "^db58c89da514b48d  empty\ndb58c89da514b48d  #c\n$" --files-from names)
+    run(0 "^f3e371080608ba6d  empty\nf3e371080608ba6d  #c\n$" --files-from names)
 
     # Also if it is a broken link.
     file(CREATE_LINK missing "${DIR}/empty\r" SYMBOLIC)
@@ -329,7 +329,7 @@ endforeach()
 run(1 "^[0-9a-f]+  large\n" -T 1 -a 128 ${names})
 set(expected_out "${out}")
 set(expected_err "${err}")
-file(WRITE "${DIR}/list" "${out}bad\ndb58c89da514b48d  gone\ns1  db58c89da514b48d  empty\n")
+file(WRITE "${DIR}/list" "${out}bad\nf3e371080608ba6d  gone\ns1  f3e371080608ba6d  empty\n")
 run(1 "" -c -w list)
 set(expected_check_out "${out}")
 set(expected_check_err "${err}")
@@ -345,9 +345,9 @@ foreach(threads 0 2 3 16)
 endforeach()
 file(WRITE "${DIR}/names" "large\n-\nempty\n")
 set(INPUT names)
-run(1 "^[0-9a-f]+  large\ndb58c89da514b48d  empty\n$" -T4 --files-from)
+run(1 "^[0-9a-f]+  large\nf3e371080608ba6d  empty\n$" -T4 --files-from)
 set(INPUT big)
-run(0 "^db58c89da514b48d  empty\n57b7d11e8cff0fda  -\ndb58c89da514b48d  empty\n$" -T4 empty - empty)
+run(0 "^f3e371080608ba6d  empty\n57b7d11e8cff0fda  -\nf3e371080608ba6d  empty\n$" -T4 empty - empty)
 unset(INPUT)
 # No more threads than files that may be open. Emulators need some, and ctest leaves 3 open.
 if(NOT CMAKE_HOST_WIN32 AND NOT EMULATOR)
@@ -428,7 +428,7 @@ run(2 "^$" empty -T)
 
 # Colors: none in a pipe unless asked for, and never in hashes, which -c reads back.
 string(ASCII 27 esc)
-file(WRITE "${DIR}/list" "db58c89da514b48d  empty\ns1  db58c89da514b48d  empty\ndb58c89da514b48d  gone\n")
+file(WRITE "${DIR}/list" "f3e371080608ba6d  empty\ns1  f3e371080608ba6d  empty\nf3e371080608ba6d  gone\n")
 foreach(color "" --color=auto --color=never)
     run(1 "^empty: OK\nempty: FAILED\ngone: FAILED to read\n$" -c ${color} list)
     if(err MATCHES "${esc}")
@@ -440,18 +440,18 @@ run(1 "^empty: ${esc}.1;32mOK${esc}.0m\nempty: ${esc}.1;31mFAILED${esc}.0m\ngone
 if(NOT err MATCHES "zxhsum: ${esc}.1;33mWARNING:${esc}.0m 1 corrupted")
     message(SEND_ERROR "zxhsum -c --color always: no colors in stderr: ${err}")
 endif()
-run(0 "^db58c89da514b48d  empty\n$" --color=always empty)
+run(0 "^f3e371080608ba6d  empty\n$" --color=always empty)
 run(2 "^$" --color=blue -c list)
 run(2 "^$" --color)
 
 # JSON: one object per line, without colors.
-run(0 "^{\"file\":\"empty\",\"function\":\"ZXH64\",\"seed\":\"42\",\"hash\":\"779bd45f6e290826\"}\n$"
+run(0 "^{\"file\":\"empty\",\"function\":\"ZXH64\",\"seed\":\"42\",\"hash\":\"651af56240bfc701\"}\n$"
     -j -s 42 empty)
 run(0 "^{\"file\":\"${name}\"," --json --color=always "${name}")
 run(1 "^{\"file\":\"empty\",\"status\":\"ok\"}\n{\"file\":\"empty\",\"status\":\"corrupted\"}\n{\"file\":\"gone\",\"status\":\"unreadable\"}\n$"
     -cj --color=always list)
 run(1 "^{\"file\":\"empty\",\"status\":\"corrupted\"}\n{[^\n]*unreadable\"}\n$" -cqj list)
-file(WRITE "${DIR}/list" "\\db58c89da514b48d  a\"\\\\\\n\n")
+file(WRITE "${DIR}/list" "\\f3e371080608ba6d  a\"\\\\\\n\n")
 run(1 "^{\"file\":\"a.\"..?.?.?u000a\",\"status\":\"unreadable\"}\n$" -c -j list)
 run(2 "^$" --json=1 empty)
 

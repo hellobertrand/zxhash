@@ -79,15 +79,15 @@ Others:
 ## OUTPUT FORMAT
 One line per file: the hash, two spaces, the name. A seed that is not 0 comes first, in decimal:
 
-    db58c89da514b48d  empty
-    s42  779bd45f6e290826  empty
+    f3e371080608ba6d  empty
+    s42  651af56240bfc701  empty
 
 The hash is in hexadecimal, most significant digit first. It has 8, 16 or 32 digits, which tells the algorithm. The low half of zxh128, its last 16 digits, is zxh64.
 
 With **--tag**:
 
-    ZXH64 (empty) = db58c89da514b48d
-    ZXH64_s42 (empty) = 779bd45f6e290826
+    ZXH64 (empty) = f3e371080608ba6d
+    ZXH64_s42 (empty) = 651af56240bfc701
 
 **-c** reads both, and finds there all it needs. Without **--tag**, nothing tells the lists of **zxhsum** from those of another program with hashes of the same length, such as **xxhsum**(1): **-c** then reports intact files as `FAILED`.
 
@@ -107,7 +107,7 @@ A list may start with a byte order mark or be in UTF-16, as those of **-c**. Whe
 ## JSON OUTPUT
 With **-j**, each file gives one object on its own line (JSON Lines):
 
-    {"file":"empty","function":"ZXH64","seed":"0","hash":"db58c89da514b48d"}
+    {"file":"empty","function":"ZXH64","seed":"0","hash":"f3e371080608ba6d"}
 
 The seed is a string, because many programs round numbers above 2^53. With **-c**:
 
