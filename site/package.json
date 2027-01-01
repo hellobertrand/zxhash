@@ -12,6 +12,6 @@
     "dev": "node build.mjs --serve"
   },
   "dependencies": {
-    "marked": "18.4.4"
+    "marked": "18.4.5"
   }
 }
