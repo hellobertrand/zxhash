@@ -285,6 +285,23 @@ static void t_streaming(void) {
         feed(&copy, s, 1000);
         same(&st, zxh128(s, n, seed), "stream, state changed by its copy", n, t);
     }
+    for (i = 0; i < 8; i++) { /* each address modulo 64, then moved */
+        uint64_t m[2][sizeof st / 8 + 8];
+        zxh_state_t* const a = (zxh_state_t*)(void*)(m[0] + i);
+        zxh_init(a, i);
+        feed(a, s, 300);
+        feed(a, s + 300, 700);
+        same(a, zxh128(s, 1000, i), "stream, state at each address", i, 0);
+        for (k = 0; k < 8; k++) {
+            zxh_state_t* const b = (zxh_state_t*)(void*)(m[1] + k);
+            memcpy(b, a, sizeof st);
+            feed(b, s + 1000, 1500);
+            same(b, zxh128(s, 2500, i), "stream, state moved", i, k);
+            zxh_init(b, k);
+            feed(b, s, 5000);
+            same(b, zxh128(s, 5000, k), "stream, state moved and started over", i, k);
+        }
+    }
     free(s);
 }
 

@@ -143,7 +143,7 @@ static const zxh_table_t* zxh_detect(void) {
 }
 
 /* Threads may race to set it: they all store the same address, of a constant. Not atomic on
- * LoongArch, where gcc adds a memory barrier to the read: about 20 ns per call on 3C5000L. */
+ * LoongArch, where gcc adds a memory barrier to the read. */
 static const zxh_table_t* zxh_table(void) {
 #if defined(_MSC_VER) || defined(ZXH_DISPATCH_LOONGARCH)
     static const zxh_table_t* volatile table;
@@ -161,7 +161,11 @@ static const zxh_table_t* zxh_table(void) {
 }
 
 /* Up to this length the hash uses no SIMD: no need to look for a backend. */
+#if defined(ZXH_DISPATCH_LOONGARCH)
+#define ZXH_NO_SIMD_MAX 192
+#else
 #define ZXH_NO_SIMD_MAX 640
+#endif
 
 uint64_t zxh64_dispatch(const void* p, size_t len, uint64_t seed) {
     if (len <= ZXH_NO_SIMD_MAX) return zxh64(p, len, seed);
